@@ -26,6 +26,7 @@ IN_MEMORY_CONTEXT_MODULE = (
     PRODUCTION_ROOT / "infrastructure" / "orchestration" / "forecasting_context.py"
 )
 PORTFOLIO_RISK_EXECUTION_MODULE = ORCHESTRATION_ROOT / "portfolio_risk_execution.py"
+PROPOSAL_EXECUTION_MODULE = ORCHESTRATION_ROOT / "risk_and_bid_proposal_execution.py"
 READ_MODULE_NAME = "energy_trading.application.orchestration.forecasting_success_read"
 # Chunk 201: the exact API composition builder authorized to import the read port type.
 PORTFOLIO_RISK_STACK_MODULE = API_ROOT / "composition" / "portfolio_risk_stack.py"
@@ -405,14 +406,58 @@ def test_only_portfolio_risk_stack_may_import_read_port_from_api() -> None:
 
 
 def test_no_production_module_implements_or_imports_the_read_port_yet() -> None:
-    # Chunk 199: the exact Portfolio & Risk execution service is the sole authorized consumer.
     assert READ_MODULE_NAME in imported_modules(PORTFOLIO_RISK_EXECUTION_MODULE)
     assert "ForecastingSuccessReadPort" in imported_names(PORTFOLIO_RISK_EXECUTION_MODULE)
-    # Chunk 201: the exact API composition builder is the only other authorized importer.
     assert READ_MODULE_NAME in imported_modules(PORTFOLIO_RISK_STACK_MODULE)
     assert "ForecastingSuccessReadPort" in imported_names(PORTFOLIO_RISK_STACK_MODULE)
     for path in sorted(PRODUCTION_ROOT.rglob("*.py")):
-        if path in (READ_MODULE, PORTFOLIO_RISK_EXECUTION_MODULE, PORTFOLIO_RISK_STACK_MODULE):
-            continue
-        assert READ_MODULE_NAME not in imported_modules(path), path
-        assert "ForecastingSuccessReadPort" not in imported_names(path), path
+        if path not in (
+            READ_MODULE,
+            PORTFOLIO_RISK_EXECUTION_MODULE,
+            PORTFOLIO_RISK_STACK_MODULE,
+            PROPOSAL_EXECUTION_MODULE,
+        ):
+            assert READ_MODULE_NAME not in imported_modules(path), path
+            assert "ForecastingSuccessReadPort" not in imported_names(path), path
+
+
+def test_proposal_execution_injects_the_read_port_and_awaits_one_workflow_read() -> None:
+    assert READ_MODULE_NAME in imported_modules(PROPOSAL_EXECUTION_MODULE)
+    assert "ForecastingSuccessReadPort" in imported_names(PROPOSAL_EXECUTION_MODULE)
+    service = _class_def(PROPOSAL_EXECUTION_MODULE, "RiskAndBidProposalExecutionService")
+    (init,) = [
+        node
+        for node in service.body
+        if isinstance(node, ast.FunctionDef) and node.name == "__init__"
+    ]
+    (reader,) = [arg for arg in init.args.kwonlyargs if arg.arg == "forecast_reader"]
+    assert isinstance(reader.annotation, ast.Name)
+    assert reader.annotation.id == "ForecastingSuccessReadPort"
+    # The annotation is the only reference to the port, and the consumer adds no implementation.
+    assert [
+        node.id
+        for node in ast.walk(_tree(PROPOSAL_EXECUTION_MODULE))
+        if isinstance(node, ast.Name) and node.id == "ForecastingSuccessReadPort"
+    ] == ["ForecastingSuccessReadPort"]
+    assert not any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "get_success"
+        for node in ast.walk(_tree(PROPOSAL_EXECUTION_MODULE))
+    )
+    assert any(ast.unparse(node) == "self._forecast_reader = forecast_reader" for node in init.body)
+
+    (execute,) = [
+        node
+        for node in service.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "execute"
+    ]
+    (read_call,) = [
+        node
+        for node in ast.walk(execute)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "get_success"
+    ]
+    assert ast.unparse(read_call) == "self._forecast_reader.get_success(workflow_id=workflow_id)"
+    assert any(
+        isinstance(node, ast.Await) and node.value is read_call for node in ast.walk(execute)
+    )

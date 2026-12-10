@@ -19,6 +19,7 @@ ORCHESTRATION_ROOT = APPLICATION_ROOT / "orchestration"
 AGENTS_ROOT = APPLICATION_ROOT / "agents"
 PORTS_ROOT = APPLICATION_ROOT / "ports"
 HANDOFF_MODULE = ORCHESTRATION_ROOT / "risk_and_bid_proposal_handoff.py"
+PROPOSAL_EXECUTION_MODULE = ORCHESTRATION_ROOT / "risk_and_bid_proposal_execution.py"
 ORCHESTRATION_INIT_MODULE = ORCHESTRATION_ROOT / "__init__.py"
 AGENTS_INIT_MODULE = AGENTS_ROOT / "__init__.py"
 PORTS_INIT_MODULE = PORTS_ROOT / "__init__.py"
@@ -581,9 +582,25 @@ def test_only_proposal_handoff_service_constructs_handoff_after_strategy_result(
 def test_no_other_production_module_imports_or_constructs_the_handoff() -> None:
     assert APP_MODULE.exists()
     for path in sorted(PRODUCTION_ROOT.rglob("*.py")):
-        if path in (HANDOFF_MODULE, PROPOSAL_HANDOFF_SERVICE_MODULE):
-            continue
-        assert HANDOFF_MODULE_NAME not in imported_modules(path), path
-        source = path.read_text(encoding="utf-8")
-        assert "RiskAndBidProposalHandoff" not in source, path
-        assert "risk_and_bid_proposal_handoff" not in source, path
+        if path not in (HANDOFF_MODULE, PROPOSAL_HANDOFF_SERVICE_MODULE, PROPOSAL_EXECUTION_MODULE):
+            assert HANDOFF_MODULE_NAME not in imported_modules(path), path
+            source = path.read_text(encoding="utf-8")
+            assert "RiskAndBidProposalHandoff" not in source, path
+            assert "risk_and_bid_proposal_handoff" not in source, path
+
+
+def test_proposal_execution_annotates_its_return_without_constructing_a_handoff() -> None:
+    assert HANDOFF_MODULE_NAME in imported_modules(PROPOSAL_EXECUTION_MODULE)
+    assert "RiskAndBidProposalHandoff" in imported_names(PROPOSAL_EXECUTION_MODULE)
+    service = _class_def(PROPOSAL_EXECUTION_MODULE, "RiskAndBidProposalExecutionService")
+    (execute,) = [
+        node
+        for node in service.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "execute"
+    ]
+    assert isinstance(execute.returns, ast.Name)
+    assert execute.returns.id == "RiskAndBidProposalHandoff"
+    assert not any(
+        isinstance(node, ast.Call) and _call_name(node) == "RiskAndBidProposalHandoff"
+        for node in ast.walk(_tree(PROPOSAL_EXECUTION_MODULE))
+    )

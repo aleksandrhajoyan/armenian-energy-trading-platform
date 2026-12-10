@@ -410,6 +410,7 @@ def test_orchestration_package_does_not_introduce_concrete_agents() -> None:
         "RegulatoryIntelligenceWorkflowNodeAdapter",
         "RegulatoryIntelligenceWorkflowRequest",
         "RegulatoryIntelligenceWorkflowStep",
+        "RiskAndBidProposalExecutionService",
         "RiskAndBidProposalHandoff",
         "WorkflowPhase",
         "WorkflowStatus",

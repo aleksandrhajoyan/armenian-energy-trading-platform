@@ -18,6 +18,7 @@ APPLICATION_ROOT = PRODUCTION_ROOT / "application"
 ORCHESTRATION_ROOT = APPLICATION_ROOT / "orchestration"
 AGENTS_ROOT = APPLICATION_ROOT / "agents"
 SERVICE_MODULE = ORCHESTRATION_ROOT / "trading_strategy_proposal_handoff.py"
+PROPOSAL_EXECUTION_MODULE = ORCHESTRATION_ROOT / "risk_and_bid_proposal_execution.py"
 ORCHESTRATION_INIT_MODULE = ORCHESTRATION_ROOT / "__init__.py"
 STATE_MODULE = ORCHESTRATION_ROOT / "state.py"
 GRAPH_MODULE = ORCHESTRATION_ROOT / "graph.py"
@@ -669,12 +670,34 @@ def test_workflow_state_and_graph_remain_unaware_of_the_service() -> None:
 def test_no_production_runtime_wiring_imports_or_constructs_the_service() -> None:
     assert API_APP.exists()
     for path in sorted(PRODUCTION_ROOT.rglob("*.py")):
-        if path in (SERVICE_MODULE, PROPOSAL_HANDOFF_STACK_MODULE):
-            continue
-        assert SERVICE_MODULE_NAME not in imported_modules(path), path
-        source = path.read_text(encoding="utf-8")
-        assert SERVICE_CLASS_NAME not in source, path
-        assert "trading_strategy_proposal_handoff" not in source, path
+        if path not in (SERVICE_MODULE, PROPOSAL_HANDOFF_STACK_MODULE, PROPOSAL_EXECUTION_MODULE):
+            assert SERVICE_MODULE_NAME not in imported_modules(path), path
+            source = path.read_text(encoding="utf-8")
+            assert SERVICE_CLASS_NAME not in source, path
+            assert "trading_strategy_proposal_handoff" not in source, path
+
+
+def test_proposal_execution_injects_handoff_service_and_returns_its_awaited_result() -> None:
+    assert SERVICE_MODULE_NAME in imported_modules(PROPOSAL_EXECUTION_MODULE)
+    assert SERVICE_CLASS_NAME in imported_names(PROPOSAL_EXECUTION_MODULE)
+    service = _class_def(PROPOSAL_EXECUTION_MODULE, "RiskAndBidProposalExecutionService")
+    init = _method(service, "__init__")
+    assert isinstance(init, ast.FunctionDef)
+    (handoff,) = [arg for arg in init.args.kwonlyargs if arg.arg == "handoff_service"]
+    assert isinstance(handoff.annotation, ast.Name) and handoff.annotation.id == SERVICE_CLASS_NAME
+    handoff_attribute = _self_attribute_assigned_from(init, "handoff_service")
+
+    execute = _method(service, "execute")
+    assert isinstance(execute, ast.AsyncFunctionDef)
+    (result,) = [node for node in ast.walk(execute) if isinstance(node, ast.Return)]
+    assert isinstance(result.value, ast.Await)
+    (handoff_call,) = [
+        node
+        for node in ast.walk(execute)
+        if isinstance(node, ast.Call)
+        and ast.unparse(node.func) == f"self.{handoff_attribute}.execute"
+    ]
+    assert result.value.value is handoff_call
 
 
 def test_only_the_proposal_handoff_stack_constructs_the_service_and_never_executes_it() -> None:

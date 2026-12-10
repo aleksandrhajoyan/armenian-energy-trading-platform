@@ -3503,6 +3503,12 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-222 — Verify caller-owned single-read Risk & Bid proposal sequencing offline
 
-- **Status:** Accepted for local Chunk 212 (unpublished).
+- **Status:** Accepted. Chunk 212 was published at `cae3db005c3288956dacb6ff1eec6f757df0a134`, tag `chunk-212`.
 - **Decision:** Add one integration scenario around the compiled forecasting graph and existing risk and proposal handoff stacks. The test caller reads once, reuses the returned forecast for both requests, and passes the exact returned assessment into the proposal handoff. Assert the complete recorded read, assessment, and bid sequence and object identity at the handoff.
 - **Consequences:** This evidence covers caller-owned sequencing with the in-memory reader and deterministic ports. Production orchestration and durable-store snapshot guarantees remain open.
+
+## ADR-223 — Own the single-read Risk & Bid proposal sequence in an application service
+
+- **Status:** Accepted for local Chunk 213. Unpublished.
+- **Decision:** Inject `ForecastingSuccessReadPort`, `PortfolioRiskExecutionService`, and `TradingStrategyProposalHandoffService` into one unwired service. `RiskAndBidProposalExecutionService` owns one workflow-keyed forecast read, then explicit Portfolio Risk execution, then Trading Strategy proposal handoff execution. It passes the same forecast to both services, passes the returned assessment into the proposal call, and returns the exact handoff. Hydro resources go only to risk. Each failure propagates unchanged and stops the sequence. The reader owns workflow-key lookup, and the downstream services own request assembly and validation.
+- **Consequences:** The service is unwired. The handoff carries proposals only and confers no risk approval, bid eligibility, or authorization to submit to the market. Object reuse applies to one call. Durable-store snapshot guarantees remain open. The Architect authorized five historical test amendments. Four add only `risk_and_bid_proposal_execution.py` to the respective import scans and verify the typed read, explicit assessment, handoff return annotation, and directly returned awaited proposal result. The fifth adds the class to the exact orchestration inventory. Reader implementation checks and the exclusive construction checks for the two downstream services and the handoff still apply.

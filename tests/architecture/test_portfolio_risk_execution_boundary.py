@@ -22,6 +22,7 @@ PRODUCTION_ROOT = SRC_ROOT / "energy_trading"
 APPLICATION_ROOT = PRODUCTION_ROOT / "application"
 ORCHESTRATION_ROOT = APPLICATION_ROOT / "orchestration"
 EXECUTION_MODULE = ORCHESTRATION_ROOT / "portfolio_risk_execution.py"
+PROPOSAL_EXECUTION_MODULE = ORCHESTRATION_ROOT / "risk_and_bid_proposal_execution.py"
 ORCHESTRATION_INIT_MODULE = ORCHESTRATION_ROOT / "__init__.py"
 STATE_MODULE = ORCHESTRATION_ROOT / "state.py"
 GRAPH_MODULE = ORCHESTRATION_ROOT / "graph.py"
@@ -638,7 +639,46 @@ def test_concrete_portfolio_risk_agent_remains_unaware_of_the_service() -> None:
 
 def test_no_other_production_module_imports_the_execution_service() -> None:
     for path in sorted(PRODUCTION_ROOT.rglob("*.py")):
-        if path in (EXECUTION_MODULE, PORTFOLIO_RISK_STACK_MODULE):
-            continue
-        assert EXECUTION_MODULE_NAME not in imported_modules(path), path
-        assert "PortfolioRiskExecutionService" not in path.read_text(encoding="utf-8"), path
+        if path not in (EXECUTION_MODULE, PORTFOLIO_RISK_STACK_MODULE, PROPOSAL_EXECUTION_MODULE):
+            assert EXECUTION_MODULE_NAME not in imported_modules(path), path
+            assert "PortfolioRiskExecutionService" not in path.read_text(encoding="utf-8"), path
+
+
+def test_proposal_execution_injects_risk_service_and_awaits_it_with_the_read_forecast() -> None:
+    assert EXECUTION_MODULE_NAME in imported_modules(PROPOSAL_EXECUTION_MODULE)
+    assert "PortfolioRiskExecutionService" in imported_names(PROPOSAL_EXECUTION_MODULE)
+    service = _class_def(PROPOSAL_EXECUTION_MODULE, "RiskAndBidProposalExecutionService")
+    init = _method(service, "__init__")
+    assert isinstance(init, ast.FunctionDef)
+    (risk,) = [arg for arg in init.args.kwonlyargs if arg.arg == "risk_service"]
+    assert isinstance(risk.annotation, ast.Name)
+    assert risk.annotation.id == "PortfolioRiskExecutionService"
+    assert [
+        node.id
+        for node in ast.walk(_tree(PROPOSAL_EXECUTION_MODULE))
+        if isinstance(node, ast.Name) and node.id == "PortfolioRiskExecutionService"
+    ] == ["PortfolioRiskExecutionService"]
+    risk_attribute = _self_attribute_assigned_from(init, "risk_service")
+
+    execute = _method(service, "execute")
+    assert isinstance(execute, ast.AsyncFunctionDef)
+    read, assessment, _ = _execute_body(service)
+    assert isinstance(read, ast.Assign) and isinstance(read.value, ast.Await)
+    (forecast,) = read.targets
+    assert isinstance(forecast, ast.Name) and isinstance(read.value.value, ast.Call)
+    assert ast.unparse(read.value.value.func) == "self._forecast_reader.get_success"
+    assert isinstance(assessment, ast.Assign) and isinstance(assessment.value, ast.Await)
+    (risk_call,) = [
+        node
+        for node in ast.walk(execute)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "execute_with_forecast"
+    ]
+    assert assessment.value.value is risk_call
+    assert ast.unparse(risk_call.func) == f"self.{risk_attribute}.execute_with_forecast"
+    assert [
+        ast.unparse(keyword.value)
+        for keyword in risk_call.keywords
+        if keyword.arg == "forecasting_success"
+    ] == [forecast.id]
