@@ -111,7 +111,6 @@ FORBIDDEN_TYPE_NAMES = frozenset(
 
 FORBIDDEN_PUBLIC_METHODS = frozenset(
     {
-        "get_success",
         "list_successes",
         "prepare_plan",
         "delete",
@@ -225,7 +224,7 @@ def test_adapter_constructor_copies_typed_plan_mapping() -> None:
 
 def test_adapter_public_operations_match_the_port() -> None:
     class_def = _class_def(ADAPTER_MODULE, "InMemoryParallelIngestionWorkflowContext")
-    assert _public_methods(class_def) == ["resolve_plan", "record_success"]
+    assert _public_methods(class_def) == ["resolve_plan", "record_success", "get_success"]
     leaked = sorted(name for name in _public_methods(class_def) if name in FORBIDDEN_PUBLIC_METHODS)
     assert leaked == []
     names = annotation_type_names(ADAPTER_MODULE)
@@ -242,9 +241,19 @@ def test_adapter_public_operations_match_the_port() -> None:
         if isinstance(node, ast.AsyncFunctionDef) and node.name == "record_success"
     )
     assert tuple(arg.arg for arg in resolve_fn.args.args) == ("self", "workflow_id")
+    assert resolve_fn.returns is not None
     assert ast.unparse(resolve_fn.returns) == "ParallelIngestionPlan"
     assert tuple(arg.arg for arg in record_fn.args.args) == ("self", "workflow_id", "success")
+    assert record_fn.returns is not None
     assert ast.unparse(record_fn.returns) == "None"
+    read_fn = next(
+        node
+        for node in class_def.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "get_success"
+    )
+    assert ast.unparse(read_fn.args) == "self, *, workflow_id: str"
+    assert read_fn.returns is not None
+    assert ast.unparse(read_fn.returns) == "ParallelIngestionSuccess"
 
 
 def test_adapter_uses_asyncio_lock_and_not_durable_stores() -> None:

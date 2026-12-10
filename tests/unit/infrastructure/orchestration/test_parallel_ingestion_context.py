@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from datetime import UTC, datetime
+from collections.abc import Awaitable
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -34,6 +35,13 @@ from energy_trading.application.orchestration import (
     ParallelIngestionPlan,
     ParallelIngestionSuccess,
     ParallelIngestionWorkflowContextPort,
+    ParallelIngestionWorkflowStep,
+    WorkflowPhase,
+    WorkflowState,
+    WorkflowStatus,
+)
+from energy_trading.application.orchestration.parallel_ingestion_success_read import (
+    ParallelIngestionSuccessReadPort,
 )
 from energy_trading.domain.models.observations import (
     GenerationAvailabilityRecord,
@@ -271,11 +279,15 @@ async def test_caller_plan_mapping_mutation_does_not_affect_context() -> None:
         await port.resolve_plan(_OTHER_WORKFLOW_ID)
 
 
+async def _assert_returns_none(operation: Awaitable[object]) -> None:
+    assert await operation is None
+
+
 async def test_first_record_success_returns_none() -> None:
     context = _context()
     port = _as_context_port(context)
-    result = await port.record_success(_WORKFLOW_ID, _success())
-    assert result is None
+    record: Awaitable[object] = port.record_success(_WORKFLOW_ID, _success())
+    assert await record is None
 
 
 async def test_same_object_retry_is_idempotent() -> None:
@@ -283,13 +295,11 @@ async def test_same_object_retry_is_idempotent() -> None:
     port = _as_context_port(context)
     original = _success()
     conflicting = _success(amount="99.00")
-    first = await port.record_success(_WORKFLOW_ID, original)
-    retry = await port.record_success(_WORKFLOW_ID, original)
-    assert first is None
-    assert retry is None
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, original))
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, original))
     with pytest.raises(ConflictError):
         await port.record_success(_WORKFLOW_ID, conflicting)
-    assert await port.record_success(_WORKFLOW_ID, original) is None
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, original))
 
 
 async def test_value_equal_retry_does_not_replace_original() -> None:
@@ -301,10 +311,10 @@ async def test_value_equal_retry_does_not_replace_original() -> None:
     assert original == equal_retry
     assert original is not equal_retry
     await port.record_success(_WORKFLOW_ID, original)
-    assert await port.record_success(_WORKFLOW_ID, equal_retry) is None
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, equal_retry))
     with pytest.raises(ConflictError):
         await port.record_success(_WORKFLOW_ID, conflicting)
-    assert await port.record_success(_WORKFLOW_ID, original) is None
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, original))
     with pytest.raises(ConflictError):
         await port.record_success(_WORKFLOW_ID, conflicting)
 
@@ -324,7 +334,7 @@ async def test_conflicting_success_raises_and_leaves_original_authoritative() ->
     assert _WORKFLOW_ID not in captured.value.message
     assert _WORKFLOW_ID not in str(captured.value)
     assert "12.00" not in captured.value.message
-    assert await port.record_success(_WORKFLOW_ID, original) is None
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, original))
     with pytest.raises(ConflictError):
         await port.record_success(_WORKFLOW_ID, conflicting)
 
@@ -338,10 +348,10 @@ async def test_independent_workflow_identities_do_not_conflict() -> None:
     port = _as_context_port(context)
     first = _success()
     second = _success(amount="70.00")
-    assert await port.record_success(_WORKFLOW_ID, first) is None
-    assert await port.record_success(_OTHER_WORKFLOW_ID, second) is None
-    assert await port.record_success(_WORKFLOW_ID, first) is None
-    assert await port.record_success(_OTHER_WORKFLOW_ID, second) is None
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, first))
+    await _assert_returns_none(port.record_success(_OTHER_WORKFLOW_ID, second))
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, first))
+    await _assert_returns_none(port.record_success(_OTHER_WORKFLOW_ID, second))
     with pytest.raises(ConflictError):
         await port.record_success(_WORKFLOW_ID, second)
     with pytest.raises(ConflictError):
@@ -361,4 +371,54 @@ async def test_concurrent_equal_retries_all_succeed() -> None:
     conflicting = _success(amount="88.00")
     with pytest.raises(ConflictError):
         await port.record_success(_WORKFLOW_ID, conflicting)
-    assert await port.record_success(_WORKFLOW_ID, successes[0]) is None
+    await _assert_returns_none(port.record_success(_WORKFLOW_ID, successes[0]))
+
+
+class _SequenceExecutor:
+    def __init__(self, successes: tuple[ParallelIngestionSuccess, ...]) -> None:
+        self._successes = iter(successes)
+
+    async def execute(self, plan: ParallelIngestionPlan) -> ParallelIngestionSuccess:
+        return next(self._successes)
+
+
+async def test_workflow_step_success_is_readable_from_the_same_context() -> None:
+    context = _context()
+    reader: ParallelIngestionSuccessReadPort = context
+    original = _success()
+    equal_retry = _success()
+    conflicting = _success(amount="99.00")
+    assert equal_retry == original
+    assert equal_retry is not original
+    step = ParallelIngestionWorkflowStep(
+        context=context,
+        executor=_SequenceExecutor((original, equal_retry, conflicting)),
+    )
+    state = WorkflowState(
+        workflow_id=_WORKFLOW_ID,
+        portfolio_id="portfolio-1",
+        delivery_date=date(2026, 10, 1),
+        correlation_id="correlation-1",
+        phase=WorkflowPhase.INGESTION,
+        status=WorkflowStatus.RUNNING,
+    )
+
+    with pytest.raises(ResourceNotFoundError):
+        await reader.get_success(workflow_id=state.workflow_id)
+
+    assert await step.run(state) is state
+    assert await reader.get_success(workflow_id=state.workflow_id) is original
+    with pytest.raises(ResourceNotFoundError) as missing:
+        await reader.get_success(workflow_id=_MISSING_WORKFLOW_ID)
+    assert missing.value.code == "resource_not_found"
+    assert missing.value.message == "Parallel-ingestion success was not found."
+    assert _MISSING_WORKFLOW_ID not in str(missing.value)
+    assert missing.value.__cause__ is None
+    assert missing.value.__suppress_context__ is True
+
+    assert await step.run(state) is state
+    assert await reader.get_success(workflow_id=state.workflow_id) is original
+
+    with pytest.raises(ConflictError):
+        await step.run(state)
+    assert await reader.get_success(workflow_id=state.workflow_id) is original

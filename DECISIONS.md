@@ -3516,7 +3516,14 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-224 — Read recorded parallel ingestion success through a separate workflow-keyed application port
 
-- **Status:** Accepted for local implementation in Chunk 215 (local/unpublished).
+- **Status:** Accepted. Chunk 215 is published at `e999d6c9c6852c064b90d73323399b6514c39708`, tag `chunk-215`.
 - **Context:** The future application-level workflow continuation after forecasting owns the Risk & Bid proposal call and receives its proposal handoff. It needs the generation-availability and hydro records for the same workflow. `ParallelIngestionWorkflowContextPort.record_success` records the existing all-five-success aggregate outside `WorkflowState`. ADR-203 establishes a separate read contract for recorded forecasting success.
 - **Decision:** Application owns `ParallelIngestionSuccessReadPort` in `energy_trading.application.orchestration.parallel_ingestion_success_read`. This non-generic `Protocol` defines only `async get_success(self, *, workflow_id: str) -> ParallelIngestionSuccess`. An implementation must look up the explicitly named workflow, return its recorded canonical aggregate, and fail closed with the existing `ResourceNotFoundError` when that result is missing. Missing success must never become fabricated empty records. Recording remains with the existing write context, and the published aggregate and `WorkflowState` keep their current shapes.
 - **Consequences:** The future continuation has a storage-neutral ingestion read contract. The test-only structural fake checks workflow isolation and missing-result behavior. Production retrieval, regulatory result reading, continuation execution, coordinator composition, and graph wiring remain open.
+
+## ADR-225 — The local ingestion context reads the success it recorded
+
+- **Status:** Approved for local implementation in Chunk 216 (local/unpublished).
+- **Context:** ADR-224 defines the separate application read contract. The local/dev ingestion context owns the accepted aggregate and resolves plans independently of success records.
+- **Decision:** The same `InMemoryParallelIngestionWorkflowContext` instance structurally serves `ParallelIngestionWorkflowContextPort` and `ParallelIngestionSuccessReadPort`. Its keyword-only `get_success` reads the exact workflow ID from the mapping used by `record_success`, under the existing lock. It returns the accepted object directly. A missing success raises `ResourceNotFoundError` with a fixed message and suppressed key-error context.
+- **Consequences:** The guarantee is same-instance, in-process retrieval. An equivalent retry and a rejected conflict preserve the first accepted object. The real workflow-step round trip exercises this contract offline. Production storage and runtime composition remain open.

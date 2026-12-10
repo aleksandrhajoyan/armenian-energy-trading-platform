@@ -18,6 +18,7 @@ from energy_trading.application.orchestration.parallel_ingestion import (
 )
 
 _MSG_PLAN_NOT_FOUND = "Parallel-ingestion plan was not found."
+_MSG_SUCCESS_NOT_FOUND = "Parallel-ingestion success was not found."
 _MSG_SUCCESS_CONFLICT = "Parallel-ingestion success conflicts with the recorded result."
 
 
@@ -57,3 +58,12 @@ class InMemoryParallelIngestionWorkflowContext:
             if existing == success:
                 return
             raise ConflictError(_MSG_SUCCESS_CONFLICT)
+
+    async def get_success(self, *, workflow_id: str) -> ParallelIngestionSuccess:
+        """Return the recorded success for exactly the given workflow ID."""
+
+        async with self._write_lock:
+            try:
+                return self._successes[workflow_id]
+            except KeyError:
+                raise ResourceNotFoundError(_MSG_SUCCESS_NOT_FOUND) from None
