@@ -1,4 +1,8 @@
-"""Portfolio & Risk execution service stays a thin read→request→agent composition."""
+"""Portfolio & Risk execution service stays a thin read→request→agent composition.
+
+Chunk 211: ``execute`` reads once and forwards once to ``execute_with_forecast``,
+which is the sole request assembler and never reads forecasts.
+"""
 
 from __future__ import annotations
 
@@ -33,6 +37,8 @@ ALLOWED_MODULE_IMPORTS = frozenset(
     {
         "datetime",
         "energy_trading.application.agents.base",
+        # Chunk 211: the explicit-forecast path annotates the canonical aggregate.
+        "energy_trading.application.orchestration.forecasting_success",
         "energy_trading.application.orchestration.forecasting_success_read",
         "energy_trading.application.ports.portfolio_risk_assessment",
         "energy_trading.domain.models.observations",
@@ -46,6 +52,7 @@ ALLOWED_IMPORTED_NAMES = frozenset(
     {
         "date",
         "AgentPort",
+        "ForecastingSuccess",
         "ForecastingSuccessReadPort",
         "PortfolioRiskAssessmentRequest",
         "GenerationAvailabilityRecord",
@@ -60,6 +67,16 @@ EXECUTE_PARAMETERS = (
     ("workflow_id", "str"),
     ("portfolio_id", "EntityId"),
     ("delivery_date", "date"),
+    ("generation_availability", "tuple[GenerationAvailabilityRecord, ...]"),
+    ("hydro_resources", "tuple[HydroRecord, ...]"),
+    ("regulatory_constraints", "tuple[RegulatoryConstraint, ...]"),
+)
+
+EXECUTE_WITH_FORECAST_PARAMETERS = (
+    ("workflow_id", "str"),
+    ("portfolio_id", "EntityId"),
+    ("delivery_date", "date"),
+    ("forecasting_success", "ForecastingSuccess"),
     ("generation_availability", "tuple[GenerationAvailabilityRecord, ...]"),
     ("hydro_resources", "tuple[HydroRecord, ...]"),
     ("regulatory_constraints", "tuple[RegulatoryConstraint, ...]"),
@@ -241,8 +258,8 @@ def _self_attribute_assigned_from(init_fn: ast.FunctionDef, value_name: str) -> 
     raise AssertionError(msg)
 
 
-def _execute_body(class_def: ast.ClassDef) -> list[ast.stmt]:
-    body = list(_method(class_def, "execute").body)
+def _execute_body(class_def: ast.ClassDef, name: str = "execute") -> list[ast.stmt]:
+    body = list(_method(class_def, name).body)
     if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
         if isinstance(body[0].value.value, str):
             body = body[1:]
@@ -277,7 +294,7 @@ def test_service_has_no_base_class_decorator_or_type_parameters() -> None:
         for node in class_def.body
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
     ]
-    assert methods == ["__init__", "execute"]
+    assert methods == ["__init__", "execute", "execute_with_forecast"]
 
 
 def test_constructor_keyword_only_injects_reader_and_generic_agent_port() -> None:
@@ -321,16 +338,35 @@ def test_execute_is_async_with_exact_keyword_only_inputs() -> None:
     assert execute_fn.decorator_list == []
 
 
-def test_execute_reads_once_constructs_once_delegates_once_and_returns() -> None:
+def test_execute_with_forecast_is_async_with_exact_keyword_only_inputs() -> None:
+    explicit_fn = _method(
+        _class_def(EXECUTION_MODULE, "PortfolioRiskExecutionService"), "execute_with_forecast"
+    )
+    assert isinstance(explicit_fn, ast.AsyncFunctionDef)
+    assert [arg.arg for arg in explicit_fn.args.args] == ["self"]
+    assert explicit_fn.args.posonlyargs == []
+    assert explicit_fn.args.vararg is None
+    assert explicit_fn.args.kwarg is None
+    parameters = tuple(
+        (arg.arg, ast.unparse(arg.annotation) if arg.annotation else None)
+        for arg in explicit_fn.args.kwonlyargs
+    )
+    assert parameters == EXECUTE_WITH_FORECAST_PARAMETERS
+    assert explicit_fn.args.kw_defaults == [None] * len(EXECUTE_WITH_FORECAST_PARAMETERS)
+    assert explicit_fn.returns is not None
+    assert ast.unparse(explicit_fn.returns) == "RiskAssessment"
+    assert explicit_fn.decorator_list == []
+
+
+def test_execute_reads_once_and_forwards_once_to_explicit_forecast_path() -> None:
     class_def = _class_def(EXECUTION_MODULE, "PortfolioRiskExecutionService")
     init_fn = _method(class_def, "__init__")
     assert isinstance(init_fn, ast.FunctionDef)
     reader_attribute = _self_attribute_assigned_from(init_fn, "forecast_reader")
-    agent_attribute = _self_attribute_assigned_from(init_fn, "risk_agent")
     body = _execute_body(class_def)
-    assert len(body) == 3
+    assert len(body) == 2
 
-    read, construct, delegate = body
+    read, forward = body
     assert isinstance(read, ast.Assign)
     assert [ast.unparse(target) for target in read.targets] == ["forecasting_success"]
     assert isinstance(read.value, ast.Await)
@@ -344,6 +380,36 @@ def test_execute_reads_once_constructs_once_delegates_once_and_returns() -> None
         ("workflow_id", "workflow_id")
     ]
 
+    assert isinstance(forward, ast.Return)
+    assert isinstance(forward.value, ast.Await)
+    forward_call = forward.value.value
+    assert isinstance(forward_call, ast.Call)
+    assert ast.unparse(forward_call.func) == "self.execute_with_forecast"
+    assert forward_call.args == []
+    assert tuple((kw.arg, ast.unparse(kw.value)) for kw in forward_call.keywords) == (
+        REQUEST_KEYWORDS
+    )
+
+    execute_fn = _method(class_def, "execute")
+    awaits = [node for node in ast.walk(execute_fn) if isinstance(node, ast.Await)]
+    calls = [node for node in ast.walk(execute_fn) if isinstance(node, ast.Call)]
+    assert len(awaits) == 2
+    assert sorted(calls, key=lambda node: (node.lineno, node.col_offset)) == [
+        read_call,
+        forward_call,
+    ]
+
+
+def test_execute_with_forecast_constructs_once_delegates_once_and_never_reads() -> None:
+    class_def = _class_def(EXECUTION_MODULE, "PortfolioRiskExecutionService")
+    init_fn = _method(class_def, "__init__")
+    assert isinstance(init_fn, ast.FunctionDef)
+    reader_attribute = _self_attribute_assigned_from(init_fn, "forecast_reader")
+    agent_attribute = _self_attribute_assigned_from(init_fn, "risk_agent")
+    body = _execute_body(class_def, "execute_with_forecast")
+    assert len(body) == 2
+
+    construct, delegate = body
     assert isinstance(construct, ast.Assign)
     assert [ast.unparse(target) for target in construct.targets] == ["request"]
     request_call = construct.value
@@ -365,15 +431,42 @@ def test_execute_reads_once_constructs_once_delegates_once_and_returns() -> None
     assert [ast.unparse(arg) for arg in run_call.args] == ["request"]
     assert run_call.keywords == []
 
-    execute_fn = _method(class_def, "execute")
-    awaits = [node for node in ast.walk(execute_fn) if isinstance(node, ast.Await)]
-    calls = [node for node in ast.walk(execute_fn) if isinstance(node, ast.Call)]
-    assert len(awaits) == 2
+    explicit_fn = _method(class_def, "execute_with_forecast")
+    awaits = [node for node in ast.walk(explicit_fn) if isinstance(node, ast.Await)]
+    calls = [node for node in ast.walk(explicit_fn) if isinstance(node, ast.Call)]
+    assert len(awaits) == 1
     assert sorted(calls, key=lambda node: (node.lineno, node.col_offset)) == [
-        read_call,
         request_call,
         run_call,
     ]
+    attributes = {node.attr for node in ast.walk(explicit_fn) if isinstance(node, ast.Attribute)}
+    assert reader_attribute not in attributes
+    assert "get_success" not in attributes
+    assert "execute" not in attributes
+
+
+def test_request_assembly_has_a_single_owner_and_no_per_execution_state() -> None:
+    class_def = _class_def(EXECUTION_MODULE, "PortfolioRiskExecutionService")
+    request_calls = [
+        node
+        for node in ast.walk(class_def)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "PortfolioRiskAssessmentRequest"
+    ]
+    assert len(request_calls) == 1
+    assert request_calls[0] in list(ast.walk(_method(class_def, "execute_with_forecast")))
+    for name in ("execute", "execute_with_forecast"):
+        method = _method(class_def, name)
+        self_writes = [
+            node
+            for node in ast.walk(method)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.ctx, ast.Store | ast.Del)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "self"
+        ]
+        assert self_writes == [], name
 
 
 def _method_body_nodes() -> list[ast.AST]:
