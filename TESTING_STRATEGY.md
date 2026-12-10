@@ -1015,10 +1015,15 @@ Chunk 216 same-instance parallel ingestion read-after-write (published at `71e19
 - For the offline PowerShell runs, save the process-local Qdrant settings, clear the overrides while pytest runs, then restore and verify the original settings in `finally`, including entries that started unset.
 - Validation. The historical adapter node failed at its two-method inventory before amendment and passed afterward. The focused group passed 66 tests, the complete architecture suite passed 1,996, and full pytest passed 5,751 with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. Ruff lint and format passed for 739 formatted files. Mypy checked 257 source files and both edited test modules. The offline lock check passed.
 
-Chunk 217 regulatory result read contract (local/unpublished)
+Chunk 217 regulatory result read contract (published at `52719f5266d0874eca1191f3b812bd9e0d3c31e4`, tag `chunk-217`)
 
 - `tests/unit/application/orchestration/test_regulatory_intelligence_result_read.py` uses the real regulatory workflow node and step with a deterministic query-execution double and one test context that serves as recorder and reader. The node records a populated result and an empty result under distinct workflow IDs. Reads return both exact objects, and an unrecorded third ID raises `ResourceNotFoundError`.
 - `tests/architecture/test_regulatory_intelligence_result_read_boundary.py` checks the standalone Protocol, exact async signature, canonical result type, inward imports, implementation-free method, and absence of production wiring. The orchestration inventory retains exact-list equality and includes the new Protocol.
+
+Chunk 218 same-instance regulatory context (local/unpublished)
+
+- `tests/unit/infrastructure/orchestration/test_regulatory_intelligence_context.py` exercises the real node and step with deterministic query execution. It checks caller mapping isolation, exact request values, exact workflow identity, prepared requests with no result, populated and empty results, and missing workflows. The tests cover an equal retry and conflicts involving changed constraint values, reordered constraints, and an empty result. Each repeat preserves the first recorded object.
+- Validation. The approved-base run failed on the missing adapter module. The new module passed 4 tests, focused regressions passed 123, and the architecture suite passed 1,999. Full pytest passed 5,759 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. PowerShell restored and verified the original Qdrant process settings, including unset values. Ruff, source and strict test mypy, the offline lock check, and Git whitespace checks passed.
 
 Chunk 214 offline coordinator verification with real downstream services (published at `d9a41edf1e2ee776a63f5896c44d89feb33ec704`, tag `chunk-214`)
 

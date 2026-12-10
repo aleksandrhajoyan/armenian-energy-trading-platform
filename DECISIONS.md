@@ -3530,7 +3530,14 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-226 — Read the recorded regulatory result by exact workflow ID
 
-- **Status:** Accepted for local implementation in Chunk 217 (local/unpublished).
+- **Status:** Accepted and published at `52719f5266d0874eca1191f3b812bd9e0d3c31e4`, tag `chunk-217`.
 - **Context:** The future Risk & Bid continuation needs the regulatory constraints recorded for its workflow. The existing regulatory node records the canonical result through the snapshot-based workflow context.
 - **Decision:** Within the context shared by the regulatory writer and the continuation, `workflow_id` is the sole lookup key for one authoritative `RegulatoryIntelligenceResult`. The application-owned `RegulatoryIntelligenceResultReadPort` exposes only `async get_result(*, workflow_id: str) -> RegulatoryIntelligenceResult` and uses the exact supplied ID. A recorded result may contain an empty constraints tuple. An absent record raises `ResourceNotFoundError`. A recorded empty result carries no regulatory clearance.
-- **Consequences:** A shared test-only recorder and reader exercises the contract with the real regulatory node and step. Production retrieval, duplicate-write behavior, storage lifetime, and runtime wiring remain open.
+- **Consequences:** A shared test-only recorder and reader exercises the contract with the real regulatory node and step. ADR-227 defines the subsequent local/dev implementation. Production retrieval and runtime wiring remain open.
+
+## ADR-227 — Retain the first regulatory result in the offline workflow context
+
+- **Status:** Accepted for Chunk 218 (local/unpublished).
+- **Context:** ADR-226 defines an exact workflow-ID read. An offline caller needs to provide a prepared request and retrieve the result recorded by the real node.
+- **Decision:** The offline caller supplies prepared requests with explicit query text and limits, keyed by exact workflow ID. `InMemoryRegulatoryIntelligenceWorkflowContext` copies the request mapping and serves reads and writes on the same process-local instance. It retains the first result object, accepts value-equal repeats, and rejects differing repeats with `ConflictError`. A recorded empty result conveys no regulatory clearance. Under one lock, the adapter uses canonical result equality, including constraint tuple order. Missing requests and missing results independently raise `ResourceNotFoundError`.
+- **Consequences:** The read returns the retained object for the lifetime of the same instance in the same process. A repeated node invocation still executes the step before recording. Production storage and runtime composition remain open.
