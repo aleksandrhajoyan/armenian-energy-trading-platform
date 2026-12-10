@@ -7,13 +7,13 @@ compiled graph finishes, the test separately constructs a real
 ``PortfolioRiskExecutionService`` through the published Chunk 201
 ``build_portfolio_risk_execution_service`` and a real
 ``TradingStrategyProposalHandoffService`` through the published Chunk 209
-``build_trading_strategy_proposal_handoff_service``, then executes them in
-order and receives the published ``RiskAndBidProposalHandoff``. Only the two
-model ports, the assessment port, the bid port, and the unrelated Regulatory
-and Phase 2 graph collaborators are test doubles. Selector, attempt source,
-and policy objects chosen here are test fixtures, not production defaults.
+``build_trading_strategy_proposal_handoff_service``. The success scenarios
+receive the published ``RiskAndBidProposalHandoff``. The model, assessment,
+and bid ports use deterministic doubles. The unrelated Regulatory and Phase 2
+graph collaborators are inert doubles. The attempt source and policy forward
+to the published implementations while recording calls.
 
-Read ownership: the Portfolio & Risk service performs its own
+In the legacy scenario, the Portfolio & Risk service performs its own
 ``get_success`` read through a test-only recording forwarder whose delegate
 is the exact wrapper instance the graph wrote to; the test performs a
 second, separate read of the same wrapper to obtain the snapshot it hands to
@@ -21,7 +21,9 @@ Trading Strategy. Identity across those two reads holds only because this
 in-memory wrapper keeps the first published object. It is not evidence of
 atomic, versioned, or consistent reads from a future mutable durable store.
 
-The test owns the downstream call order; no production coordinator exists.
+The single-read scenarios exercise test-owned sequencing and sequencing owned
+by the unwired ``RiskAndBidProposalExecutionService``. Both use the same
+recording reader already injected into the real risk service.
 The assessment and bid fakes return caller-prepared canonical objects. These
 tests prove the application handoff only; they do not prove risk-policy
 validity, trading eligibility, bid profitability, exchange acceptance, or
@@ -77,6 +79,9 @@ from energy_trading.application.orchestration.forecasting_success_read import (
 )
 from energy_trading.application.orchestration.portfolio_risk_execution import (
     PortfolioRiskExecutionService,
+)
+from energy_trading.application.orchestration.risk_and_bid_proposal_execution import (
+    RiskAndBidProposalExecutionService,
 )
 from energy_trading.application.orchestration.risk_and_bid_proposal_handoff import (
     RiskAndBidProposalHandoff,
@@ -806,6 +811,51 @@ async def test_caller_reads_forecast_once_for_risk_and_bid_proposal_handoff() ->
     assert handoff.forecasting_success is forecast
     assert bid_request.risk_assessment is assessment
     assert handoff.risk_assessment is assessment
+
+
+async def test_coordinator_reads_forecast_once_with_real_downstream_services(
+    handoff_recorder: _HandoffConstructionRecorder,
+) -> None:
+    expected_assessment = _assessment()
+    built, _, _ = _successful_vertical(
+        assessment_results={_WORKFLOW_ID: expected_assessment},
+        bid_results={_WORKFLOW_ID: _proposals()},
+    )
+    await built.run_graph(_state())
+    built.build_downstream()
+    assert built.risk_service is not None
+    assert built.handoff_service is not None
+    coordinator = RiskAndBidProposalExecutionService(
+        forecast_reader=built.reader,
+        risk_service=built.risk_service,
+        handoff_service=built.handoff_service,
+    )
+    generation, hydro, regulatory = _inputs()
+
+    handoff = await coordinator.execute(
+        workflow_id=_WORKFLOW_ID,
+        portfolio_id=_PORTFOLIO_ID,
+        delivery_date=_DELIVERY_DATE,
+        generation_availability=generation,
+        hydro_resources=hydro,
+        regulatory_constraints=regulatory,
+    )
+
+    assert built.events == [
+        ("risk_read", _WORKFLOW_ID),
+        ("assess", _WORKFLOW_ID),
+        ("propose_bids", _WORKFLOW_ID),
+    ]
+    (forecast,) = built.reader.returned
+    (risk_request,) = built.assessment_port.calls
+    (bid_request,) = built.bid_port.calls
+    (constructed_handoff,) = handoff_recorder.constructed
+    assert risk_request.forecasting_success is forecast
+    assert bid_request.forecasting_success is forecast
+    assert handoff.forecasting_success is forecast
+    assert bid_request.risk_assessment is expected_assessment
+    assert handoff.risk_assessment is expected_assessment
+    assert handoff is constructed_handoff
 
 
 async def test_graph_stops_at_risk_and_bid_without_phase_4_nodes() -> None:
