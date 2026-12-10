@@ -766,6 +766,48 @@ async def test_graph_forecast_reaches_risk_and_bid_proposal_handoff(
     built.assert_unrelated_collaborators_unused()
 
 
+async def test_caller_reads_forecast_once_for_risk_and_bid_proposal_handoff() -> None:
+    built, _, _ = _successful_vertical(
+        assessment_results={_WORKFLOW_ID: _assessment()},
+        bid_results={_WORKFLOW_ID: _proposals()},
+    )
+    await built.run_graph(_state())
+    built.build_downstream()
+    assert built.risk_service is not None
+    inputs = _inputs()
+    generation, hydro, regulatory = inputs
+
+    forecast = await built.reader.get_success(workflow_id=_WORKFLOW_ID)
+    assessment = await built.risk_service.execute_with_forecast(
+        workflow_id=_WORKFLOW_ID,
+        portfolio_id=_PORTFOLIO_ID,
+        delivery_date=_DELIVERY_DATE,
+        forecasting_success=forecast,
+        generation_availability=generation,
+        hydro_resources=hydro,
+        regulatory_constraints=regulatory,
+    )
+    handoff = await built.execute_handoff(
+        _WORKFLOW_ID,
+        risk_assessment=assessment,
+        forecasting_success=forecast,
+        inputs=inputs,
+    )
+
+    assert built.events == [
+        ("risk_read", _WORKFLOW_ID),
+        ("assess", _WORKFLOW_ID),
+        ("propose_bids", _WORKFLOW_ID),
+    ]
+    (risk_request,) = built.assessment_port.calls
+    (bid_request,) = built.bid_port.calls
+    assert risk_request.forecasting_success is forecast
+    assert bid_request.forecasting_success is forecast
+    assert handoff.forecasting_success is forecast
+    assert bid_request.risk_assessment is assessment
+    assert handoff.risk_assessment is assessment
+
+
 async def test_graph_stops_at_risk_and_bid_without_phase_4_nodes() -> None:
     built, _, _ = _successful_vertical(
         assessment_results={_WORKFLOW_ID: _assessment()},
