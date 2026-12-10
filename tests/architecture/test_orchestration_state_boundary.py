@@ -408,6 +408,7 @@ def test_orchestration_package_does_not_introduce_concrete_agents() -> None:
         "PortfolioRiskExecutionService",
         "RegulatoryIntelligenceWorkflowContextPort",
         "RegulatoryIntelligenceQueryExecutionService",
+        "RegulatoryIntelligenceResultReadPort",
         "RegulatoryIntelligenceWorkflowNodeAdapter",
         "RegulatoryIntelligenceWorkflowRequest",
         "RegulatoryIntelligenceWorkflowStep",

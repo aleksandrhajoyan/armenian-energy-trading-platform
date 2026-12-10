@@ -1008,12 +1008,17 @@ Chunk 215 parallel ingestion success read contract (published at `e999d6c9c6852c
 - `tests/architecture/test_parallel_ingestion_success_read_boundary.py` verifies the non-generic application Protocol, keyword-only async signature, implementation-free body, inward dependencies, and absence of production imports or references. The historical orchestration inventory inserts the one discovered port name. The fake supplies protocol-level evidence. Production storage and retrieval are outside this coverage.
 - Validation. The focused group passed 73 tests and the architecture suite passed 1,996. Full pytest reported 5,750 passed, 38 opt-in integration skips, and one Starlette `BlockingPortal` deprecation warning. Ruff lint and format, mypy on `src` and strict mypy on the three touched test modules, `uv lock --check`, and `git diff --check` passed. PowerShell restored and verified the original process-local Qdrant settings in both complete suites.
 
-Chunk 216 same-instance parallel ingestion read-after-write (local/unpublished)
+Chunk 216 same-instance parallel ingestion read-after-write (published at `71e19846a81ff6c6f894bf18da7ef44fba4213fc`, tag `chunk-216`)
 
 - `tests/unit/infrastructure/orchestration/test_parallel_ingestion_context.py` passes one plans-only local/dev adapter to the real ingestion step and assigns it to `ParallelIngestionSuccessReadPort`. The deterministic executor supplies the canonical aggregate. Public calls verify a prepared workflow has no success before execution, the step returns the original state, the read returns the executor's object by identity, and an unused key fails closed with a sanitized error. A value-equal retry and a rejected conflicting rerun preserve the first object.
 - `test_adapter_public_operations_match_the_port` checks the exact three-method surface and the async, keyword-only read signature with the canonical return type.
 - For the offline PowerShell runs, save the process-local Qdrant settings, clear the overrides while pytest runs, then restore and verify the original settings in `finally`, including entries that started unset.
 - Validation. The historical adapter node failed at its two-method inventory before amendment and passed afterward. The focused group passed 66 tests, the complete architecture suite passed 1,996, and full pytest passed 5,751 with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. Ruff lint and format passed for 739 formatted files. Mypy checked 257 source files and both edited test modules. The offline lock check passed.
+
+Chunk 217 regulatory result read contract (local/unpublished)
+
+- `tests/unit/application/orchestration/test_regulatory_intelligence_result_read.py` uses the real regulatory workflow node and step with a deterministic query-execution double and one test context that serves as recorder and reader. The node records a populated result and an empty result under distinct workflow IDs. Reads return both exact objects, and an unrecorded third ID raises `ResourceNotFoundError`.
+- `tests/architecture/test_regulatory_intelligence_result_read_boundary.py` checks the standalone Protocol, exact async signature, canonical result type, inward imports, implementation-free method, and absence of production wiring. The orchestration inventory retains exact-list equality and includes the new Protocol.
 
 Chunk 214 offline coordinator verification with real downstream services (published at `d9a41edf1e2ee776a63f5896c44d89feb33ec704`, tag `chunk-214`)
 

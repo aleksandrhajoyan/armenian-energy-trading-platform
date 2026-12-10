@@ -3523,7 +3523,14 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-225 — The local ingestion context reads the success it recorded
 
-- **Status:** Approved for local implementation in Chunk 216 (local/unpublished).
+- **Status:** Accepted. Chunk 216 is published at `71e19846a81ff6c6f894bf18da7ef44fba4213fc`, tag `chunk-216`.
 - **Context:** ADR-224 defines the separate application read contract. The local/dev ingestion context owns the accepted aggregate and resolves plans independently of success records.
 - **Decision:** The same `InMemoryParallelIngestionWorkflowContext` instance structurally serves `ParallelIngestionWorkflowContextPort` and `ParallelIngestionSuccessReadPort`. Its keyword-only `get_success` reads the exact workflow ID from the mapping used by `record_success`, under the existing lock. It returns the accepted object directly. A missing success raises `ResourceNotFoundError` with a fixed message and suppressed key-error context.
 - **Consequences:** The guarantee is same-instance, in-process retrieval. An equivalent retry and a rejected conflict preserve the first accepted object. The real workflow-step round trip exercises this contract offline. Production storage and runtime composition remain open.
+
+## ADR-226 — Read the recorded regulatory result by exact workflow ID
+
+- **Status:** Accepted for local implementation in Chunk 217 (local/unpublished).
+- **Context:** The future Risk & Bid continuation needs the regulatory constraints recorded for its workflow. The existing regulatory node records the canonical result through the snapshot-based workflow context.
+- **Decision:** Within the context shared by the regulatory writer and the continuation, `workflow_id` is the sole lookup key for one authoritative `RegulatoryIntelligenceResult`. The application-owned `RegulatoryIntelligenceResultReadPort` exposes only `async get_result(*, workflow_id: str) -> RegulatoryIntelligenceResult` and uses the exact supplied ID. A recorded result may contain an empty constraints tuple. An absent record raises `ResourceNotFoundError`. A recorded empty result carries no regulatory clearance.
+- **Consequences:** A shared test-only recorder and reader exercises the contract with the real regulatory node and step. Production retrieval, duplicate-write behavior, storage lifetime, and runtime wiring remain open.
