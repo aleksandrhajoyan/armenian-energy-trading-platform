@@ -403,6 +403,7 @@ def test_orchestration_package_does_not_introduce_concrete_agents() -> None:
         "InitialParallelIngestionAttemptNumberSource",
         "InitialParallelIngestionFailurePolicy",
         "StrictSingleParallelIngestionFailureSelector",
+        "ParallelIngestionSuccessReadPort",
         "ParallelIngestionWorkflowStep",
         "PortfolioRiskExecutionService",
         "RegulatoryIntelligenceWorkflowContextPort",
