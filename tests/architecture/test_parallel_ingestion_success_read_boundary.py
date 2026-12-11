@@ -50,8 +50,33 @@ def test_read_port_is_a_nongeneric_protocol_with_one_typed_async_operation() -> 
 
 def test_read_port_stays_unwired_in_production() -> None:
     module_name = module_from_file(_MODULE)
+    continuation = _MODULE.with_name("risk_and_bid_proposal_continuation.py")
+    tree = ast.parse(continuation.read_text(encoding="utf-8"), filename=str(continuation))
+    assert f"from {module_name} import {_PORT}" in [ast.unparse(node) for node in tree.body]
+    (entry,) = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)]
+    assert entry.name == "continue_to_proposals"
+    (dependency,) = [arg for arg in entry.args.kwonlyargs if arg.arg == "ingestion_reader"]
+    assert isinstance(dependency.annotation, ast.Name)
+    assert dependency.annotation.id == _PORT
+    assert [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == _PORT] == [
+        dependency.annotation
+    ]
+    (call,) = [
+        node.value
+        for node in ast.walk(entry)
+        if isinstance(node, ast.Await)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == "ingestion_reader.get_success"
+    ]
+    assert isinstance(call.func, ast.Attribute)
+    assert [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id == "ingestion_reader"
+    ] == [call.func.value]
+
     for path in sorted(_PRODUCTION.rglob("*.py")):
-        if path == _MODULE:
+        if path in (_MODULE, continuation):
             continue
         source = path.read_text(encoding="utf-8")
         assert _PORT not in source, path

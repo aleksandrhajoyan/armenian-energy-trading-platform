@@ -10,7 +10,7 @@ import pytest
 from energy_trading.application.agents.generation_availability import GenerationAvailabilityResult
 from energy_trading.application.agents.hydro_resources import HydroResourcesResult
 from energy_trading.application.agents.regulatory_intelligence import RegulatoryIntelligenceResult
-from energy_trading.application.errors import ResourceNotFoundError
+from energy_trading.application.errors import InvalidRequestError, ResourceNotFoundError
 from energy_trading.application.orchestration.forecasting_success import ForecastingSuccess
 from energy_trading.application.orchestration.parallel_ingestion import ParallelIngestionSuccess
 from energy_trading.application.orchestration.parallel_ingestion_success_read import (
@@ -24,6 +24,9 @@ from energy_trading.application.orchestration.regulatory_intelligence_result_rea
 )
 from energy_trading.application.orchestration.regulatory_intelligence_workflow_step import (
     RegulatoryIntelligenceWorkflowRequest,
+)
+from energy_trading.application.orchestration.risk_and_bid_proposal_continuation import (
+    continue_to_proposals,
 )
 from energy_trading.application.orchestration.risk_and_bid_proposal_execution import (
     RiskAndBidProposalExecutionService,
@@ -77,25 +80,6 @@ from tests.unit.infrastructure.orchestration.test_regulatory_intelligence_contex
     _node,
     _QueryExecutionFake,
 )
-
-
-async def _continue_to_proposals(
-    state: WorkflowState,
-    *,
-    ingestion_reader: ParallelIngestionSuccessReadPort,
-    regulatory_reader: RegulatoryIntelligenceResultReadPort,
-    coordinator: RiskAndBidProposalExecutionService,
-) -> RiskAndBidProposalHandoff:
-    ingestion = await ingestion_reader.get_success(workflow_id=state.workflow_id)
-    regulatory = await regulatory_reader.get_result(workflow_id=state.workflow_id)
-    return await coordinator.execute(
-        workflow_id=state.workflow_id,
-        portfolio_id=state.portfolio_id,
-        delivery_date=state.delivery_date,
-        generation_availability=ingestion.generation_availability.records,
-        hydro_resources=ingestion.hydro_resources.records,
-        regulatory_constraints=regulatory.constraints,
-    )
 
 
 class _RecordingUpstreamReaders:
@@ -274,7 +258,7 @@ async def _assert_success(
     vertical = scenario.vertical
     calls_before = scenario.coordinator_call.await_count
     events_before = len(vertical.events)
-    handoff = await _continue_to_proposals(
+    handoff = await continue_to_proposals(
         state,
         ingestion_reader=scenario.readers,
         regulatory_reader=scenario.readers,
@@ -354,7 +338,7 @@ async def test_missing_record_blocks_the_coordinator(
     scenario = await _prepare(monkeypatch, (_state(),), missing=missing)
     (state,) = scenario.states
     with pytest.raises(ResourceNotFoundError) as failure:
-        await _continue_to_proposals(
+        await continue_to_proposals(
             state,
             ingestion_reader=scenario.readers,
             regulatory_reader=scenario.readers,
@@ -383,3 +367,30 @@ async def test_recorded_empty_regulatory_result_reaches_both_requests(
     (state,) = scenario.states
     await _assert_success(scenario, state, handoff_recorder)
     assert scenario.readers.regulatory_results[state.workflow_id].constraints == ()
+
+
+@pytest.mark.parametrize(
+    ("phase", "status"),
+    [
+        pytest.param(WorkflowPhase.FORECASTING, WorkflowStatus.RUNNING, id="wrong-phase"),
+        pytest.param(WorkflowPhase.RISK_AND_BID, WorkflowStatus.FAILED, id="wrong-status"),
+    ],
+)
+async def test_ineligible_state_is_rejected_before_reading_inputs(
+    monkeypatch: pytest.MonkeyPatch, phase: WorkflowPhase, status: WorkflowStatus
+) -> None:
+    scenario = await _prepare(monkeypatch, (_state(),))
+    (state,) = scenario.states
+    ineligible = replace(state, phase=phase, status=status)
+
+    with pytest.raises(InvalidRequestError):
+        await continue_to_proposals(
+            ineligible,
+            ingestion_reader=scenario.readers,
+            regulatory_reader=scenario.readers,
+            coordinator=scenario.coordinator,
+        )
+
+    assert scenario.readers.ingestion_calls == []
+    assert scenario.readers.regulatory_calls == []
+    scenario.coordinator_call.assert_not_called()

@@ -2,7 +2,7 @@
 
 import ast
 
-from .import_inspection import SRC_ROOT, imported_modules, imported_names
+from .import_inspection import SRC_ROOT, imported_modules, imported_names, module_from_file
 
 _PRODUCTION = SRC_ROOT / "energy_trading"
 _MODULE = _PRODUCTION / "application" / "orchestration" / "regulatory_intelligence_result_read.py"
@@ -43,8 +43,34 @@ def test_read_port_is_a_nongeneric_protocol_with_one_typed_async_stub() -> None:
 
 
 def test_read_port_has_no_production_wiring() -> None:
+    module_name = module_from_file(_MODULE)
+    continuation = _MODULE.with_name("risk_and_bid_proposal_continuation.py")
+    tree = ast.parse(continuation.read_text(encoding="utf-8"), filename=str(continuation))
+    assert f"from {module_name} import {_PORT}" in [ast.unparse(node) for node in tree.body]
+    (entry,) = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)]
+    assert entry.name == "continue_to_proposals"
+    (dependency,) = [arg for arg in entry.args.kwonlyargs if arg.arg == "regulatory_reader"]
+    assert isinstance(dependency.annotation, ast.Name)
+    assert dependency.annotation.id == _PORT
+    assert [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == _PORT] == [
+        dependency.annotation
+    ]
+    (call,) = [
+        node.value
+        for node in ast.walk(entry)
+        if isinstance(node, ast.Await)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == "regulatory_reader.get_result"
+    ]
+    assert isinstance(call.func, ast.Attribute)
+    assert [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id == "regulatory_reader"
+    ] == [call.func.value]
+
     for path in sorted(_PRODUCTION.rglob("*.py")):
-        if path == _MODULE:
+        if path in (_MODULE, continuation):
             continue
         source = path.read_text(encoding="utf-8")
         assert _PORT not in source, path

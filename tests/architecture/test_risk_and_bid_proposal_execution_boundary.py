@@ -36,8 +36,37 @@ def test_proposal_execution_depends_only_on_published_application_and_domain_con
 
 def test_proposal_execution_has_no_production_import_or_runtime_wiring() -> None:
     module_name = module_from_file(_MODULE)
+    continuation = _MODULE.with_name("risk_and_bid_proposal_continuation.py")
+    tree = ast.parse(continuation.read_text(encoding="utf-8"), filename=str(continuation))
+    assert f"from {module_name} import {_SERVICE}" in [ast.unparse(node) for node in tree.body]
+    (entry,) = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)]
+    assert entry.name == "continue_to_proposals"
+    (dependency,) = [arg for arg in entry.args.kwonlyargs if arg.arg == "coordinator"]
+    assert isinstance(dependency.annotation, ast.Name)
+    assert dependency.annotation.id == _SERVICE
+    assert [
+        node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == _SERVICE
+    ] == [dependency.annotation]
+    (call,) = [
+        node.value
+        for node in ast.walk(entry)
+        if isinstance(node, ast.Await)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == "coordinator.execute"
+    ]
+    assert isinstance(call.func, ast.Attribute)
+    assert [
+        node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "coordinator"
+    ] == [call.func.value]
+    assert not any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == _SERVICE
+        for node in ast.walk(tree)
+    )
+
     for path in sorted(_PACKAGE.rglob("*.py")):
-        if path == _MODULE:
+        if path in (_MODULE, continuation):
             continue
         source = path.read_text(encoding="utf-8")
         assert _SERVICE not in source, path

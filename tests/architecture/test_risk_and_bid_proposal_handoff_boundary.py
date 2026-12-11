@@ -581,8 +581,32 @@ def test_only_proposal_handoff_service_constructs_handoff_after_strategy_result(
 
 def test_no_other_production_module_imports_or_constructs_the_handoff() -> None:
     assert APP_MODULE.exists()
+    continuation = ORCHESTRATION_ROOT / "risk_and_bid_proposal_continuation.py"
+    tree = _tree(continuation)
+    assert f"from {HANDOFF_MODULE_NAME} import RiskAndBidProposalHandoff" in [
+        ast.unparse(node) for node in tree.body
+    ]
+    (entry,) = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)]
+    assert entry.name == "continue_to_proposals"
+    assert isinstance(entry.returns, ast.Name)
+    assert entry.returns.id == "RiskAndBidProposalHandoff"
+    assert [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id == "RiskAndBidProposalHandoff"
+    ] == [entry.returns]
+    (returned,) = [node for node in ast.walk(entry) if isinstance(node, ast.Return)]
+    assert isinstance(returned.value, ast.Await)
+    assert isinstance(returned.value.value, ast.Call)
+    assert ast.unparse(returned.value.value.func) == "coordinator.execute"
+
     for path in sorted(PRODUCTION_ROOT.rglob("*.py")):
-        if path not in (HANDOFF_MODULE, PROPOSAL_HANDOFF_SERVICE_MODULE, PROPOSAL_EXECUTION_MODULE):
+        if path not in (
+            HANDOFF_MODULE,
+            PROPOSAL_HANDOFF_SERVICE_MODULE,
+            PROPOSAL_EXECUTION_MODULE,
+            continuation,
+        ):
             assert HANDOFF_MODULE_NAME not in imported_modules(path), path
             source = path.read_text(encoding="utf-8")
             assert "RiskAndBidProposalHandoff" not in source, path
