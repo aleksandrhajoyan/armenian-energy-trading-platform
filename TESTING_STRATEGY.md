@@ -1031,10 +1031,23 @@ Chunk 219 offline recorded-input proposal handoff (published at `b97baf742258792
 - Two workflows carry distinct identity and recorded values. The tests verify exact workflow keys and canonical tuple identity through assessment and bid, the exact returned handoff with its ordered proposal tuple, no coordinator or downstream activity when either record is absent, and successful pass-through of an actually recorded empty regulatory result. Both reads must succeed before the coordinator runs. An empty result conveys no regulatory clearance.
 - Validation. The focused case failed at the unfinished test caller, then passed with the continuation. The new module passed 4 tests, the focused group passed 85, and the complete architecture suite passed 1,999. Full pytest passed 5,763 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. Ruff lint and format, source and strict test mypy, and the offline lock check passed. The PowerShell runs restored and verified the original process-local Qdrant settings, including unset entries.
 
-Chunk 220 application-owned recorded-input proposal continuation (local/unpublished)
+Chunk 220 application-owned recorded-input proposal continuation (published at `b933bf621d22296e4336c751cef3983ff6018ee3`, tag `chunk-220`)
 
 - The Chunk 219 scenarios now call `continue_to_proposals` directly. They preserve the B-before-A workflow isolation check, canonical tuple and handoff identity, both successful reads before coordination in either order, one coordinator-owned forecast read per success, both missing-input failures, and recorded empty constraints reaching both downstream requests.
 - Two separately collected cases change only the phase or only the status of an otherwise eligible state with recorded inputs. Both expect `InvalidRequestError` and zero reader and coordinator calls. The four historical architecture checks permit the exact continuation module's injected types and delegated calls. The original handoff-constructor inventory and orchestration class inventory still apply.
+
+Chunk 221 standalone offline proposal walkthrough (local/unpublished)
+
+- Run the walkthrough from the repository root in PowerShell with the local offline virtual environment.
+
+  ```powershell
+  $env:PYTHONPATH = (Resolve-Path .\src).Path
+  & .\.venv\Scripts\python.exe .\scripts\run_proposal_walkthrough.py
+  ```
+
+- The standalone command exited 0 and printed `Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)`. Ingestion results, regulatory embedding, retrieved fixture text and inferred constraints, load and price forecasts, risk assessment, and the single bid proposal come from deterministic fixtures. The real workflow steps, graph, continuation, and coordinator execute against those fixtures.
+- `tests/unit/api/test_proposal_walkthrough.py` invokes the standalone caller and observes forwarded calls. It checks same-instance recording and retrieval, use of the graph-returned state, one coordinator-owned forecast read, canonical input identity in both downstream requests, and identity of the returned handoff.
+- Validation. The focused case failed on the missing standalone entry point and passed after implementation. The final focused group passed 125 tests, architecture passed 1,999, and full pytest passed 5,766 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. The PowerShell suite restored and verified the original process-local Qdrant and integration settings.
 
 Chunk 214 offline coordinator verification with real downstream services (published at `d9a41edf1e2ee776a63f5896c44d89feb33ec704`, tag `chunk-214`)
 

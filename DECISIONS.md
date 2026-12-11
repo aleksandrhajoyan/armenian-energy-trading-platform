@@ -3545,7 +3545,14 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-228 — The recorded-input proposal continuation owns its eligibility check
 
-- **Status:** Accepted. Chunk 220 is local and unpublished.
+- **Status:** Accepted. Chunk 220 is published at `b933bf621d22296e4336c751cef3983ff6018ee3`, tag `chunk-220`.
 - **Context:** Chunk 219 verified an offline test caller after the forecasting transition. The graph ends at that transition, so direct callers of a public application entry point need an eligibility boundary before recorded-input access.
 - **Decision:** Application owns the standalone async function `continue_to_proposals`. It requires `WorkflowPhase.RISK_AND_BID` and `WorkflowStatus.RUNNING` and raises the existing `InvalidRequestError` before either reader or the coordinator is called if the state is ineligible. It uses the caller-supplied ingestion and regulatory read ports for the exact workflow ID, awaits both successful reads before invoking the supplied coordinator, and leaves read order unspecified. It forwards the identity and original canonical tuples and returns the exact handoff. Missing-record errors propagate, and a recorded empty regulatory result passes through.
 - **Consequences:** The coordinator owns the single forecast read, and the proposal handoff service owns handoff construction. The four historical architecture checks permit the exact module's typed references and delegated calls. The orchestration class inventory stays unchanged. Offline coverage calls the public function directly. The graph still ends after forecasting, and the handoff conveys no regulatory clearance, risk approval, bid eligibility, or authority to submit to the market.
+
+## ADR-229 — The offline proposal walkthrough owns contexts for one invocation
+
+- **Status:** Accepted. Chunk 221 is local and unpublished.
+- **Context:** ADR-228 established the guarded continuation, and Chunk 220 exercised it through a test-owned caller. An explicit fixture walkthrough needs a caller that preserves the instances used to record the three results.
+- **Decision:** `scripts/run_proposal_walkthrough.py` owns the process-local contexts from assembly through the returned handoff. It supplies the two upstream write contexts as the continuation's readers and shares one forecasting read-after-write wrapper between the forecasting step and the coordinator. Assembly uses the published Portfolio Risk and proposal-handoff builders and the coordinator's existing constructor. The caller runs the existing steps and graph with deterministic fixture ports and awaits `continue_to_proposals` once with the graph-returned state.
+- **Consequences:** One explicit invocation returns the exact fixture proposal handoff. The coordinator remains responsible for the single forecast read. The guarantee is limited to that invocation, and the graph still ends after forecasting. Production orchestration and durable result storage remain open.

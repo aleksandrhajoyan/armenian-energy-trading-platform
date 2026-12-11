@@ -1,0 +1,367 @@
+"""Run one offline proposal walkthrough with deterministic fixture ports."""
+
+import asyncio
+from dataclasses import replace
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from energy_trading.api.composition.forecasting_failure_runtime import (
+    build_forecasting_failure_runtime_handler,
+)
+from energy_trading.api.composition.forecasting_stack import (
+    build_forecasting_workflow_step_from_model_ports,
+)
+from energy_trading.api.composition.portfolio_risk_stack import (
+    build_portfolio_risk_execution_service,
+)
+from energy_trading.api.composition.regulatory_intelligence import (
+    build_regulatory_intelligence_query_execution,
+)
+from energy_trading.api.composition.trading_strategy_proposal_handoff_stack import (
+    build_trading_strategy_proposal_handoff_service,
+)
+from energy_trading.application.agents.generation_availability import (
+    GenerationAvailabilityRequest,
+    GenerationAvailabilityResult,
+)
+from energy_trading.application.agents.hydro_resources import (
+    HydroResourcesRequest,
+    HydroResourcesResult,
+)
+from energy_trading.application.agents.market_monitoring import (
+    MarketMonitoringRequest,
+    MarketMonitoringResult,
+)
+from energy_trading.application.agents.news_intelligence import (
+    NewsIntelligenceRequest,
+    NewsIntelligenceResult,
+)
+from energy_trading.application.agents.weather_and_renewable_forecast import (
+    WeatherAndRenewableForecastRequest,
+    WeatherAndRenewableForecastResult,
+)
+from energy_trading.application.orchestration import (
+    ForecastingPlan,
+    InitialParallelIngestionAttemptNumberSource,
+    InitialParallelIngestionFailurePolicy,
+    ParallelIngestionFailureContextPreparationService,
+    ParallelIngestionFailureContextResolutionService,
+    ParallelIngestionFailureDecisionService,
+    ParallelIngestionFailureHandlingService,
+    ParallelIngestionFailureRuntimeHandlingService,
+    ParallelIngestionPlan,
+    ParallelIngestionSuccess,
+    ParallelIngestionWorkflowStep,
+    RegulatoryIntelligenceWorkflowNodeAdapter,
+    RegulatoryIntelligenceWorkflowRequest,
+    RegulatoryIntelligenceWorkflowStep,
+    StrictSingleForecastingFailureSelector,
+    StrictSingleParallelIngestionFailureSelector,
+    WorkflowPhase,
+    WorkflowState,
+    WorkflowStatus,
+    build_workflow_graph,
+)
+from energy_trading.application.orchestration.forecasting_initial_attempt_number_source import (
+    InitialForecastingAttemptNumberSource,
+)
+from energy_trading.application.orchestration.forecasting_initial_failure_policy import (
+    InitialForecastingFailurePolicy,
+)
+from energy_trading.application.orchestration.risk_and_bid_proposal_continuation import (
+    continue_to_proposals,
+)
+from energy_trading.application.orchestration.risk_and_bid_proposal_execution import (
+    RiskAndBidProposalExecutionService,
+)
+from energy_trading.application.orchestration.risk_and_bid_proposal_handoff import (
+    RiskAndBidProposalHandoff,
+)
+from energy_trading.application.ports.consumer_load_forecast_model import (
+    ConsumerLoadForecastModelRequest,
+)
+from energy_trading.application.ports.dam_price_forecast_model import DAMPriceForecastModelRequest
+from energy_trading.application.ports.document_extraction import ExtractedDocumentChunk
+from energy_trading.application.ports.document_query_embedding import DocumentQueryEmbedding
+from energy_trading.application.ports.document_vector_search import DocumentVectorSearchQuery
+from energy_trading.application.ports.portfolio_risk_assessment import (
+    PortfolioRiskAssessmentRequest,
+)
+from energy_trading.application.ports.trading_strategy_bid import TradingStrategyBidRequest
+from energy_trading.domain.models import (
+    BidSide,
+    ConsumptionRecord,
+    GenerationAvailabilityRecord,
+    GenerationStatus,
+    HydroRecord,
+    LoadForecastPoint,
+    MarketBid,
+    MarketPriceRecord,
+    PriceForecastPoint,
+    RegulatoryConstraint,
+    RiskAssessment,
+)
+from energy_trading.domain.value_objects import EnergyPrice
+from energy_trading.infrastructure.orchestration.forecasting_context import (
+    InMemoryForecastingWorkflowContext,
+)
+from energy_trading.infrastructure.orchestration.forecasting_read_after_write_context import (
+    InMemoryForecastingReadAfterWriteContext,
+)
+from energy_trading.infrastructure.orchestration.parallel_ingestion_context import (
+    InMemoryParallelIngestionWorkflowContext,
+)
+from energy_trading.infrastructure.orchestration.regulatory_intelligence_context import (
+    InMemoryRegulatoryIntelligenceWorkflowContext,
+)
+
+_OBSERVED_AT = datetime(2026, 10, 1, 9, tzinfo=UTC)
+_GENERATED_AT = datetime(2026, 10, 1, 10, tzinfo=UTC)
+_DELIVERY_AT = datetime(2026, 10, 1, 16, tzinfo=UTC)
+_HORIZON_END = datetime(2026, 10, 2, tzinfo=UTC)
+
+
+class _FixtureIngestion:
+    async def execute(self, plan: ParallelIngestionPlan) -> ParallelIngestionSuccess:
+        return ParallelIngestionSuccess(
+            weather_and_renewable_forecast=WeatherAndRenewableForecastResult(records=()),
+            hydro_resources=HydroResourcesResult(
+                records=(
+                    HydroRecord(
+                        resource_id=plan.hydro_resources.resource_id,
+                        timestamp=_OBSERVED_AT,
+                        available_generation_mw=4.0,
+                    ),
+                )
+            ),
+            generation_availability=GenerationAvailabilityResult(
+                records=(
+                    GenerationAvailabilityRecord(
+                        asset_id=plan.generation_availability.asset_id,
+                        timestamp=_OBSERVED_AT,
+                        status=GenerationStatus.AVAILABLE,
+                        available_capacity_mw=10.0,
+                    ),
+                )
+            ),
+            news_intelligence=NewsIntelligenceResult(records=()),
+            market_monitoring=MarketMonitoringResult(records=()),
+        )
+
+
+class _FixtureRegulatorySources:
+    async def embed_query(self, query_text: str) -> DocumentQueryEmbedding:
+        return DocumentQueryEmbedding(vector=(1.0,))
+
+    async def search(self, query: DocumentVectorSearchQuery) -> tuple[ExtractedDocumentChunk, ...]:
+        return (
+            ExtractedDocumentChunk(
+                document_id="fixture-regulatory-document",
+                chunk_id="fixture-capacity-rule",
+                ordinal=0,
+                text="Fixture rule: maximum proposed capacity is 8 MW.",
+            ),
+        )
+
+    async def infer(
+        self, *, chunks: tuple[ExtractedDocumentChunk, ...]
+    ) -> tuple[RegulatoryConstraint, ...]:
+        return (
+            RegulatoryConstraint(
+                constraint_id="fixture-capacity-rule",
+                constraint_type="capacity_limit",
+                description="Fixture maximum proposed capacity",
+                effective_from=_DELIVERY_AT.date(),
+                maximum_value=8.0,
+                unit="MW",
+            ),
+        )
+
+
+class _FixtureConsumerLoadModel:
+    async def forecast(
+        self, *, request: ConsumerLoadForecastModelRequest
+    ) -> tuple[LoadForecastPoint, ...]:
+        return (
+            LoadForecastPoint(
+                forecast_run_id=request.forecast_run_id,
+                consumer_id=request.consumer_id,
+                generated_at=request.generated_at,
+                target_timestamp=_DELIVERY_AT,
+                value_mw=3.25,
+            ),
+        )
+
+
+class _FixtureDAMPriceModel:
+    async def forecast(
+        self, *, request: DAMPriceForecastModelRequest
+    ) -> tuple[PriceForecastPoint, ...]:
+        return (
+            PriceForecastPoint(
+                forecast_run_id=request.forecast_run_id,
+                market_id=request.market_id,
+                generated_at=request.generated_at,
+                target_timestamp=_DELIVERY_AT,
+                price=EnergyPrice(amount_per_mwh=Decimal("45.00"), currency="AMD"),
+            ),
+        )
+
+
+class _FixtureProposalPorts:
+    async def assess(self, *, request: PortfolioRiskAssessmentRequest) -> RiskAssessment:
+        return RiskAssessment(
+            assessment_id="fixture-risk-assessment",
+            assessed_at=_GENERATED_AT,
+            delivery_timestamp=_DELIVERY_AT,
+            risk_score=0.4,
+        )
+
+    async def propose_bids(self, *, request: TradingStrategyBidRequest) -> tuple[MarketBid, ...]:
+        return (
+            MarketBid(
+                bid_id="fixture-bid-proposal",
+                created_at=_GENERATED_AT,
+                delivery_timestamp=_DELIVERY_AT,
+                side=BidSide.SELL,
+                quantity_mw=5.0,
+                limit_price=EnergyPrice(amount_per_mwh=Decimal("46.00"), currency="AMD"),
+            ),
+        )
+
+
+def _ingestion_plan() -> ParallelIngestionPlan:
+    return ParallelIngestionPlan(
+        weather_and_renewable_forecast=WeatherAndRenewableForecastRequest(
+            location_id="fixture-location", horizon_start=_OBSERVED_AT, horizon_end=_HORIZON_END
+        ),
+        hydro_resources=HydroResourcesRequest(
+            resource_id="fixture-hydro", horizon_start=_OBSERVED_AT, horizon_end=_HORIZON_END
+        ),
+        generation_availability=GenerationAvailabilityRequest(
+            asset_id="fixture-asset", horizon_start=_OBSERVED_AT, horizon_end=_HORIZON_END
+        ),
+        news_intelligence=NewsIntelligenceRequest(
+            horizon_start=_OBSERVED_AT, horizon_end=_HORIZON_END
+        ),
+        market_monitoring=MarketMonitoringRequest(
+            market_id="fixture-market", horizon_start=_OBSERVED_AT, horizon_end=_HORIZON_END
+        ),
+    )
+
+
+def _forecasting_plan() -> ForecastingPlan:
+    return ForecastingPlan(
+        consumer_load_request=ConsumerLoadForecastModelRequest(
+            forecast_run_id="fixture-load-forecast",
+            generated_at=_GENERATED_AT,
+            consumer_id="fixture-consumer",
+            history=(
+                ConsumptionRecord(
+                    consumer_id="fixture-consumer", timestamp=_OBSERVED_AT, value_mw=3.0
+                ),
+            ),
+            target_timestamps=(_DELIVERY_AT,),
+        ),
+        dam_price_request=DAMPriceForecastModelRequest(
+            forecast_run_id="fixture-price-forecast",
+            generated_at=_GENERATED_AT,
+            market_id="fixture-market",
+            currency="AMD",
+            history=(
+                MarketPriceRecord(
+                    market_id="fixture-market",
+                    timestamp=_OBSERVED_AT,
+                    price=EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD"),
+                ),
+            ),
+            target_timestamps=(_DELIVERY_AT,),
+        ),
+    )
+
+
+def _ingestion_failure_handler() -> ParallelIngestionFailureRuntimeHandlingService:
+    resolution = ParallelIngestionFailureContextResolutionService(
+        StrictSingleParallelIngestionFailureSelector(),
+        InitialParallelIngestionAttemptNumberSource(),
+    )
+    decision = ParallelIngestionFailureDecisionService(InitialParallelIngestionFailurePolicy())
+    return ParallelIngestionFailureRuntimeHandlingService(
+        ParallelIngestionFailureContextPreparationService(resolution),
+        ParallelIngestionFailureHandlingService(decision),
+    )
+
+
+async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
+    """Run the fixture workflow and return the proposal handoff."""
+    state = WorkflowState(
+        workflow_id="fixture-proposal-workflow",
+        portfolio_id="fixture-portfolio",
+        delivery_date=_DELIVERY_AT.date(),
+        correlation_id="fixture-proposal-walkthrough",
+        phase=WorkflowPhase.CONTRACT,
+        status=WorkflowStatus.RUNNING,
+    )
+    workflow_id = state.workflow_id
+    ingestion_context = InMemoryParallelIngestionWorkflowContext({workflow_id: _ingestion_plan()})
+    regulatory_context = InMemoryRegulatoryIntelligenceWorkflowContext(
+        {workflow_id: RegulatoryIntelligenceWorkflowRequest(query_text="Fixture capacity", limit=1)}
+    )
+    forecast_context = InMemoryForecastingReadAfterWriteContext(
+        context=InMemoryForecastingWorkflowContext({workflow_id: _forecasting_plan()})
+    )
+
+    ingestion_step = ParallelIngestionWorkflowStep(
+        context=ingestion_context, executor=_FixtureIngestion()
+    )
+    regulatory_sources = _FixtureRegulatorySources()
+    query_execution = build_regulatory_intelligence_query_execution(
+        document_query_embedding_port=regulatory_sources,
+        document_vector_search_port=regulatory_sources,
+        regulatory_constraint_inference_port=regulatory_sources,
+    )
+    regulatory_node = RegulatoryIntelligenceWorkflowNodeAdapter(
+        context=regulatory_context,
+        workflow_step=RegulatoryIntelligenceWorkflowStep(query_execution),
+    )
+    graph = build_workflow_graph(
+        regulatory_intelligence_node=regulatory_node,
+        parallel_ingestion_step=ingestion_step,
+        parallel_ingestion_failure_runtime_handler=_ingestion_failure_handler(),
+        forecasting_step=build_forecasting_workflow_step_from_model_ports(
+            consumer_load_model=_FixtureConsumerLoadModel(),
+            dam_price_model=_FixtureDAMPriceModel(),
+            context=forecast_context,
+        ),
+        forecasting_failure_runtime_handler=build_forecasting_failure_runtime_handler(
+            selector=StrictSingleForecastingFailureSelector(),
+            attempt_number_source=InitialForecastingAttemptNumberSource(),
+            policy=InitialForecastingFailurePolicy(),
+        ),
+    )
+    proposal_ports = _FixtureProposalPorts()
+    risk_service = build_portfolio_risk_execution_service(
+        forecast_reader=forecast_context, assessment_port=proposal_ports
+    )
+    handoff_service = build_trading_strategy_proposal_handoff_service(bid_port=proposal_ports)
+    coordinator = RiskAndBidProposalExecutionService(
+        forecast_reader=forecast_context, risk_service=risk_service, handoff_service=handoff_service
+    )
+
+    await regulatory_node.run(state)
+    await ingestion_step.run(replace(state, phase=WorkflowPhase.INGESTION))
+    payload = await graph.ainvoke(replace(state, phase=WorkflowPhase.FORECASTING))
+    returned_state = WorkflowState(**payload)
+    return await continue_to_proposals(
+        returned_state,
+        ingestion_reader=ingestion_context,
+        regulatory_reader=regulatory_context,
+        coordinator=coordinator,
+    )
+
+
+if __name__ == "__main__":
+    handoff = asyncio.run(run_proposal_walkthrough())
+    print(
+        f"Offline fixture workflow {handoff.workflow_id}: {len(handoff.bid_proposals)} proposal(s)"
+    )
