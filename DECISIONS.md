@@ -3552,7 +3552,14 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-229 — The offline proposal walkthrough owns contexts for one invocation
 
-- **Status:** Accepted. Chunk 221 is local and unpublished.
+- **Status:** Accepted. Chunk 221 is published at `34283211f0522139937ee1d173a6cd47bf8eea66`, tag `chunk-221`.
 - **Context:** ADR-228 established the guarded continuation, and Chunk 220 exercised it through a test-owned caller. An explicit fixture walkthrough needs a caller that preserves the instances used to record the three results.
 - **Decision:** `scripts/run_proposal_walkthrough.py` owns the process-local contexts from assembly through the returned handoff. It supplies the two upstream write contexts as the continuation's readers and shares one forecasting read-after-write wrapper between the forecasting step and the coordinator. Assembly uses the published Portfolio Risk and proposal-handoff builders and the coordinator's existing constructor. The caller runs the existing steps and graph with deterministic fixture ports and awaits `continue_to_proposals` once with the graph-returned state.
 - **Consequences:** One explicit invocation returns the exact fixture proposal handoff. The coordinator remains responsible for the single forecast read. The guarantee is limited to that invocation, and the graph still ends after forecasting. Production orchestration and durable result storage remain open.
+
+## ADR-230 — The offline walkthrough enters forecasting with the ingestion graph result
+
+- **Status:** Accepted for local implementation. Chunk 222 is local and unpublished.
+- **Context:** Chunk 221 called ingestion directly and synthesized the forecasting entry from the initial snapshot. The existing ingestion graph route already applies the success transition or returns terminal failure.
+- **Decision:** The caller runs the regulatory node directly and invokes the existing graph at `ingestion/running`. For a returned `forecasting/running` state, it invokes the same graph again with the entire reconstructed snapshot. It raises `InvalidRequestError` for any other first result and includes the expected and actual phase/status. Exceptions raised by either invocation propagate unchanged. The existing continuation checks eligibility for the second result.
+- **Consequences:** A handled `ingestion/failed` result stops the walkthrough before forecasting or proposals. The success path exercises the existing ingestion transition and preserves the exact proposal handoff.

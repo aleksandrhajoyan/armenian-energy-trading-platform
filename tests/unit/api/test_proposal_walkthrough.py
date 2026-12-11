@@ -3,10 +3,19 @@
 from dataclasses import asdict
 from unittest.mock import patch
 
+import pytest
 from langgraph.graph.state import CompiledStateGraph
 
+from energy_trading.application.agents.base import AgentName
 from energy_trading.application.agents.portfolio_risk import PortfolioRiskAgent
 from energy_trading.application.agents.trading_strategy import TradingStrategyAgent
+from energy_trading.application.errors import InvalidRequestError
+from energy_trading.application.orchestration.forecasting_executor import (
+    ParallelForecastingExecutionService,
+)
+from energy_trading.application.orchestration.parallel_ingestion_agent_failure import (
+    ParallelIngestionAgentFailure,
+)
 from energy_trading.application.orchestration.parallel_ingestion_success_read import (
     ParallelIngestionSuccessReadPort,
 )
@@ -22,7 +31,11 @@ from energy_trading.application.orchestration.risk_and_bid_proposal_execution im
 from energy_trading.application.orchestration.risk_and_bid_proposal_handoff import (
     RiskAndBidProposalHandoff,
 )
-from energy_trading.application.orchestration.state import WorkflowPhase, WorkflowState
+from energy_trading.application.orchestration.state import (
+    WorkflowPhase,
+    WorkflowState,
+    WorkflowStatus,
+)
 from energy_trading.infrastructure.orchestration.forecasting_read_after_write_context import (
     InMemoryForecastingReadAfterWriteContext,
 )
@@ -38,7 +51,7 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
     from scripts import run_proposal_walkthrough as walkthrough
 
     invoke_graph = CompiledStateGraph.ainvoke
-    graph_results: list[dict[str, object]] = []
+    graph_runs: list[tuple[WorkflowState, dict[str, object]]] = []
     handoffs: list[RiskAndBidProposalHandoff] = []
 
     async def observe_graph(
@@ -46,7 +59,7 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
         state: WorkflowState,
     ) -> dict[str, object]:
         payload: dict[str, object] = await invoke_graph(graph, state)
-        graph_results.append(payload)
+        graph_runs.append((state, payload))
         return payload
 
     async def observe_continuation(
@@ -56,7 +69,7 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
         regulatory_reader: RegulatoryIntelligenceResultReadPort,
         coordinator: RiskAndBidProposalExecutionService,
     ) -> RiskAndBidProposalHandoff:
-        assert graph_results == [asdict(state)]
+        assert graph_runs[-1][1] == asdict(state)
         result = await continue_to_proposals(
             state,
             ingestion_reader=ingestion_reader,
@@ -67,7 +80,9 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
         return result
 
     with (
-        patch.object(CompiledStateGraph, "ainvoke", autospec=True, side_effect=observe_graph),
+        patch.object(
+            CompiledStateGraph, "ainvoke", autospec=True, side_effect=observe_graph
+        ) as graph_invoke,
         patch.object(
             walkthrough, "continue_to_proposals", side_effect=observe_continuation
         ) as continuation,
@@ -104,6 +119,15 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
     ):
         handoff = await walkthrough.run_proposal_walkthrough()
 
+    (ingestion_input, ingestion_result), (forecast_input, forecast_result) = graph_runs
+    first_invoke, second_invoke = graph_invoke.await_args_list
+    assert first_invoke.args[0] is second_invoke.args[0]
+    assert ingestion_input.phase is WorkflowPhase.INGESTION
+    assert ingestion_input.status is WorkflowStatus.RUNNING
+    assert ingestion_result["phase"] is WorkflowPhase.FORECASTING
+    assert ingestion_result["status"] is WorkflowStatus.RUNNING
+    assert asdict(forecast_input) == ingestion_result
+
     (continuation_call,) = continuation.await_args_list
     (ingestion_call,) = ingestion_write.await_args_list
     (regulatory_call,) = regulatory_write.await_args_list
@@ -112,7 +136,9 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
     (bid_call,) = propose.await_args_list
 
     (state,) = continuation_call.args
+    assert asdict(state) == forecast_result
     assert state.phase is WorkflowPhase.RISK_AND_BID
+    assert state.status is WorkflowStatus.RUNNING
     assert state.workflow_id == handoff.workflow_id == "fixture-proposal-workflow"
     ingestion_context, workflow_id, ingestion = ingestion_call.args
     (regulatory_context,) = regulatory_call.args
@@ -140,3 +166,61 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
     assert len(handoff.bid_proposals) == 1
     (returned_handoff,) = handoffs
     assert handoff is returned_handoff
+
+
+async def test_walkthrough_stops_on_graph_returned_ingestion_failure() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    try:
+        raise ParallelIngestionAgentFailure(AgentName.MARKET_MONITORING) from InvalidRequestError(
+            "Fixture market request is invalid"
+        )
+    except ParallelIngestionAgentFailure as failure:
+        group = ExceptionGroup("Fixture ingestion failed", [failure])
+
+    invoke_graph = CompiledStateGraph.ainvoke
+    graph_results: list[dict[str, object]] = []
+
+    async def observe_graph(
+        graph: CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState],
+        state: WorkflowState,
+    ) -> dict[str, object]:
+        payload: dict[str, object] = await invoke_graph(graph, state)
+        graph_results.append(payload)
+        return payload
+
+    with (
+        patch.object(
+            CompiledStateGraph, "ainvoke", autospec=True, side_effect=observe_graph
+        ) as invoke,
+        patch.object(walkthrough._FixtureIngestion, "execute", autospec=True, side_effect=group),
+        patch.object(
+            InMemoryParallelIngestionWorkflowContext,
+            "record_success",
+            autospec=True,
+            side_effect=InMemoryParallelIngestionWorkflowContext.record_success,
+        ) as ingestion_write,
+        patch.object(
+            ParallelForecastingExecutionService,
+            "execute",
+            autospec=True,
+            side_effect=ParallelForecastingExecutionService.execute,
+        ) as forecast_execute,
+        patch.object(
+            walkthrough, "continue_to_proposals", wraps=continue_to_proposals
+        ) as continuation,
+        pytest.raises(InvalidRequestError) as caught,
+    ):
+        await walkthrough.run_proposal_walkthrough()
+
+    invoke.assert_awaited_once()
+    (ingestion_result,) = graph_results
+    assert ingestion_result["phase"] is WorkflowPhase.INGESTION
+    assert ingestion_result["status"] is WorkflowStatus.FAILED
+    assert (
+        caught.value.message
+        == "Expected ingestion graph result forecasting/running, got ingestion/failed."
+    )
+    ingestion_write.assert_not_called()
+    forecast_execute.assert_not_called()
+    continuation.assert_not_called()

@@ -1036,7 +1036,7 @@ Chunk 220 application-owned recorded-input proposal continuation (published at `
 - The Chunk 219 scenarios now call `continue_to_proposals` directly. They preserve the B-before-A workflow isolation check, canonical tuple and handoff identity, both successful reads before coordination in either order, one coordinator-owned forecast read per success, both missing-input failures, and recorded empty constraints reaching both downstream requests.
 - Two separately collected cases change only the phase or only the status of an otherwise eligible state with recorded inputs. Both expect `InvalidRequestError` and zero reader and coordinator calls. The four historical architecture checks permit the exact continuation module's injected types and delegated calls. The original handoff-constructor inventory and orchestration class inventory still apply.
 
-Chunk 221 standalone offline proposal walkthrough (local/unpublished)
+Chunk 221 standalone offline proposal walkthrough (published at `34283211f0522139937ee1d173a6cd47bf8eea66`, tag `chunk-221`)
 
 - Run the walkthrough from the repository root in PowerShell with the local offline virtual environment.
 
@@ -1048,6 +1048,12 @@ Chunk 221 standalone offline proposal walkthrough (local/unpublished)
 - The standalone command exited 0 and printed `Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)`. Ingestion results, regulatory embedding, retrieved fixture text and inferred constraints, load and price forecasts, risk assessment, and the single bid proposal come from deterministic fixtures. The real workflow steps, graph, continuation, and coordinator execute against those fixtures.
 - `tests/unit/api/test_proposal_walkthrough.py` invokes the standalone caller and observes forwarded calls. It checks same-instance recording and retrieval, use of the graph-returned state, one coordinator-owned forecast read, canonical input identity in both downstream requests, and identity of the returned handoff.
 - Validation. The focused case failed on the missing standalone entry point and passed after implementation. The final focused group passed 125 tests, architecture passed 1,999, and full pytest passed 5,766 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. The PowerShell suite restored and verified the original process-local Qdrant and integration settings.
+
+Chunk 222 offline walkthrough ingestion-to-forecasting graph handoff (local/unpublished)
+
+- The same standalone command still prints one fixture proposal. On success the caller runs the regulatory node directly and explicitly invokes the graph twice. The forwarding test checks ingestion entry, the full forecasting input against the first result, and the proposal continuation input against the second result. It retains the same-context checks, one forecast read, and exact handoff identity.
+- The failure test raises a single attributed group at the fixture ingestion executor. The real workflow step propagates the group, and the graph applies its real failure handler and returns `ingestion/failed`. The caller raises `InvalidRequestError` with expected `forecasting/running` and actual `ingestion/failed` before an ingestion success write, forecasting execution, or continuation. An exception raised by the graph itself propagates unchanged.
+- Validation. Both walkthrough cases failed as expected on Chunk 221 and passed on Chunk 222. The focused regressions passed 108 tests, architecture passed 1,999, and full pytest passed 5,767 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. Ruff lint and format, source and strict edited-file mypy, the offline uv lock check, and Git diff check passed. The full PowerShell runs restored and verified the original process-local Qdrant settings and integration flags, including unset values.
 
 Chunk 214 offline coordinator verification with real downstream services (published at `d9a41edf1e2ee776a63f5896c44d89feb33ec704`, tag `chunk-214`)
 

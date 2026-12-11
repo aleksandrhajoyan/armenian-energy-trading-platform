@@ -40,6 +40,7 @@ from energy_trading.application.agents.weather_and_renewable_forecast import (
     WeatherAndRenewableForecastRequest,
     WeatherAndRenewableForecastResult,
 )
+from energy_trading.application.errors import InvalidRequestError
 from energy_trading.application.orchestration import (
     ForecastingPlan,
     InitialParallelIngestionAttemptNumberSource,
@@ -349,8 +350,19 @@ async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
     )
 
     await regulatory_node.run(state)
-    await ingestion_step.run(replace(state, phase=WorkflowPhase.INGESTION))
-    payload = await graph.ainvoke(replace(state, phase=WorkflowPhase.FORECASTING))
+    ingestion_payload = await graph.ainvoke(replace(state, phase=WorkflowPhase.INGESTION))
+    forecasting_state = WorkflowState(**ingestion_payload)
+    if (
+        forecasting_state.phase is not WorkflowPhase.FORECASTING
+        or forecasting_state.status is not WorkflowStatus.RUNNING
+    ):
+        message = (
+            "Expected ingestion graph result forecasting/running, got "
+            f"{forecasting_state.phase.value}/{forecasting_state.status.value}."
+        )
+        raise InvalidRequestError(message)
+
+    payload = await graph.ainvoke(forecasting_state)
     returned_state = WorkflowState(**payload)
     return await continue_to_proposals(
         returned_state,
