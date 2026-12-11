@@ -3559,7 +3559,25 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-230 — The offline walkthrough enters forecasting with the ingestion graph result
 
-- **Status:** Accepted for local implementation. Chunk 222 is local and unpublished.
+- **Status:** Accepted. Chunk 222 is published at `2e1759e37d10023e66fef4c778cb4827c170c69e`, tag `chunk-222`.
 - **Context:** Chunk 221 called ingestion directly and synthesized the forecasting entry from the initial snapshot. The existing ingestion graph route already applies the success transition or returns terminal failure.
 - **Decision:** The caller runs the regulatory node directly and invokes the existing graph at `ingestion/running`. For a returned `forecasting/running` state, it invokes the same graph again with the entire reconstructed snapshot. It raises `InvalidRequestError` for any other first result and includes the expected and actual phase/status. Exceptions raised by either invocation propagate unchanged. The existing continuation checks eligibility for the second result.
 - **Consequences:** A handled `ingestion/failed` result stops the walkthrough before forecasting or proposals. The success path exercises the existing ingestion transition and preserves the exact proposal handoff.
+
+## ADR-231 — Application caller owns entry into ingestion
+
+- **Status:** Accepted design awaiting implementation. Chunk 223 is documentation-only and local/unpublished.
+- **Context:** ADR-127 makes the current CONTRACT graph route terminal. It runs the Regulatory Intelligence node and ends at `CONTRACT/RUNNING`. ADR-230 documents how the published Chunk 222 walkthrough explicitly selects `INGESTION/RUNNING` for its prepared offline fixture. Both behaviors remain valid.
+- **Decision:** A future application-layer caller responsible for completing CONTRACT owns the business transition from `CONTRACT/RUNNING` to `INGESTION/RUNNING`. Regulatory Intelligence supplies its recorded regulatory result, and Pricing & Sales supplies a typed commercial result. The caller requires both results and a separate, explicit positive phase-completion decision for the same `workflow_id`. Successful execution or storage of the results alone does not supply that decision.
+
+| Evidence or outcome | Caller behavior |
+| --- | --- |
+| The regulatory result has populated constraints, the required typed commercial result is present, and the completion decision is explicitly positive, all for the same `workflow_id` | Permit entry into INGESTION. |
+| Both results are present and the completion decision is absent or negative | Stop before ingestion. |
+| The recorded regulatory result has `constraints=()` | Preserve the successful read and stop before ingestion, even with the other inputs present. Criteria that could later make an empty result acceptable remain open. |
+| A required result is absent or belongs to another workflow, or the completion decision belongs to another workflow | Stop before ingestion. Evidence or a decision from another workflow cannot authorize this workflow. |
+| Obtaining or recording a required result raises an error | Propagate the error and stop before ingestion. |
+
+“Stop before ingestion” specifies only the control outcome. Retry policy, persistence, and any terminal workflow status remain open. A positive completion decision authorizes ingestion entry only and conveys no regulatory clearance, risk approval, bid eligibility, or market submission authority.
+
+The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-result) and [acceptance cases](TESTING_STRATEGY.md#planned-contract-completion-acceptance-cases) are design references for future implementation.

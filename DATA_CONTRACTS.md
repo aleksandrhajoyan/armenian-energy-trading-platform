@@ -302,3 +302,9 @@ There is no concrete vector-store implementation, no Qdrant schema, and no text-
 ## Intentionally deferred contracts
 
 Additional contracts (tariff tables, official bid-message envelopes, imbalance components, user/identity) will be added when a chunk has verified requirements. Do not pre-create parallel “shadow” schemas in application code.
+
+## Planned Pricing & Sales commercial result
+
+The typed result will carry commercial constraints or pricing intent from Pricing & Sales for a specific `workflow_id`. The future application caller uses it with the same workflow’s recorded regulatory result containing populated constraints and a separate, explicit positive phase-completion decision under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). The exact schema and commercial assessment criteria await verified product and contract examples.
+
+This is the accepted design in local/unpublished Chunk 223. Published Chunk 222 uses prepared fixtures to enter ingestion.

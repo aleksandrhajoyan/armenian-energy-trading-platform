@@ -1049,7 +1049,7 @@ Chunk 221 standalone offline proposal walkthrough (published at `34283211f052213
 - `tests/unit/api/test_proposal_walkthrough.py` invokes the standalone caller and observes forwarded calls. It checks same-instance recording and retrieval, use of the graph-returned state, one coordinator-owned forecast read, canonical input identity in both downstream requests, and identity of the returned handoff.
 - Validation. The focused case failed on the missing standalone entry point and passed after implementation. The final focused group passed 125 tests, architecture passed 1,999, and full pytest passed 5,766 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. The PowerShell suite restored and verified the original process-local Qdrant and integration settings.
 
-Chunk 222 offline walkthrough ingestion-to-forecasting graph handoff (local/unpublished)
+Chunk 222 offline walkthrough ingestion-to-forecasting graph handoff (published at `2e1759e37d10023e66fef4c778cb4827c170c69e`, tag `chunk-222`)
 
 - The same standalone command still prints one fixture proposal. On success the caller runs the regulatory node directly and explicitly invokes the graph twice. The forwarding test checks ingestion entry, the full forecasting input against the first result, and the proposal continuation input against the second result. It retains the same-context checks, one forecast read, and exact handoff identity.
 - The failure test raises a single attributed group at the fixture ingestion executor. The real workflow step propagates the group, and the graph applies its real failure handler and returns `ingestion/failed`. The caller raises `InvalidRequestError` with expected `forecasting/running` and actual `ingestion/failed` before an ingestion success write, forecasting execution, or continuation. An exception raised by the graph itself propagates unchanged.
@@ -1449,6 +1449,18 @@ Chunk 150 Parallel Forecasting Execution Service tests:
 
 - Unit tests (`tests/unit/application/orchestration/test_forecasting_executor.py`): `ParallelForecastingExecutionService` structurally satisfies `ForecastingExecutionPort` without inheriting it. Constructor injects `ConsumerLoadForecastAgent` and `DAMPriceForecastAgent`. Coverage includes exact request identity (`plan.consumer_load_request` / `plan.dam_price_request`); each agent called once; returned tuples preserved into existing `ForecastingSuccess`; empty Consumer Load, empty DAM, and both-empty tuples remaining valid; deterministic `asyncio.Event` concurrency proving both branches start before either is released; Consumer Load failure propagating as native `ExceptionGroup` containing `ForecastingAgentFailure` with `AgentName.CONSUMER_LOAD_FORECAST` and the original exception as `__cause__`, without a success result, cancelling an unfinished DAM sibling; symmetric DAM failure; sibling cancellation not reclassified as `ForecastingAgentFailure`; dual failure without invented precedence or a partial aggregate; and plan/request/result non-mutation. No live model and no context writes.
 - Architecture test (`tests/architecture/test_forecasting_executor_boundary.py`): the service lives under application orchestration as the only production class of that name. Keyword-only `async execute(*, plan: ForecastingPlan) -> ForecastingSuccess`. Constructor annotations are exactly the two forecast agents. Production uses `asyncio.TaskGroup` and two `create_task` calls. Ordinary branch attribution catches only `Exception` and raises `ForecastingAgentFailure` from the original exception. `execute` itself has no `try/except`. No infrastructure/ML/API/LangGraph/FastAPI, no forecasting context, no `WorkflowState` production dependency, no concrete OLS/persistence adapter names, no model selection/fallback, no generic executor/registry/service locator, no repository/UoW, no retry, and no success/failure workflow transition. Published plan/success/port/step/context modules remain unaware of the executor. `graph.py` and `create_app()` remain unwired. `WorkflowState` remains seven fields.
+
+## Planned CONTRACT completion acceptance cases
+
+Chunk 223 (local/unpublished) records future application-caller acceptance cases under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). The [published Chunk 222 walkthrough tests](tests/unit/api/test_proposal_walkthrough.py) cover the prepared fixture and the ingestion graph handoff. The recorded validation counts for that coverage apply to Chunk 222.
+
+- Observe entry into `INGESTION/RUNNING` only when populated recorded regulatory constraints, the required typed Pricing & Sales result, and an explicit positive decision all belong to the same `workflow_id`.
+- Observe zero ingestion calls when both results are present and the decision is absent or negative.
+- Observe a successful read for recorded `constraints=()` and zero ingestion calls even with the commercial result and a positive decision.
+- Observe zero ingestion calls when a required result is missing or when a result or decision belongs to another workflow.
+- Observe the original error propagate and zero ingestion calls if obtaining or recording a required result raises.
+
+These cases assert ingestion entry only. Retry, persistence, and terminal status remain open.
 
 ## CI expectations (future)
 
