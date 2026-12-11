@@ -3566,7 +3566,7 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-231 — Application caller owns entry into ingestion
 
-- **Status:** Accepted design awaiting implementation. Chunk 223 is documentation-only and local/unpublished.
+- **Status:** Accepted design awaiting implementation. Documentation-only Chunk 223 is published at `eaf6f3915b9fb1c9318a62830068ea7a9df81dbf`, tag `chunk-223`.
 - **Context:** ADR-127 makes the current CONTRACT graph route terminal. It runs the Regulatory Intelligence node and ends at `CONTRACT/RUNNING`. ADR-230 documents how the published Chunk 222 walkthrough explicitly selects `INGESTION/RUNNING` for its prepared offline fixture. Both behaviors remain valid.
 - **Decision:** A future application-layer caller responsible for completing CONTRACT owns the business transition from `CONTRACT/RUNNING` to `INGESTION/RUNNING`. Regulatory Intelligence supplies its recorded regulatory result, and Pricing & Sales supplies a typed commercial result. The caller requires both results and a separate, explicit positive phase-completion decision for the same `workflow_id`. Successful execution or storage of the results alone does not supply that decision.
 
@@ -3581,3 +3581,10 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 “Stop before ingestion” specifies only the control outcome. Retry policy, persistence, and any terminal workflow status remain open. A positive completion decision authorizes ingestion entry only and conveys no regulatory clearance, risk approval, bid eligibility, or market submission authority.
 
 The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-result) and [acceptance cases](TESTING_STRATEGY.md#planned-contract-completion-acceptance-cases) are design references for future implementation.
+
+## ADR-232 — Pricing & Sales uses evidence available before bidding
+
+- **Status:** Accepted design awaiting implementation. Chunk 224 is documentation-only and local/unpublished.
+- **Context:** The [official source notes](DATA_CONTRACTS.md#armenian-wholesale-market-source-evidence) distinguish a DAM order from the transaction concluded after clearing and describe confirmation in the separate direct-contract segment.
+- **Decision:** When Aram prepares a proposal for a given DAM auction, Pricing & Sales may use an existing commercial position only to the extent that evidence already available supports the applicable participant, buy or sell direction, quantity, and delivery period. A previously confirmed position may qualify when its source establishes its meaning and applicability at decision time. The accepted quantity for the same auction becomes available after clearing, so it is ineligible as prior evidence for the order that went into that auction. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
+- **Consequences:** The commercial result provides evidence for the workflow. [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion) separately requires an explicit positive CONTRACT-completion decision. The result schema, time representation, and contract-specific units and intervals remain open. The [future acceptance case](TESTING_STRATEGY.md#planned-pre-bid-commercial-evidence-acceptance-case) exercises the evidence timing rule.

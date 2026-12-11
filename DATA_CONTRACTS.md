@@ -305,6 +305,18 @@ Additional contracts (tariff tables, official bid-message envelopes, imbalance c
 
 ## Planned Pricing & Sales commercial result
 
-The typed result will carry commercial constraints or pricing intent from Pricing & Sales for a specific `workflow_id`. The future application caller uses it with the same workflow’s recorded regulatory result containing populated constraints and a separate, explicit positive phase-completion decision under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). The exact schema and commercial assessment criteria await verified product and contract examples.
+The typed result will carry commercial constraints or pricing intent from Pricing & Sales for a specific `workflow_id`. The future application caller uses it with the same workflow’s recorded regulatory result containing populated constraints and a separate, explicit positive phase-completion decision under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). The exact schema, its time representation, contract-specific units and intervals, and commercial assessment criteria remain open.
 
-This is the accepted design in local/unpublished Chunk 223. Published Chunk 222 uses prepared fixtures to enter ingestion.
+Published Chunk 223 records the CONTRACT completion design. Published Chunk 222 uses prepared fixtures to enter ingestion. Chunk 224 records the pre-bid evidence requirements under [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding).
+
+### Armenian wholesale market source evidence
+
+On 12 December 2026, the Architect checked both official ARLIS records. Both displayed consolidated revisions effective from 4 December 2026.
+
+- **Source A — Trading Rules of the Wholesale Electricity Market of the Republic of Armenia**, PSRC Decision No. 516-Ն of 25 December 2019. [Official Armenian text](https://arlis.am/hy/acts/234233)
+  - **Paragraphs 137–138** establish hourly day-ahead market (DAM) trading for the following trading day. **Paragraph 141(1)(բ)** specifies kWh as the unit for the energy quantity in a simple DAM order.
+  - **Paragraphs 160–162** distinguish published clearing prices and aggregate results from participant records of energy bought or sold. Transactions on satisfied orders are deemed concluded at the time specified in paragraph 160. The offered quantity is the amount in the order. The sold quantity is the amount determined through clearing and allocated among buyers by trading interval under paragraph 162.
+  - **Paragraphs 129–133** cover the separate unregulated direct-contract segment. The parties confirm transactions, and the market operator records the transactions and the energy due for delivery between the parties. The unit and delivery interval for an individual contract require contract-specific evidence.
+- **Source B — Model Agreement (Offer) for the Wholesale Electricity Market of the Republic of Armenia**, PSRC Decision No. 518-Ն of 25 December 2019. **Paragraph 2(5)** requires participants to perform concluded electricity or capacity transactions. Source A supplies the DAM interval and simple-order energy unit. [Official Armenian text](https://www.arlis.am/hy/acts/234215)
+
+The reviewed material contains neither a completed participant transaction record nor a verified direct-contract delivery schedule.

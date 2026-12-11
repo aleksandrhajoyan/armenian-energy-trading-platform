@@ -1452,7 +1452,7 @@ Chunk 150 Parallel Forecasting Execution Service tests:
 
 ## Planned CONTRACT completion acceptance cases
 
-Chunk 223 (local/unpublished) records future application-caller acceptance cases under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). The [published Chunk 222 walkthrough tests](tests/unit/api/test_proposal_walkthrough.py) cover the prepared fixture and the ingestion graph handoff. The recorded validation counts for that coverage apply to Chunk 222.
+Published Chunk 223 records future application-caller acceptance cases under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). The [published Chunk 222 walkthrough tests](tests/unit/api/test_proposal_walkthrough.py) cover the prepared fixture and the ingestion graph handoff. The recorded validation counts for that coverage apply to Chunk 222.
 
 - Observe entry into `INGESTION/RUNNING` only when populated recorded regulatory constraints, the required typed Pricing & Sales result, and an explicit positive decision all belong to the same `workflow_id`.
 - Observe zero ingestion calls when both results are present and the decision is absent or negative.
@@ -1461,6 +1461,10 @@ Chunk 223 (local/unpublished) records future application-caller acceptance cases
 - Observe the original error propagate and zero ingestion calls if obtaining or recording a required result raises.
 
 These cases assert ingestion entry only. Retry, persistence, and terminal status remain open.
+
+## Planned pre-bid commercial evidence acceptance case
+
+For [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding), prepare a proposal for a DAM auction with a sales commitment asserted solely from the later clearing result of that same auction. Verify that the pre-bid workflow excludes that result as evidence of an existing sales commitment, even if the clearing result is supplied during replay. A previously confirmed position may qualify when evidence available at proposal preparation establishes its meaning and applicability to the participant, direction, quantity, and delivery period. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
 
 ## CI expectations (future)
 
