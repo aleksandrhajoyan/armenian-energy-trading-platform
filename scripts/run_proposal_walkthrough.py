@@ -416,8 +416,27 @@ async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
     )
 
 
-if __name__ == "__main__":
-    handoff = asyncio.run(run_proposal_walkthrough())
+def _print_handoff(handoff: RiskAndBidProposalHandoff) -> None:
     print(
         f"Offline fixture workflow {handoff.workflow_id}: {len(handoff.bid_proposals)} proposal(s)"
     )
+    margin = handoff.risk_assessment.expected_margin
+    if margin is None:
+        margin_text = "unavailable"
+    else:
+        amount = format(margin.amount, "+.2f") if margin.amount else "0.00"
+        margin_text = f"{amount} {margin.currency}"
+    print(f"Synthetic position margin: {margin_text}")
+
+    for proposal in handoff.bid_proposals:
+        delivery = proposal.delivery_timestamp.astimezone(UTC)
+        limit = proposal.limit_price
+        print(
+            f"Fixture proposal: {proposal.side.value.upper()} {proposal.quantity_mw} MW"
+            f" | delivery {delivery:%Y-%m-%d %H:%M} UTC"
+            f" | limit {limit.amount_per_mwh:.2f} {limit.currency}/MWh"
+        )
+
+
+if __name__ == "__main__":
+    _print_handoff(asyncio.run(run_proposal_walkthrough()))

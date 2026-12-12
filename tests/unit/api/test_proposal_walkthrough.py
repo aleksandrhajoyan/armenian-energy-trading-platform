@@ -3,6 +3,8 @@
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
+from runpy import run_path
 from unittest.mock import patch
 
 import pytest
@@ -54,6 +56,22 @@ from energy_trading.infrastructure.orchestration.regulatory_intelligence_context
 from energy_trading.ml.dam_price.previous_day_persistence import (
     PreviousDayPersistenceDAMPriceForecastModel,
 )
+
+_FIXTURE_PROPOSAL_LINE = (
+    "Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh"
+)
+
+
+def test_walkthrough_cli_displays_the_default_handoff(capsys: pytest.CaptureFixture[str]) -> None:
+    script = Path(__file__).resolve().parents[3] / "scripts" / "run_proposal_walkthrough.py"
+
+    run_path(str(script), run_name="__main__")
+
+    assert capsys.readouterr().out.splitlines() == [
+        "Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)",
+        "Synthetic position margin: +6.00 AMD",
+        _FIXTURE_PROPOSAL_LINE,
+    ]
 
 
 async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_handoff() -> None:
@@ -227,7 +245,9 @@ async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observatio
     assert (point_a.value_mw, point_b.value_mw) == (3.0, 7.0)
 
 
-async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_observation() -> None:
+async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_observation(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
     plan = walkthrough._forecasting_plan()
@@ -254,8 +274,10 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
         handoff_a = await walkthrough.run_proposal_walkthrough()
         handoff_b = await walkthrough.run_proposal_walkthrough()
 
-    margins = (Decimal("6.00"), Decimal("-8.00"))
-    for handoff, amount, margin in zip((handoff_a, handoff_b), amounts, margins, strict=True):
+    margins = ((Decimal("6.00"), "+6.00 AMD"), (Decimal("-8.00"), "-8.00 AMD"))
+    for handoff, amount, (margin, margin_text) in zip(
+        (handoff_a, handoff_b), amounts, margins, strict=True
+    ):
         (point,) = handoff.forecasting_success.dam_price_forecast
         assert point.price.amount_per_mwh == amount
         assert point.price.currency == "AMD"
@@ -263,9 +285,16 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
         assert point.generated_at == datetime(2026, 10, 1, 10, tzinfo=UTC)
         assert handoff.risk_assessment.assessed_at == datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
         assert handoff.risk_assessment.expected_margin == MoneyAmount(amount=margin, currency="AMD")
+        walkthrough._print_handoff(handoff)
+        assert capsys.readouterr().out.splitlines()[1:] == [
+            f"Synthetic position margin: {margin_text}",
+            _FIXTURE_PROPOSAL_LINE,
+        ]
 
 
-async def test_walkthrough_omits_margin_for_the_wrong_assessed_portfolio() -> None:
+async def test_walkthrough_omits_margin_for_the_wrong_assessed_portfolio(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
     state = replace(walkthrough._initial_workflow_state(), portfolio_id="fixture-other-portfolio")
@@ -275,6 +304,11 @@ async def test_walkthrough_omits_margin_for_the_wrong_assessed_portfolio() -> No
     assert handoff.portfolio_id == "fixture-other-portfolio"
     assert handoff.risk_assessment.expected_margin is None
     assert len(handoff.bid_proposals) == 1
+    walkthrough._print_handoff(handoff)
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "Synthetic position margin: unavailable",
+        _FIXTURE_PROPOSAL_LINE,
+    ]
 
 
 async def test_walkthrough_omits_margin_for_the_wrong_dam_forecast_interval() -> None:
@@ -329,7 +363,9 @@ async def test_walkthrough_omits_margin_when_evidence_first_arrives_after_cutoff
     assert len(handoff.bid_proposals) == 1
 
 
-async def test_walkthrough_preserves_a_calculated_zero_margin() -> None:
+async def test_walkthrough_preserves_a_calculated_zero_margin(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
     plan = walkthrough._forecasting_plan()
@@ -350,6 +386,11 @@ async def test_walkthrough_preserves_a_calculated_zero_margin() -> None:
     assert handoff.risk_assessment.expected_margin == MoneyAmount(
         amount=Decimal("0.00"), currency="AMD"
     )
+    walkthrough._print_handoff(handoff)
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "Synthetic position margin: 0.00 AMD",
+        _FIXTURE_PROPOSAL_LINE,
+    ]
 
 
 async def test_walkthrough_stops_on_graph_returned_ingestion_failure() -> None:

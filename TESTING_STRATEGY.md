@@ -1045,7 +1045,7 @@ Chunk 221 standalone offline proposal walkthrough (published at `34283211f052213
   & .\.venv\Scripts\python.exe .\scripts\run_proposal_walkthrough.py
   ```
 
-- The standalone command exited 0 and printed `Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)`. Ingestion results, regulatory embedding, retrieved fixture text and inferred constraints, load and price forecasts, risk assessment, and the single bid proposal come from deterministic fixtures. The real workflow steps, graph, continuation, and coordinator execute against those fixtures.
+- At the Chunk 221 revision, the standalone command exited 0 and printed `Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)`. Ingestion results, regulatory embedding, retrieved fixture text and inferred constraints, load and price forecasts, risk assessment, and the single bid proposal come from deterministic fixtures. The real workflow steps, graph, continuation, and coordinator execute against those fixtures.
 - `tests/unit/api/test_proposal_walkthrough.py` invokes the standalone caller and observes forwarded calls. It checks same-instance recording and retrieval, use of the graph-returned state, one coordinator-owned forecast read, canonical input identity in both downstream requests, and identity of the returned handoff.
 - Validation. The focused case failed on the missing standalone entry point and passed after implementation. The final focused group passed 125 tests, architecture passed 1,999, and full pytest passed 5,766 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. The PowerShell suite restored and verified the original process-local Qdrant and integration settings.
 
@@ -1064,7 +1064,7 @@ Chunk 225 consumer-load persistence in the standalone offline walkthrough (publi
 Chunk 226 DAM price persistence in the standalone offline walkthrough (published at `cdcbffa84164765d037f9a3f3645c6e4e9eef45c`, tag `chunk-226`)
 
 - The acceptance case calls `run_proposal_walkthrough()` twice and changes only the exact 24-hour-lag amount from 42.00 to 49.00 AMD/MWh. Both histories carry the same more recent 55.00 AMD/MWh observation. Each returned handoff must carry one DAM forecast point with the expected Decimal amount, AMD currency, and the 2026-10-01 16:00 UTC target. This checks exact-lag price selection from synthetic history at the fixed horizon. Real-time availability and measured accuracy remain unverified.
-- The acceptance case failed against the fixed stub with 45.00 AMD/MWh where it expected 42.00, then passed with the persistence adapter. The fresh-process standalone command exited 0 and printed `Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)`.
+- The acceptance case failed against the fixed stub with 45.00 AMD/MWh where it expected 42.00, then passed with the persistence adapter. At the Chunk 226 revision, the fresh-process standalone command exited 0 and printed `Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)`.
 
 - Validation. The walkthrough and DAM persistence checks passed 40 tests. Forecasting and handoff regressions passed 722, the architecture suite passed 1,999, and full pytest passed 5,769 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. Ruff lint and format, mypy on src and strict mypy on both edited Python files, and the offline uv lock check passed. The full PowerShell run restored and verified the original process-local Python path and all four integration flags, which were unset.
 
@@ -1481,7 +1481,7 @@ For published [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-avail
 
 ## Acceptance cases for the synthetic pre-bid position
 
-Published Chunk 227 records these cases under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). Local/unpublished Chunk 228 exercises them in `tests/unit/api/test_proposal_walkthrough.py` through the public walkthrough. The matching case changes only the 24-hour-lag DAM price and keeps the newer 55.00 AMD/MWh observation. Each rejection starts from the 42.00 AMD/MWh fixture and changes only the listed input. The wrong-interval test forwards the real persistence output with a shifted target before forecast recording.
+Published Chunk 227 records these cases under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). Published Chunk 228 exercises them in `tests/unit/api/test_proposal_walkthrough.py` through the public walkthrough. The matching case changes only the 24-hour-lag DAM price and keeps the newer 55.00 AMD/MWh observation. Each rejection starts from the 42.00 AMD/MWh fixture and changes only the listed input. The wrong-interval test forwards the real persistence output with a shifted target before forecast recording.
 
 | Case | Changed input | Match condition | Expected outcome |
 | --- | --- | --- | --- |
@@ -1491,6 +1491,18 @@ Published Chunk 227 records these cases under [ADR-235](DECISIONS.md#adr-235--sy
 | Evidence first available after cutoff | Change only the terms' first availability from 2026-10-01 10:30:00 UTC to 2026-10-01 10:30:01 UTC. | The terms were first available after the proposal-preparation cutoff. | The position is ineligible and yields no margin from this example. |
 
 A separate case exercises a calculated 0.00 AMD margin. Ineligible inputs yield `None` and still return the fixture proposal. The matching assertion failed against the original fixture with `None` instead of +6.00 AMD and passed after implementation. The rejection tests demonstrate independent ineligibility and normal handoff completion with the implemented fixture.
+
+## Chunk 229 offline proposal CLI (local/unpublished)
+
+The default standalone command exits 0 and prints:
+
+```text
+Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)
+Synthetic position margin: +6.00 AMD
+Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh
+```
+
+The focused entry-point assertion on the Chunk 228 base exited 1 because stdout contained only the workflow summary. The same assertion passed after the renderer was added. The walkthrough tests use the same render path for +6.00 AMD, -8.00 AMD, 0.00 AMD, and `unavailable`, with the fixture proposal visible in each case. All three rejection cases still check that the handoff omits the margin and carries one proposal.
 
 ## CI expectations (future)
 
