@@ -1,6 +1,7 @@
 """Exercise the standalone caller with the real steps and continuation."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
@@ -36,6 +37,7 @@ from energy_trading.application.orchestration.state import (
     WorkflowState,
     WorkflowStatus,
 )
+from energy_trading.domain.models.observations import ConsumptionRecord
 from energy_trading.infrastructure.orchestration.forecasting_read_after_write_context import (
     InMemoryForecastingReadAfterWriteContext,
 )
@@ -166,6 +168,52 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
     assert len(handoff.bid_proposals) == 1
     (returned_handoff,) = handoffs
     assert handoff is returned_handoff
+
+
+async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observation() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    plan = walkthrough._forecasting_plan()
+    request = plan.consumer_load_request
+    history = (
+        ConsumptionRecord(
+            consumer_id="fixture-consumer",
+            timestamp=datetime(2026, 10, 1, 9, tzinfo=UTC),
+            value_mw=5.0,
+        ),
+        ConsumptionRecord(
+            consumer_id="fixture-consumer",
+            timestamp=datetime(2026, 9, 30, 16, tzinfo=UTC),
+            value_mw=3.0,
+        ),
+        ConsumptionRecord(
+            consumer_id="fixture-consumer",
+            timestamp=datetime(2026, 10, 1, 11, tzinfo=UTC),
+            value_mw=99.0,
+        ),
+    )
+    changed_history = (
+        history[0],
+        ConsumptionRecord(
+            consumer_id=history[1].consumer_id, timestamp=history[1].timestamp, value_mw=7.0
+        ),
+        history[2],
+    )
+    plans = (
+        replace(plan, consumer_load_request=replace(request, history=history)),
+        replace(plan, consumer_load_request=replace(request, history=changed_history)),
+    )
+    with patch.object(walkthrough, "_forecasting_plan", side_effect=plans):
+        handoff_a = await walkthrough.run_proposal_walkthrough()
+        handoff_b = await walkthrough.run_proposal_walkthrough()
+
+    (point_a,) = handoff_a.forecasting_success.consumer_load_forecast
+    (point_b,) = handoff_b.forecasting_success.consumer_load_forecast
+    for point in (point_a, point_b):
+        assert point.consumer_id == "fixture-consumer"
+        assert point.generated_at == datetime(2026, 10, 1, 10, tzinfo=UTC)
+        assert point.target_timestamp == datetime(2026, 10, 1, 16, tzinfo=UTC)
+    assert (point_a.value_mw, point_b.value_mw) == (3.0, 7.0)
 
 
 async def test_walkthrough_stops_on_graph_returned_ingestion_failure() -> None:

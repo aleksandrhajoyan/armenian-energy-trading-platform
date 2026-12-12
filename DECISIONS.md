@@ -3584,7 +3584,16 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-232 — Pricing & Sales uses evidence available before bidding
 
-- **Status:** Accepted design awaiting implementation. Chunk 224 is documentation-only and local/unpublished.
+- **Status:** Accepted design awaiting implementation. Documentation-only Chunk 224 is published at `878be8ef7992cb526781b17a947a644f15b56e3f`, tag `chunk-224`.
 - **Context:** The [official source notes](DATA_CONTRACTS.md#armenian-wholesale-market-source-evidence) distinguish a DAM order from the transaction concluded after clearing and describe confirmation in the separate direct-contract segment.
 - **Decision:** When Aram prepares a proposal for a given DAM auction, Pricing & Sales may use an existing commercial position only to the extent that evidence already available supports the applicable participant, buy or sell direction, quantity, and delivery period. A previously confirmed position may qualify when its source establishes its meaning and applicability at decision time. The accepted quantity for the same auction becomes available after clearing, so it is ineligible as prior evidence for the order that went into that auction. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
 - **Consequences:** The commercial result provides evidence for the workflow. [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion) separately requires an explicit positive CONTRACT-completion decision. The result schema, time representation, and contract-specific units and intervals remain open. The [future acceptance case](TESTING_STRATEGY.md#planned-pre-bid-commercial-evidence-acceptance-case) exercises the evidence timing rule.
+
+---
+
+## ADR-233 — The offline walkthrough selects previous-day load persistence
+
+- **Status:** Accepted. Chunk 225 is local/unpublished.
+- **Context:** The standalone caller from ADR-229 supplied a fixed consumer-load value. [ADR-142](#adr-142--first-consumer-load-numerical-baseline-is-exact-previous-day-persistence) provides a deterministic model through the existing Consumer Load Forecast port.
+- **Decision:** The standalone script selects `PreviousDayPersistenceConsumerLoadForecastModel` at its existing injection point. Its default 3.0 MW load observation is at 2026-09-30 16:00 UTC for delivery at 2026-10-01 16:00 UTC. The generation time is 2026-10-01 10:00 UTC.
+- **Consequences:** The handoff carries the exact-lag forecast computed from fixture history. Ingestion outputs, regulatory provider outputs, DAM price forecast, risk assessment, and bid proposals come from deterministic fixtures. The acceptance case checks selection for the fixed horizon. Forecast accuracy and generation-time coverage for arbitrary horizons remain unverified.
