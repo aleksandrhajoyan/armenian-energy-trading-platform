@@ -537,10 +537,17 @@ def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
     hours = Decimal(elapsed_microseconds) / Decimal(3_600_000_000)
     energy = finding.outstanding_purchase_mwh
     average_mw = energy / hours
+    ceiling = finding.purchase_ceiling
+    ceiling_text = (
+        f"{ceiling.amount_per_mwh:.2f} {ceiling.currency}/MWh"
+        if ceiling is not None
+        else "undetermined"
+    )
     print(
         f"Synthetic purchase coverage: {finding.obligation_id} | "
         f"{energy:f} MWh over {hours:f} h | {average_mw:f} MW | "
         f"{start:%Y-%m-%d %H:%M}–{end:%H:%M} UTC"
+        f" | purchase ceiling {ceiling_text}"
     )
 
 
@@ -549,10 +556,21 @@ def _main() -> None:
     parser.add_argument("--show-coverage", action="store_true")
     args = parser.parse_args()
 
+    purchase_cap = None
+    if args.show_coverage:
+        purchase_cap = _SyntheticPurchaseCap(
+            obligation_id="fixture-sale-obligation",
+            interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+            interval_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+            first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
+            price=EnergyPrice(amount_per_mwh=Decimal("44.00"), currency="AMD"),
+        )
+
     observations: list[_PurchaseCoverageFinding | None] = []
     handoff = asyncio.run(
         run_proposal_walkthrough(
             strategy_position=_synthetic_position() if args.show_coverage else None,
+            purchase_cap=purchase_cap,
             observe_purchase_coverage=observations.append if args.show_coverage else None,
         )
     )

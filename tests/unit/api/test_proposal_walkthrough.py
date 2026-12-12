@@ -101,7 +101,7 @@ def test_walkthrough_cli_displays_opt_in_coverage(capsys: pytest.CaptureFixture[
         "Synthetic position margin: +6.00 AMD\n"
         f"{_FIXTURE_PROPOSAL_LINE}\n"
         "Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | "
-        "2026-10-01 16:00–17:00 UTC\n"
+        "2026-10-01 16:00–17:00 UTC | purchase ceiling 44.00 AMD/MWh\n"
     )
 
 
@@ -351,25 +351,28 @@ async def test_walkthrough_reports_coverage_without_an_applicable_purchase_cap(
 
 
 @pytest.mark.parametrize(
-    ("start_offset_minutes", "end_offset_minutes", "energy_mwh", "expected"),
+    ("start_offset_minutes", "end_offset_minutes", "energy_mwh", "purchase_ceiling", "expected"),
     [
         (
             30,
             0,
             Decimal("2"),
-            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:30–17:00 UTC",
+            None,
+            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:30–17:00 UTC | purchase ceiling undetermined",
         ),
         (
             0,
             -30,
             Decimal("2"),
-            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:00–16:30 UTC",
+            None,
+            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:00–16:30 UTC | purchase ceiling undetermined",
         ),
         (
             0,
             0,
             Decimal("3"),
-            "3 MWh over 1 h | 3 MW | 2026-10-01 16:00–17:00 UTC",
+            EnergyPrice(amount_per_mwh=Decimal("43.250"), currency="AMD"),
+            "3 MWh over 1 h | 3 MW | 2026-10-01 16:00–17:00 UTC | purchase ceiling 43.25 AMD/MWh",
         ),
     ],
 )
@@ -377,6 +380,7 @@ def test_purchase_coverage_rendering_uses_both_endpoints_and_outstanding_energy(
     start_offset_minutes: int,
     end_offset_minutes: int,
     energy_mwh: Decimal,
+    purchase_ceiling: EnergyPrice | None,
     expected: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -388,6 +392,7 @@ def test_purchase_coverage_rendering_uses_both_endpoints_and_outstanding_energy(
         interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC)
         + timedelta(minutes=start_offset_minutes),
         interval_end=datetime(2026, 10, 1, 17, tzinfo=UTC) + timedelta(minutes=end_offset_minutes),
+        purchase_ceiling=purchase_ceiling,
     )
 
     walkthrough._print_purchase_coverage(finding)

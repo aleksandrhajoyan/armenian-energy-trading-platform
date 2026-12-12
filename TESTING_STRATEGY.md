@@ -1552,13 +1552,22 @@ When no cap applies, the independently established 2 MWh need and 2 MW sizing st
 
 ## Chunk 235 offline synthetic purchase ceiling
 
-Chunk 235 is implemented locally and unpublished pending Architect review. `tests/unit/api/test_proposal_walkthrough.py` supplies cap evidence to the Python walkthrough and observes it during the normal strategy call.
+Chunk 235 is published at `8c19a46064c19209d4f527869cbb343469fdc997`, tag `chunk-235`. `tests/unit/api/test_proposal_walkthrough.py` supplies cap evidence to the Python walkthrough and observes it during the normal strategy call.
 
 - With the cap first available at the inclusive cutoff, the 42.00 and 49.00 AMD/MWh DAM forecasts produce margins of +6.00 and −8.00 AMD. Each callback reports the exact same caller-supplied 44.00 AMD/MWh ceiling.
 - Six independent cap variations yield a present finding with an undetermined ceiling and the same 2 MWh and UTC endpoints. The existing renderer verifies one hour and 2 MW. Valid cap evidence paired with an absent or wrong-workflow position yields one absent finding.
-- The exact-handoff and CLI checks still exercise the independent SELL proposal of 5.0 MW at 46.00 AMD/MWh. The ceiling is observable in the Python callback. The default CLI displays the handoff lines, and the opt-in CLI appends the sizing line.
+- The exact-handoff and CLI checks still exercise the independent SELL proposal of 5.0 MW at 46.00 AMD/MWh. At the Chunk 235 checkpoint, the ceiling was observable in the Python callback. The default CLI displayed the handoff lines, and the opt-in CLI appended the sizing line.
 
 - Validation. The focused callback test failed on the missing `purchase_ceiling` field and passed after implementation. The walkthrough module passed 20 tests, the final focused group passed 308, and architecture passed 1,999. Full pytest passed 5,785 with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. PowerShell restored and verified the original process-local Qdrant settings, Python path, and opt-in integration flags, including unset values. Ruff lint and format, source and strict edited-file mypy, and the offline lock check passed.
+
+## Chunk 236 opt-in purchase ceiling display
+
+Chunk 236 (local/unpublished, pending Architect review) extends the standalone coverage line using the finding reported by the real strategy call.
+
+- The default entry-point stdout matches the three Chunk 235 lines, including the +6.00 AMD margin and independent SELL 5.0 MW proposal at 46.00 AMD/MWh. The opt-in entry point invokes the walkthrough once and appends the sizing line ending in ` | purchase ceiling 44.00 AMD/MWh`.
+- The renderer cases retain the interval and energy variations. They assert ` | purchase ceiling undetermined` for present findings without a ceiling and ` | purchase ceiling 43.25 AMD/MWh` for a present finding carrying that different value. Absent and wrong-workflow callback findings still render coverage as unavailable. The Chunk 235 callback cases continue to cover cap applicability and forecast independence.
+- The opt-in stdout test failed on Chunk 235 because the ceiling suffix was absent and passed after the CLI change.
+- Validation. The walkthrough module passed 20 tests, the strategy and Risk & Bid selection passed 299, and architecture passed 1,999. Full pytest passed 5,785 with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. PowerShell restored and verified the original process-local Qdrant settings, Python path, and four integration flags, including unset entries. Ruff lint and format, source and strict edited-file mypy, and the offline lock check passed.
 
 ## CI expectations (future)
 
