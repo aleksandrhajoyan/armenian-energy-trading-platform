@@ -1479,9 +1479,9 @@ These cases assert ingestion entry only. Retry, persistence, and terminal status
 
 For published [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding), prepare a proposal for a DAM auction with a sales commitment asserted solely from the later clearing result of that same auction. Verify that the pre-bid workflow excludes that result as evidence of an existing sales commitment, even if the clearing result is supplied during replay. A previously confirmed position may qualify when evidence available at proposal preparation establishes its meaning and applicability to the participant, direction, quantity, and delivery period. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
 
-## Future acceptance cases for the synthetic pre-bid position
+## Acceptance cases for the synthetic pre-bid position
 
-Local, unpublished Chunk 227 records these cases under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). Use the [synthetic position](DATA_CONTRACTS.md#synthetic-pre-bid-position) as the baseline. Within the matching case, change only the DAM forecast amount between runs. For each rejection case, start with the matching 42.00 AMD/MWh run and change only the listed input.
+Published Chunk 227 records these cases under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). Local/unpublished Chunk 228 exercises them in `tests/unit/api/test_proposal_walkthrough.py` through the public walkthrough. The matching case changes only the 24-hour-lag DAM price and keeps the newer 55.00 AMD/MWh observation. Each rejection starts from the 42.00 AMD/MWh fixture and changes only the listed input. The wrong-interval test forwards the real persistence output with a shifted target before forecast recording.
 
 | Case | Changed input | Match condition | Expected outcome |
 | --- | --- | --- | --- |
@@ -1490,7 +1490,7 @@ Local, unpublished Chunk 227 records these cases under [ADR-235](DECISIONS.md#ad
 | Wrong interval | Change only the DAM forecast target timestamp from 2026-10-01 16:00:00 UTC to 2026-10-01 17:00:00 UTC. | No DAM point targets the fixture's delivery interval start. | The position is ineligible and yields no margin from this example. |
 | Evidence first available after cutoff | Change only the terms' first availability from 2026-10-01 10:30:00 UTC to 2026-10-01 10:30:01 UTC. | The terms were first available after the proposal-preparation cutoff. | The position is ineligible and yields no margin from this example. |
 
-Zero AMD is a valid calculated margin. An ineligible input yields no margin.
+A separate case exercises a calculated 0.00 AMD margin. Ineligible inputs yield `None` and still return the fixture proposal. The matching assertion failed against the original fixture with `None` instead of +6.00 AMD and passed after implementation. The rejection tests demonstrate independent ineligibility and normal handoff completion with the implemented fixture.
 
 ## CI expectations (future)
 

@@ -1,7 +1,7 @@
 """Run one offline proposal walkthrough with deterministic fixture ports."""
 
 import asyncio
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -100,7 +100,7 @@ from energy_trading.domain.models import (
     RegulatoryConstraint,
     RiskAssessment,
 )
-from energy_trading.domain.value_objects import EnergyPrice
+from energy_trading.domain.value_objects import EnergyPrice, MoneyAmount
 from energy_trading.infrastructure.orchestration.forecasting_context import (
     InMemoryForecastingWorkflowContext,
 )
@@ -124,6 +124,7 @@ _OBSERVED_AT = datetime(2026, 10, 1, 9, tzinfo=UTC)
 _LOAD_OBSERVED_AT = datetime(2026, 9, 30, 16, tzinfo=UTC)
 _DAM_PRICE_OBSERVED_AT = datetime(2026, 9, 30, 16, tzinfo=UTC)
 _GENERATED_AT = datetime(2026, 10, 1, 10, tzinfo=UTC)
+_PROPOSAL_CUTOFF = datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
 _DELIVERY_AT = datetime(2026, 10, 1, 16, tzinfo=UTC)
 _HORIZON_END = datetime(2026, 10, 2, tzinfo=UTC)
 
@@ -185,20 +186,81 @@ class _FixtureRegulatorySources:
         )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _SyntheticPosition:
+    obligation_id: str
+    workflow_id: str
+    seller_id: str
+    seller_portfolio_id: str
+    market_id: str
+    interval_start: datetime
+    interval_end: datetime
+    first_available_at: datetime
+    sale_price: EnergyPrice
+    committed_mwh: Decimal
+    outstanding_purchase_mwh: Decimal
+
+
+def _synthetic_position() -> _SyntheticPosition:
+    return _SyntheticPosition(
+        obligation_id="fixture-sale-obligation",
+        workflow_id="fixture-proposal-workflow",
+        seller_id="fixture-seller",
+        seller_portfolio_id="fixture-portfolio",
+        market_id="fixture-market",
+        interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+        interval_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+        first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
+        sale_price=EnergyPrice(amount_per_mwh=Decimal("45.00"), currency="AMD"),
+        committed_mwh=Decimal("2"),
+        outstanding_purchase_mwh=Decimal("2"),
+    )
+
+
 class _FixtureProposalPorts:
+    def __init__(self, *, position: _SyntheticPosition, proposal_cutoff: datetime) -> None:
+        self._position = position
+        self._proposal_cutoff = proposal_cutoff
+
+    def _expected_margin(self, request: PortfolioRiskAssessmentRequest) -> MoneyAmount | None:
+        position = self._position
+        if (
+            position.workflow_id != request.workflow_id
+            or position.seller_portfolio_id != request.portfolio_id
+            or position.first_available_at > self._proposal_cutoff
+            or position.outstanding_purchase_mwh != position.committed_mwh
+        ):
+            return None
+
+        matches = [
+            point
+            for point in request.forecasting_success.dam_price_forecast
+            if point.target_timestamp == position.interval_start
+            and point.market_id == position.market_id
+            and point.price.currency == position.sale_price.currency
+        ]
+        if len(matches) != 1:
+            return None
+
+        (point,) = matches
+        revenue = position.committed_mwh * position.sale_price.amount_per_mwh
+        purchase_cost = position.outstanding_purchase_mwh * point.price.amount_per_mwh
+        return MoneyAmount(amount=revenue - purchase_cost, currency=point.price.currency)
+
     async def assess(self, *, request: PortfolioRiskAssessmentRequest) -> RiskAssessment:
         return RiskAssessment(
             assessment_id="fixture-risk-assessment",
-            assessed_at=_GENERATED_AT,
+            assessed_at=self._proposal_cutoff,
             delivery_timestamp=_DELIVERY_AT,
             risk_score=0.4,
+            expected_margin=self._expected_margin(request),
         )
 
     async def propose_bids(self, *, request: TradingStrategyBidRequest) -> tuple[MarketBid, ...]:
         return (
             MarketBid(
                 bid_id="fixture-bid-proposal",
-                created_at=_GENERATED_AT,
+                created_at=self._proposal_cutoff,
                 delivery_timestamp=_DELIVERY_AT,
                 side=BidSide.SELL,
                 quantity_mw=5.0,
@@ -269,9 +331,8 @@ def _ingestion_failure_handler() -> ParallelIngestionFailureRuntimeHandlingServi
     )
 
 
-async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
-    """Run the fixture workflow and return the proposal handoff."""
-    state = WorkflowState(
+def _initial_workflow_state() -> WorkflowState:
+    return WorkflowState(
         workflow_id="fixture-proposal-workflow",
         portfolio_id="fixture-portfolio",
         delivery_date=_DELIVERY_AT.date(),
@@ -279,6 +340,11 @@ async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
         phase=WorkflowPhase.CONTRACT,
         status=WorkflowStatus.RUNNING,
     )
+
+
+async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
+    """Run the fixture workflow and return the proposal handoff."""
+    state = _initial_workflow_state()
     workflow_id = state.workflow_id
     ingestion_context = InMemoryParallelIngestionWorkflowContext({workflow_id: _ingestion_plan()})
     regulatory_context = InMemoryRegulatoryIntelligenceWorkflowContext(
@@ -316,7 +382,9 @@ async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
             policy=InitialForecastingFailurePolicy(),
         ),
     )
-    proposal_ports = _FixtureProposalPorts()
+    proposal_ports = _FixtureProposalPorts(
+        position=_synthetic_position(), proposal_cutoff=_PROPOSAL_CUTOFF
+    )
     risk_service = build_portfolio_risk_execution_service(
         forecast_reader=forecast_context, assessment_port=proposal_ports
     )

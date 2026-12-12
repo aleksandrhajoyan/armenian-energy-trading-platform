@@ -38,8 +38,10 @@ from energy_trading.application.orchestration.state import (
     WorkflowState,
     WorkflowStatus,
 )
+from energy_trading.application.ports.dam_price_forecast_model import DAMPriceForecastModelRequest
+from energy_trading.domain.models.forecasting import PriceForecastPoint
 from energy_trading.domain.models.observations import ConsumptionRecord, MarketPriceRecord
-from energy_trading.domain.value_objects.money import EnergyPrice
+from energy_trading.domain.value_objects.money import EnergyPrice, MoneyAmount
 from energy_trading.infrastructure.orchestration.forecasting_read_after_write_context import (
     InMemoryForecastingReadAfterWriteContext,
 )
@@ -48,6 +50,9 @@ from energy_trading.infrastructure.orchestration.parallel_ingestion_context impo
 )
 from energy_trading.infrastructure.orchestration.regulatory_intelligence_context import (
     InMemoryRegulatoryIntelligenceWorkflowContext,
+)
+from energy_trading.ml.dam_price.previous_day_persistence import (
+    PreviousDayPersistenceDAMPriceForecastModel,
 )
 
 
@@ -167,7 +172,11 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
     assert risk_request.forecasting_success is bid_request.forecasting_success is forecast
     assert handoff.forecasting_success is forecast
     assert bid_request.risk_assessment is handoff.risk_assessment
+    assert handoff.risk_assessment.risk_score == 0.4
     assert len(handoff.bid_proposals) == 1
+    assert handoff.bid_proposals[0].limit_price == EnergyPrice(
+        amount_per_mwh=Decimal("46.00"), currency="AMD"
+    )
     (returned_handoff,) = handoffs
     assert handoff is returned_handoff
 
@@ -245,11 +254,102 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
         handoff_a = await walkthrough.run_proposal_walkthrough()
         handoff_b = await walkthrough.run_proposal_walkthrough()
 
-    for handoff, amount in zip((handoff_a, handoff_b), amounts, strict=True):
+    margins = (Decimal("6.00"), Decimal("-8.00"))
+    for handoff, amount, margin in zip((handoff_a, handoff_b), amounts, margins, strict=True):
         (point,) = handoff.forecasting_success.dam_price_forecast
         assert point.price.amount_per_mwh == amount
         assert point.price.currency == "AMD"
         assert point.target_timestamp == target
+        assert point.generated_at == datetime(2026, 10, 1, 10, tzinfo=UTC)
+        assert handoff.risk_assessment.assessed_at == datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+        assert handoff.risk_assessment.expected_margin == MoneyAmount(amount=margin, currency="AMD")
+
+
+async def test_walkthrough_omits_margin_for_the_wrong_assessed_portfolio() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    state = replace(walkthrough._initial_workflow_state(), portfolio_id="fixture-other-portfolio")
+    with patch.object(walkthrough, "_initial_workflow_state", return_value=state):
+        handoff = await walkthrough.run_proposal_walkthrough()
+
+    assert handoff.portfolio_id == "fixture-other-portfolio"
+    assert handoff.risk_assessment.expected_margin is None
+    assert len(handoff.bid_proposals) == 1
+
+
+async def test_walkthrough_omits_margin_for_the_wrong_dam_forecast_interval() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    forecast = PreviousDayPersistenceDAMPriceForecastModel.forecast
+    shifted_target = datetime(2026, 10, 1, 17, tzinfo=UTC)
+
+    async def shift_forecast_target(
+        model: PreviousDayPersistenceDAMPriceForecastModel,
+        *,
+        request: DAMPriceForecastModelRequest,
+    ) -> tuple[PriceForecastPoint, ...]:
+        (point,) = await forecast(model, request=request)
+        assert point.target_timestamp == datetime(2026, 10, 1, 16, tzinfo=UTC)
+        return (
+            PriceForecastPoint(
+                forecast_run_id=point.forecast_run_id,
+                market_id=point.market_id,
+                generated_at=point.generated_at,
+                target_timestamp=shifted_target,
+                price=point.price,
+            ),
+        )
+
+    with patch.object(
+        PreviousDayPersistenceDAMPriceForecastModel,
+        "forecast",
+        autospec=True,
+        side_effect=shift_forecast_target,
+    ):
+        handoff = await walkthrough.run_proposal_walkthrough()
+
+    (point,) = handoff.forecasting_success.dam_price_forecast
+    assert point.target_timestamp == shifted_target
+    assert point.price == EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD")
+    assert handoff.risk_assessment.expected_margin is None
+    assert len(handoff.bid_proposals) == 1
+
+
+async def test_walkthrough_omits_margin_when_evidence_first_arrives_after_cutoff() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    position = replace(
+        walkthrough._synthetic_position(),
+        first_available_at=datetime(2026, 10, 1, 10, 30, 1, tzinfo=UTC),
+    )
+    with patch.object(walkthrough, "_synthetic_position", return_value=position):
+        handoff = await walkthrough.run_proposal_walkthrough()
+
+    assert handoff.risk_assessment.expected_margin is None
+    assert len(handoff.bid_proposals) == 1
+
+
+async def test_walkthrough_preserves_a_calculated_zero_margin() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    plan = walkthrough._forecasting_plan()
+    request = plan.dam_price_request
+    (lag_observation,) = request.history
+    equal_price = MarketPriceRecord(
+        market_id=lag_observation.market_id,
+        timestamp=lag_observation.timestamp,
+        price=EnergyPrice(amount_per_mwh=Decimal("45.00"), currency="AMD"),
+    )
+    with patch.object(
+        walkthrough,
+        "_forecasting_plan",
+        return_value=replace(plan, dam_price_request=replace(request, history=(equal_price,))),
+    ):
+        handoff = await walkthrough.run_proposal_walkthrough()
+
+    assert handoff.risk_assessment.expected_margin == MoneyAmount(
+        amount=Decimal("0.00"), currency="AMD"
+    )
 
 
 async def test_walkthrough_stops_on_graph_returned_ingestion_failure() -> None:

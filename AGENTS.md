@@ -46,7 +46,7 @@ External tools listed below are **capability classes**, not vendor products. Con
 - **Failure behavior:** Missing tariff tables → DLQ/diagnostics and no silent default prices. LLM extraction failures must not fabricate AMD/MWh (or any currency) figures.
 - **Planned workflow role (published Chunk 223):** Pricing & Sales supplies a typed commercial result for the same `workflow_id` as the regulatory result. The application-layer caller owns CONTRACT completion and requires an explicit positive decision under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion).
 - **Pre-bid evidence (published Chunk 224):** Use an existing position only when evidence available at proposal preparation supports the participant, direction, quantity, and delivery period. See [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding).
-- **Synthetic position (Chunk 227, local/unpublished):** [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval) documents one caller-supplied offline example for Portfolio & Risk.
+- **Synthetic position (published Chunk 227, implemented offline in local/unpublished Chunk 228):** [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval) documents one caller-supplied example. In the standalone walkthrough, the assessment fixture matches the position and cutoff against the real request and returns its optional synthetic margin. Commercial evidence and production risk assessment remain future work.
 
 ## 3. Weather & Renewable Forecast Agent
 
