@@ -1506,7 +1506,7 @@ The focused entry-point assertion on the Chunk 228 base exited 1 because stdout 
 
 ## Chunk 231 offline purchase-shortfall coverage
 
-Published Chunk 230 documented these [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) examples. Local/unpublished Chunk 231 exercises all three through the real walkthrough and captures the bid fixture's callback. Only the strategy evidence varies. The test compares the forecasts, assessments, and proposal tuples by value and verifies the 42.00 AMD/MWh forecast, +6.00 AMD margin, and single SELL 5.0 MW proposal at 46.00 AMD/MWh.
+Published Chunk 230 documented these [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) examples. Published Chunk 231 exercised all three through the real walkthrough and captured the bid fixture's callback. Only the strategy evidence varies. The test compares the forecasts, assessments, and proposal tuples by value and verifies the 42.00 AMD/MWh forecast, +6.00 AMD margin, and single SELL 5.0 MW proposal at 46.00 AMD/MWh.
 
 | Explicit position evidence | Observed callback value |
 | --- | --- |
@@ -1515,6 +1515,18 @@ Published Chunk 230 documented these [ADR-236](DECISIONS.md#adr-236--explicit-sy
 | Supply the ADR-235 position with only the position's `workflow_id` changed to `fixture-other-workflow`. | `None`. |
 
 The focused test (`-k matching_strategy_evidence`) first failed with exit 1 because the walkthrough lacked the `strategy_position` keyword. The call reached no coverage behavior. The same test passed with exit 0 after implementation and observed exactly one callback per invocation.
+
+## Chunk 232 future acceptance criteria for synthetic purchase coverage sizing
+
+Documentation-only Chunk 232 (local/unpublished) records these future offline cases under [ADR-237](DECISIONS.md#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval). Use the same 42.00 AMD/MWh DAM forecast and the same assessment (+6.00 AMD margin) in all three cases. Only the strategy position evidence varies.
+
+| Explicit position evidence | Expected future coverage sizing |
+| --- | --- |
+| Supply the matching ADR-235 position for `fixture-sale-obligation`. | Use the position's UTC endpoints, 2026-10-01 16:00–17:00 UTC. Elapsed time is 3,600 seconds = 1 hour. The future `MarketBid.quantity_mw` is `2 MWh / 1 h = 2 MW`. The energy check is `2 MW × 1 h = 2 MWh`. |
+| Omit the position evidence. | No coverage quantity is determined. |
+| Supply the ADR-235 position with only the position's `workflow_id` changed to `fixture-other-workflow`. | No coverage quantity is determined. |
+
+Represent both missing quantities as absence. Zero MW is outside the `MarketBid.quantity_mw` contract. The current SELL 5.0 MW fixture proposal is independent of the finding and provides no evidence that sizing ran. No current consumer calculates the coverage quantity.
 
 ## CI expectations (future)
 

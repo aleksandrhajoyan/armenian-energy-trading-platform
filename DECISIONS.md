@@ -3621,7 +3621,7 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-236 — Explicit synthetic position evidence for purchase-shortfall coverage
 
-**Status.** Accepted and published in documentation-only Chunk 230 at `972a89431671826e40fe36329654460b4b72c7de` (tag `chunk-230`). Local/unpublished Chunk 231 exercises all three examples in the standalone walkthrough.
+**Status.** Accepted and published in documentation-only Chunk 230 at `972a89431671826e40fe36329654460b4b72c7de` (tag `chunk-230`). Published Chunk 231 exercises all three examples in the standalone walkthrough.
 
 **Context.** At decision time the walkthrough shared one fixture object across the assessment and proposal ports. The assessment used its privately held position. `TradingStrategyBidRequest` carries the forecast and assessment.
 
@@ -3630,4 +3630,19 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 1. Explicitly supplied matching evidence establishes the synthetic need to purchase 2 MWh for 2026-10-01 16:00–17:00 UTC. The strategy may consider coverage. This outcome produces no order and grants no order authorization.
 2. Absent or nonmatching evidence leaves the strategy without a basis for a coverage proposal for that position. This conclusion applies only to coverage of that position. The existing independent SELL 5.0 MW fixture proposal can still be returned.
 
-**Scope.** ADR-235 limits this decision to the offline fixture. [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion) still requires a separate, explicit positive CONTRACT-completion decision for the same workflow. The Python schema, transport mechanism, bid sizing, MW conversion policy, limit-price rule, margin-sign policy, and submission authority remain open. See the [executed offline examples](TESTING_STRATEGY.md#chunk-231-offline-purchase-shortfall-coverage).
+**Scope.** ADR-235 limits this decision to the offline fixture. [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion) still requires a separate, explicit positive CONTRACT-completion decision for the same workflow. At the time of this decision, the Python schema, transport mechanism, bid sizing, MW conversion policy, limit-price rule, margin-sign policy, and submission authority remained open. See the [executed offline examples](TESTING_STRATEGY.md#chunk-231-offline-purchase-shortfall-coverage) and the subsequent [ADR-237](#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval) for sizing this one example.
+
+---
+
+## ADR-237 — Size the synthetic purchase shortfall over its delivery interval
+
+**Status.** Approved by Alex for documentation-only Chunk 232 (local/unpublished).
+
+**Decision.** The offline caller supplies the explicit [ADR-235 synthetic position](#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) establishes whether that evidence identifies a matching purchase need. For this one example, a future offline coverage proposal would cover all outstanding energy at constant power over the position's explicit UTC delivery interval. Absent evidence or the existing wrong-workflow evidence yields no coverage quantity.
+
+- Obligation `fixture-sale-obligation` has 2 MWh of outstanding purchase energy.
+- The position starts at 16:00 UTC and ends at 17:00 UTC on 2026-10-01. Its endpoints give 3,600 seconds of elapsed time, or 1 hour.
+- The future coverage quantity in `MarketBid.quantity_mw` is `2 MWh / 1 h = 2 MW`.
+- The energy check is `2 MW × 1 h = 2 MWh`.
+
+**Scope.** This decision applies only to this synthetic position and interval. No current consumer calculates the coverage quantity. Limit pricing, coverage bid creation, production sizing, and submission authority remain open. See the [future acceptance criteria](TESTING_STRATEGY.md#chunk-232-future-acceptance-criteria-for-synthetic-purchase-coverage-sizing).

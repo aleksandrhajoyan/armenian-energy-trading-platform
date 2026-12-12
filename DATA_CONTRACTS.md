@@ -331,7 +331,7 @@ For this fixture, contractual revenue is committed energy × fixed sale price, o
 
 Only the forecast changes between the two calculations. The walkthrough's 46.00 AMD/MWh fixture bid limit plays no role. The existing optional `RiskAssessment.expected_margin` can represent both signed AMD amounts. The formula applies to this example only. Published Chunk 228 calculates these margins inside the walkthrough's assessment fixture from its privately held position. The current assessment request has no commercial position field.
 
-Under [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage), a future offline strategy may use explicitly supplied evidence that matches this position and cutoff to identify its purchase need. The assessment margin alone cannot establish that need.
+Under [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage), a future offline strategy may use explicitly supplied evidence that matches this position and cutoff to identify its purchase need. The assessment margin alone cannot establish that need. For this example, [ADR-237](DECISIONS.md#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval) sizes future full coverage from the position's explicit UTC start and end. The elapsed hour gives `2 MWh / 1 h = 2 MW` for `MarketBid.quantity_mw`. A `MarketBid.delivery_timestamp` alone supplies no duration.
 
 ### Armenian wholesale market source evidence
 
