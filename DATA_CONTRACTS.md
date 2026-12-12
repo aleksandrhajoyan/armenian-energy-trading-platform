@@ -311,7 +311,7 @@ Published Chunk 223 records the CONTRACT completion design. Published Chunk 222 
 
 ### Synthetic pre-bid position
 
-Local, unpublished Chunk 227 records one caller-supplied Pricing & Sales fixture under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). The worked example uses the two DAM forecast amounts from published Chunk 226's exact-lag acceptance case.
+Published Chunk 227 records one caller-supplied Pricing & Sales fixture under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). The worked example uses the two DAM forecast amounts from published Chunk 226's exact-lag acceptance case.
 
 | Item | Synthetic fixture and match |
 | --- | --- |
@@ -329,7 +329,9 @@ For this fixture, contractual revenue is committed energy × fixed sale price, o
 | 42.00 AMD/MWh | 90.00 AMD | 2 MWh × 42.00 AMD/MWh = 84.00 AMD | 90.00 AMD − 84.00 AMD = +6.00 AMD |
 | 49.00 AMD/MWh | 90.00 AMD | 2 MWh × 49.00 AMD/MWh = 98.00 AMD | 90.00 AMD − 98.00 AMD = -8.00 AMD |
 
-Only the forecast changes between the two calculations. The walkthrough's 46.00 AMD/MWh fixture bid limit plays no role. The existing optional `RiskAssessment.expected_margin` can represent both signed AMD amounts. The formula applies to this example only. The current assessment request has no commercial position input, and the walkthrough does not calculate these margins.
+Only the forecast changes between the two calculations. The walkthrough's 46.00 AMD/MWh fixture bid limit plays no role. The existing optional `RiskAssessment.expected_margin` can represent both signed AMD amounts. The formula applies to this example only. Published Chunk 228 calculates these margins inside the walkthrough's assessment fixture from its privately held position. The current assessment request has no commercial position field.
+
+Under [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage), a future offline strategy may use explicitly supplied evidence that matches this position and cutoff to identify its purchase need. The assessment margin alone cannot establish that need.
 
 ### Armenian wholesale market source evidence
 

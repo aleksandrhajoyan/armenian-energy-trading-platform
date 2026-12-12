@@ -1492,7 +1492,7 @@ Published Chunk 227 records these cases under [ADR-235](DECISIONS.md#adr-235--sy
 
 A separate case exercises a calculated 0.00 AMD margin. Ineligible inputs yield `None` and still return the fixture proposal. The matching assertion failed against the original fixture with `None` instead of +6.00 AMD and passed after implementation. The rejection tests demonstrate independent ineligibility and normal handoff completion with the implemented fixture.
 
-## Chunk 229 offline proposal CLI (local/unpublished)
+## Chunk 229 offline proposal CLI (published)
 
 The default standalone command exits 0 and prints:
 
@@ -1503,6 +1503,18 @@ Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/
 ```
 
 The focused entry-point assertion on the Chunk 228 base exited 1 because stdout contained only the workflow summary. The same assertion passed after the renderer was added. The walkthrough tests use the same render path for +6.00 AMD, -8.00 AMD, 0.00 AMD, and `unavailable`, with the fixture proposal visible in each case. All three rejection cases still check that the handoff omits the margin and carries one proposal.
+
+## Planned purchase-shortfall coverage acceptance examples
+
+These future examples cover [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) in local/unpublished Chunk 230. Use the same workflow, assessed portfolio, cutoff, forecast, and assessment in each case. Keep the 42.00 AMD/MWh DAM forecast and the assessment's +6.00 AMD margin from the [ADR-235 fixture](DATA_CONTRACTS.md#synthetic-pre-bid-position). Vary only the position evidence supplied to the strategy. These examples are documented for future execution.
+
+| Explicit position evidence | What the future strategy may conclude |
+| --- | --- |
+| Supply the matching ADR-235 position. | The position needs 2 MWh of purchase coverage for 2026-10-01 16:00–17:00 UTC. The strategy may consider coverage. This outcome produces no order and grants no order authorization. |
+| Omit the position evidence. | The strategy has no basis for a coverage proposal for this position, even with the same margin. |
+| Supply the ADR-235 position with only the position's `workflow_id` changed to `fixture-other-workflow`. | The strategy has no basis for a coverage proposal for this position because the evidence belongs to a different workflow, even with the same margin. |
+
+The absent and mismatched examples assert the same position-specific outcome. The independent SELL 5.0 MW fixture proposal can still be returned.
 
 ## CI expectations (future)
 
