@@ -3593,7 +3593,17 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-233 — The offline walkthrough selects previous-day load persistence
 
-- **Status:** Accepted. Chunk 225 is local/unpublished.
+- **Status:** Accepted. Chunk 225 is published at `fed4adeace322387065ce44f1875bf31aa93ca6d`, tag `chunk-225`.
 - **Context:** The standalone caller from ADR-229 supplied a fixed consumer-load value. [ADR-142](#adr-142--first-consumer-load-numerical-baseline-is-exact-previous-day-persistence) provides a deterministic model through the existing Consumer Load Forecast port.
 - **Decision:** The standalone script selects `PreviousDayPersistenceConsumerLoadForecastModel` at its existing injection point. Its default 3.0 MW load observation is at 2026-09-30 16:00 UTC for delivery at 2026-10-01 16:00 UTC. The generation time is 2026-10-01 10:00 UTC.
 - **Consequences:** The handoff carries the exact-lag forecast computed from fixture history. Ingestion outputs, regulatory provider outputs, DAM price forecast, risk assessment, and bid proposals come from deterministic fixtures. The acceptance case checks selection for the fixed horizon. Forecast accuracy and generation-time coverage for arbitrary horizons remain unverified.
+
+
+---
+
+## ADR-234 — The offline walkthrough selects previous-day DAM price persistence
+
+- **Status:** Accepted for local implementation. Chunk 226 is local/unpublished.
+- **Context.** [ADR-180](#adr-180--first-dam-price-numerical-baseline-is-exact-previous-day-persistence) established the exact-lag DAM baseline and left it unwired. [ADR-198](#adr-198--forecasting-execution-composition-constructs-agents-and-the-parallel-executor-from-injected-model-ports) leaves the model choice with the caller. [ADR-233](#adr-233--the-offline-walkthrough-selects-previous-day-load-persistence) records this walkthrough's existing Consumer Load model choice.
+- **Decision.** The standalone script injects the existing `PreviousDayPersistenceDAMPriceForecastModel` through `dam_price_model`. The default synthetic `fixture-market` observation is 42.00 AMD/MWh at 2026-09-30 16:00 UTC. Generation is 2026-10-01 10:00 UTC and delivery is 2026-10-01 16:00 UTC. This approval applies only to the standalone caller. The historical decisions in ADR-180, ADR-198, and ADR-233 are preserved.
+- **Consequences.** The returned handoff carries the selected fixture price. The two-run acceptance case exercises exact-lag selection from synthetic history at this fixed horizon. Real-time price availability and forecast accuracy remain unverified. The bid limit remains a separate 46.00 AMD/MWh fixture.

@@ -97,7 +97,6 @@ from energy_trading.domain.models import (
     HydroRecord,
     MarketBid,
     MarketPriceRecord,
-    PriceForecastPoint,
     RegulatoryConstraint,
     RiskAssessment,
 )
@@ -117,9 +116,13 @@ from energy_trading.infrastructure.orchestration.regulatory_intelligence_context
 from energy_trading.ml.consumer_load.previous_day_persistence import (
     PreviousDayPersistenceConsumerLoadForecastModel,
 )
+from energy_trading.ml.dam_price.previous_day_persistence import (
+    PreviousDayPersistenceDAMPriceForecastModel,
+)
 
 _OBSERVED_AT = datetime(2026, 10, 1, 9, tzinfo=UTC)
 _LOAD_OBSERVED_AT = datetime(2026, 9, 30, 16, tzinfo=UTC)
+_DAM_PRICE_OBSERVED_AT = datetime(2026, 9, 30, 16, tzinfo=UTC)
 _GENERATED_AT = datetime(2026, 10, 1, 10, tzinfo=UTC)
 _DELIVERY_AT = datetime(2026, 10, 1, 16, tzinfo=UTC)
 _HORIZON_END = datetime(2026, 10, 2, tzinfo=UTC)
@@ -178,21 +181,6 @@ class _FixtureRegulatorySources:
                 effective_from=_DELIVERY_AT.date(),
                 maximum_value=8.0,
                 unit="MW",
-            ),
-        )
-
-
-class _FixtureDAMPriceModel:
-    async def forecast(
-        self, *, request: DAMPriceForecastModelRequest
-    ) -> tuple[PriceForecastPoint, ...]:
-        return (
-            PriceForecastPoint(
-                forecast_run_id=request.forecast_run_id,
-                market_id=request.market_id,
-                generated_at=request.generated_at,
-                target_timestamp=_DELIVERY_AT,
-                price=EnergyPrice(amount_per_mwh=Decimal("45.00"), currency="AMD"),
             ),
         )
 
@@ -260,7 +248,7 @@ def _forecasting_plan() -> ForecastingPlan:
             history=(
                 MarketPriceRecord(
                     market_id="fixture-market",
-                    timestamp=_OBSERVED_AT,
+                    timestamp=_DAM_PRICE_OBSERVED_AT,
                     price=EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD"),
                 ),
             ),
@@ -319,7 +307,7 @@ async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
         parallel_ingestion_failure_runtime_handler=_ingestion_failure_handler(),
         forecasting_step=build_forecasting_workflow_step_from_model_ports(
             consumer_load_model=PreviousDayPersistenceConsumerLoadForecastModel(),
-            dam_price_model=_FixtureDAMPriceModel(),
+            dam_price_model=PreviousDayPersistenceDAMPriceForecastModel(),
             context=forecast_context,
         ),
         forecasting_failure_runtime_handler=build_forecasting_failure_runtime_handler(

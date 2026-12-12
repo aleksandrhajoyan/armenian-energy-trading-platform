@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
@@ -37,7 +38,8 @@ from energy_trading.application.orchestration.state import (
     WorkflowState,
     WorkflowStatus,
 )
-from energy_trading.domain.models.observations import ConsumptionRecord
+from energy_trading.domain.models.observations import ConsumptionRecord, MarketPriceRecord
+from energy_trading.domain.value_objects.money import EnergyPrice
 from energy_trading.infrastructure.orchestration.forecasting_read_after_write_context import (
     InMemoryForecastingReadAfterWriteContext,
 )
@@ -214,6 +216,40 @@ async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observatio
         assert point.generated_at == datetime(2026, 10, 1, 10, tzinfo=UTC)
         assert point.target_timestamp == datetime(2026, 10, 1, 16, tzinfo=UTC)
     assert (point_a.value_mw, point_b.value_mw) == (3.0, 7.0)
+
+
+async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_observation() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    plan = walkthrough._forecasting_plan()
+    request = plan.dam_price_request
+    lag_timestamp = datetime(2026, 9, 30, 16, tzinfo=UTC)
+    target = datetime(2026, 10, 1, 16, tzinfo=UTC)
+    recent_observation = MarketPriceRecord(
+        market_id=request.market_id,
+        timestamp=datetime(2026, 10, 1, 9, tzinfo=UTC),
+        price=EnergyPrice(amount_per_mwh=Decimal("55.00"), currency="AMD"),
+    )
+    amounts = (Decimal("42.00"), Decimal("49.00"))
+    plans = []
+    for amount in amounts:
+        lag_observation = MarketPriceRecord(
+            market_id=request.market_id,
+            timestamp=lag_timestamp,
+            price=EnergyPrice(amount_per_mwh=amount, currency="AMD"),
+        )
+        dam_request = replace(request, history=(lag_observation, recent_observation))
+        plans.append(replace(plan, dam_price_request=dam_request))
+
+    with patch.object(walkthrough, "_forecasting_plan", side_effect=plans):
+        handoff_a = await walkthrough.run_proposal_walkthrough()
+        handoff_b = await walkthrough.run_proposal_walkthrough()
+
+    for handoff, amount in zip((handoff_a, handoff_b), amounts, strict=True):
+        (point,) = handoff.forecasting_success.dam_price_forecast
+        assert point.price.amount_per_mwh == amount
+        assert point.price.currency == "AMD"
+        assert point.target_timestamp == target
 
 
 async def test_walkthrough_stops_on_graph_returned_ingestion_failure() -> None:
