@@ -3603,7 +3603,16 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-234 — The offline walkthrough selects previous-day DAM price persistence
 
-- **Status:** Accepted for local implementation. Chunk 226 is local/unpublished.
+- **Status:** Accepted. Chunk 226 is published at `cdcbffa84164765d037f9a3f3645c6e4e9eef45c`, tag `chunk-226`.
 - **Context.** [ADR-180](#adr-180--first-dam-price-numerical-baseline-is-exact-previous-day-persistence) established the exact-lag DAM baseline and left it unwired. [ADR-198](#adr-198--forecasting-execution-composition-constructs-agents-and-the-parallel-executor-from-injected-model-ports) leaves the model choice with the caller. [ADR-233](#adr-233--the-offline-walkthrough-selects-previous-day-load-persistence) records this walkthrough's existing Consumer Load model choice.
 - **Decision.** The standalone script injects the existing `PreviousDayPersistenceDAMPriceForecastModel` through `dam_price_model`. The default synthetic `fixture-market` observation is 42.00 AMD/MWh at 2026-09-30 16:00 UTC. Generation is 2026-10-01 10:00 UTC and delivery is 2026-10-01 16:00 UTC. This approval applies only to the standalone caller. The historical decisions in ADR-180, ADR-198, and ADR-233 are preserved.
 - **Consequences.** The returned handoff carries the selected fixture price. The two-run acceptance case exercises exact-lag selection from synthetic history at this fixed horizon. Real-time price availability and forecast accuracy remain unverified. The bid limit remains a separate 46.00 AMD/MWh fixture.
+
+
+---
+
+## ADR-235 — Synthetic pre-bid position for one delivery interval
+
+- **Status:** Alex approved the example for local documentation. Chunk 227 is local/unpublished.
+- **Decision.** Use one caller-supplied, explicitly [synthetic position](DATA_CONTRACTS.md#synthetic-pre-bid-position) to specify the inputs and expected gross margin for a fixed-price sale whose full volume still needs to be purchased for one delivery interval. Use it only as an offline example. It supplies no verified commercial evidence. [ADR-232](#adr-232--pricing--sales-uses-evidence-available-before-bidding) governs pre-bid evidence, and [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion) still requires a separate, explicit positive CONTRACT-completion decision for the same workflow.
+- **Consequences.** The position and its matching rules describe the example without selecting a Python schema, extending the assessment request, or changing the semantics of `RiskAssessment.expected_margin`. The [future acceptance cases](TESTING_STRATEGY.md#future-acceptance-cases-for-the-synthetic-pre-bid-position) describe the expected eligibility and calculation outcomes.

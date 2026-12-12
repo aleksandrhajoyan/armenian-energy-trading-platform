@@ -1755,7 +1755,9 @@ Published Chunk 224 records the pre-bid evidence requirement in [ADR-232](DECISI
 
 Published Chunk 225 selects the existing ML-owned `PreviousDayPersistenceConsumerLoadForecastModel` in the standalone script under [ADR-233](DECISIONS.md#adr-233--the-offline-walkthrough-selects-previous-day-load-persistence). The script injects it through the model port. The recorded forecast and returned handoff carry the MW from the fixture observation exactly 24 hours before delivery.
 
-Chunk 226 (local/unpublished) selects the existing ML-owned `PreviousDayPersistenceDAMPriceForecastModel` at the same standalone composition boundary under [ADR-234](DECISIONS.md#adr-234--the-offline-walkthrough-selects-previous-day-dam-price-persistence). The DAM forecast in the returned handoff carries the price from the synthetic observation exactly 24 hours before delivery. Ingestion, regulatory provider outputs, risk assessment, and bid proposals remain deterministic fixtures. Production model selection and wiring are outside this decision.
+Published Chunk 226 selects the existing ML-owned `PreviousDayPersistenceDAMPriceForecastModel` at the same standalone composition boundary under [ADR-234](DECISIONS.md#adr-234--the-offline-walkthrough-selects-previous-day-dam-price-persistence). The DAM forecast in the returned handoff carries the price from the synthetic observation exactly 24 hours before delivery. Ingestion, regulatory provider outputs, risk assessment, and bid proposals remain deterministic fixtures. Production model selection and wiring are outside this decision.
+
+Chunk 227 (local/unpublished) documents a caller-supplied [synthetic position](DATA_CONTRACTS.md#synthetic-pre-bid-position) for one delivery interval under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). The assessment request has no commercial position input.
 
 Chunk 208 (published at `8c71a22f0e1513c8981583170c2ce9026cbeecd8`, tag `chunk-208`) adds one application-owned, unwired service, `TradingStrategyProposalHandoffService` in `energy_trading.application.orchestration.trading_strategy_proposal_handoff`:
 

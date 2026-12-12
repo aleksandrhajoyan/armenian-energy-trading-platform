@@ -309,6 +309,28 @@ The typed result will carry commercial constraints or pricing intent from Pricin
 
 Published Chunk 223 records the CONTRACT completion design. Published Chunk 222 uses prepared fixtures to enter ingestion. Chunk 224 records the pre-bid evidence requirements under [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding).
 
+### Synthetic pre-bid position
+
+Local, unpublished Chunk 227 records one caller-supplied Pricing & Sales fixture under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). The worked example uses the two DAM forecast amounts from published Chunk 226's exact-lag acceptance case.
+
+| Item | Synthetic fixture and match |
+| --- | --- |
+| Workflow and seller | Workflow `fixture-proposal-workflow`. Seller `fixture-seller` is associated with `fixture-portfolio`, the portfolio being assessed. The position must belong to the same workflow, and its seller must be associated with the assessed portfolio. |
+| Market and delivery | Market `fixture-market`, from 2026-10-01 16:00:00 UTC to 2026-10-01 17:00:00 UTC. For this fixture, exactly one DAM forecast point must match the interval start as its target timestamp and have the same market and sale-price currency (AMD). This use of the interval start applies only to the fixture. |
+| Source and timing | The caller supplies synthetic obligation record `fixture-sale-obligation`. Its terms first became available at 2026-10-01 10:30:00 UTC, the proposal-preparation cutoff. Terms available at or before the cutoff qualify on timing. A later clearing result from the same auction cannot establish the pre-existing obligation under [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding). |
+| Fixed sale price | 45.00 AMD/MWh. |
+| Committed energy | The seller owes delivery of 2 MWh in the interval. |
+| Outstanding purchase energy | The seller still needs to purchase all 2 MWh in that interval. Partially covered positions are outside this decision. |
+
+For this fixture, contractual revenue is committed energy × fixed sale price, or 2 MWh × 45.00 AMD/MWh = 90.00 AMD. Expected purchase cost is outstanding purchase energy × forecast purchase price. Expected gross margin is contractual revenue minus expected purchase cost. Because both quantities are 2 MWh, this is 2 MWh × (fixed sale price − forecast purchase price).
+
+| DAM forecast purchase price | Contractual revenue | Expected purchase cost | Expected gross margin |
+| --- | --- | --- | --- |
+| 42.00 AMD/MWh | 90.00 AMD | 2 MWh × 42.00 AMD/MWh = 84.00 AMD | 90.00 AMD − 84.00 AMD = +6.00 AMD |
+| 49.00 AMD/MWh | 90.00 AMD | 2 MWh × 49.00 AMD/MWh = 98.00 AMD | 90.00 AMD − 98.00 AMD = -8.00 AMD |
+
+Only the forecast changes between the two calculations. The walkthrough's 46.00 AMD/MWh fixture bid limit plays no role. The existing optional `RiskAssessment.expected_margin` can represent both signed AMD amounts. The formula applies to this example only. The current assessment request has no commercial position input, and the walkthrough does not calculate these margins.
+
 ### Armenian wholesale market source evidence
 
 On 12 December 2026, the Architect checked both official ARLIS records. Both displayed consolidated revisions effective from 4 December 2026.

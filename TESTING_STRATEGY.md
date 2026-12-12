@@ -1061,7 +1061,7 @@ Chunk 225 consumer-load persistence in the standalone offline walkthrough (publi
 - The original handoff and handled-ingestion-failure cases still exercise the public walkthrough. The standalone PowerShell command above applies here. The consumer-load forecast comes from fixture history. Ingestion outputs, regulatory provider outputs, DAM price forecast, risk assessment, and bid proposals come from deterministic fixtures.
 - Validation. The new case failed against the fixed fixture with 3.25 MW in both handoffs and passed after the model was connected. The standalone command exited 0 and printed one fixture proposal. The combined walkthrough and persistence checks passed 26 tests, forecasting and proposal regressions passed 533, and the complete architecture suite passed 1,999. Full pytest passed 5,768 with 38 opt-in integration skips and one Starlette BlockingPortal deprecation warning. Ruff lint and format, mypy on src and strict mypy on both edited Python files, the offline uv lock check, and Git diff check passed. The PowerShell runs restored and verified the original process-local Qdrant settings and integration flags, including unset values.
 
-Chunk 226 DAM price persistence in the standalone offline walkthrough (local/unpublished)
+Chunk 226 DAM price persistence in the standalone offline walkthrough (published at `cdcbffa84164765d037f9a3f3645c6e4e9eef45c`, tag `chunk-226`)
 
 - The acceptance case calls `run_proposal_walkthrough()` twice and changes only the exact 24-hour-lag amount from 42.00 to 49.00 AMD/MWh. Both histories carry the same more recent 55.00 AMD/MWh observation. Each returned handoff must carry one DAM forecast point with the expected Decimal amount, AMD currency, and the 2026-10-01 16:00 UTC target. This checks exact-lag price selection from synthetic history at the fixed horizon. Real-time availability and measured accuracy remain unverified.
 - The acceptance case failed against the fixed stub with 45.00 AMD/MWh where it expected 42.00, then passed with the persistence adapter. The fresh-process standalone command exited 0 and printed `Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)`.
@@ -1478,6 +1478,19 @@ These cases assert ingestion entry only. Retry, persistence, and terminal status
 ## Planned pre-bid commercial evidence acceptance case
 
 For published [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding), prepare a proposal for a DAM auction with a sales commitment asserted solely from the later clearing result of that same auction. Verify that the pre-bid workflow excludes that result as evidence of an existing sales commitment, even if the clearing result is supplied during replay. A previously confirmed position may qualify when evidence available at proposal preparation establishes its meaning and applicability to the participant, direction, quantity, and delivery period. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
+
+## Future acceptance cases for the synthetic pre-bid position
+
+Local, unpublished Chunk 227 records these cases under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). Use the [synthetic position](DATA_CONTRACTS.md#synthetic-pre-bid-position) as the baseline. Within the matching case, change only the DAM forecast amount between runs. For each rejection case, start with the matching 42.00 AMD/MWh run and change only the listed input.
+
+| Case | Changed input | Match condition | Expected outcome |
+| --- | --- | --- | --- |
+| Matching position | Run once at 42.00 AMD/MWh and again at 49.00 AMD/MWh. | Same workflow and associated seller, exactly one matching DAM point for the interval start, market, and AMD, and terms first available exactly at cutoff. | The position qualifies in both runs. Expected gross margin is +6.00 AMD and -8.00 AMD, respectively. |
+| Wrong portfolio | Change the assessed portfolio from `fixture-portfolio` to `fixture-other-portfolio`. | The seller's recorded association does not match the assessed portfolio. | The position is ineligible and yields no margin from this example. |
+| Wrong interval | Change only the DAM forecast target timestamp from 2026-10-01 16:00:00 UTC to 2026-10-01 17:00:00 UTC. | No DAM point targets the fixture's delivery interval start. | The position is ineligible and yields no margin from this example. |
+| Evidence first available after cutoff | Change only the terms' first availability from 2026-10-01 10:30:00 UTC to 2026-10-01 10:30:01 UTC. | The terms were first available after the proposal-preparation cutoff. | The position is ineligible and yields no margin from this example. |
+
+Zero AMD is a valid calculated margin. An ineligible input yields no margin.
 
 ## CI expectations (future)
 
