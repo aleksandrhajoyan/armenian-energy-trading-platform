@@ -1504,17 +1504,17 @@ Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/
 
 The focused entry-point assertion on the Chunk 228 base exited 1 because stdout contained only the workflow summary. The same assertion passed after the renderer was added. The walkthrough tests use the same render path for +6.00 AMD, -8.00 AMD, 0.00 AMD, and `unavailable`, with the fixture proposal visible in each case. All three rejection cases still check that the handoff omits the margin and carries one proposal.
 
-## Planned purchase-shortfall coverage acceptance examples
+## Chunk 231 offline purchase-shortfall coverage
 
-These future examples cover [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) in local/unpublished Chunk 230. Use the same workflow, assessed portfolio, cutoff, forecast, and assessment in each case. Keep the 42.00 AMD/MWh DAM forecast and the assessment's +6.00 AMD margin from the [ADR-235 fixture](DATA_CONTRACTS.md#synthetic-pre-bid-position). Vary only the position evidence supplied to the strategy. These examples are documented for future execution.
+Published Chunk 230 documented these [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) examples. Local/unpublished Chunk 231 exercises all three through the real walkthrough and captures the bid fixture's callback. Only the strategy evidence varies. The test compares the forecasts, assessments, and proposal tuples by value and verifies the 42.00 AMD/MWh forecast, +6.00 AMD margin, and single SELL 5.0 MW proposal at 46.00 AMD/MWh.
 
-| Explicit position evidence | What the future strategy may conclude |
+| Explicit position evidence | Observed callback value |
 | --- | --- |
-| Supply the matching ADR-235 position. | The position needs 2 MWh of purchase coverage for 2026-10-01 16:00–17:00 UTC. The strategy may consider coverage. This outcome produces no order and grants no order authorization. |
-| Omit the position evidence. | The strategy has no basis for a coverage proposal for this position, even with the same margin. |
-| Supply the ADR-235 position with only the position's `workflow_id` changed to `fixture-other-workflow`. | The strategy has no basis for a coverage proposal for this position because the evidence belongs to a different workflow, even with the same margin. |
+| Supply the matching ADR-235 position. | One finding for `fixture-sale-obligation`, 2 MWh, 2026-10-01 16:00–17:00 UTC. |
+| Omit the position evidence. | `None`. |
+| Supply the ADR-235 position with only the position's `workflow_id` changed to `fixture-other-workflow`. | `None`. |
 
-The absent and mismatched examples assert the same position-specific outcome. The independent SELL 5.0 MW fixture proposal can still be returned.
+The focused test (`-k matching_strategy_evidence`) first failed with exit 1 because the walkthrough lacked the `strategy_position` keyword. The call reached no coverage behavior. The same test passed with exit 0 after implementation and observed exactly one callback per invocation.
 
 ## CI expectations (future)
 

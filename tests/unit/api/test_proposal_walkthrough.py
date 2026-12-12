@@ -43,6 +43,7 @@ from energy_trading.application.orchestration.state import (
 from energy_trading.application.ports.dam_price_forecast_model import DAMPriceForecastModelRequest
 from energy_trading.domain.models.forecasting import PriceForecastPoint
 from energy_trading.domain.models.observations import ConsumptionRecord, MarketPriceRecord
+from energy_trading.domain.models.trading import BidSide
 from energy_trading.domain.value_objects.money import EnergyPrice, MoneyAmount
 from energy_trading.infrastructure.orchestration.forecasting_read_after_write_context import (
     InMemoryForecastingReadAfterWriteContext,
@@ -197,6 +198,52 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
     )
     (returned_handoff,) = handoffs
     assert handoff is returned_handoff
+
+
+async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy_evidence() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    position = walkthrough._synthetic_position()
+    matching: list[walkthrough._PurchaseCoverageFinding | None] = []
+    absent: list[walkthrough._PurchaseCoverageFinding | None] = []
+    wrong_workflow: list[walkthrough._PurchaseCoverageFinding | None] = []
+
+    matching_handoff = await walkthrough.run_proposal_walkthrough(
+        strategy_position=position, observe_purchase_coverage=matching.append
+    )
+    absent_handoff = await walkthrough.run_proposal_walkthrough(
+        observe_purchase_coverage=absent.append
+    )
+    wrong_workflow_handoff = await walkthrough.run_proposal_walkthrough(
+        strategy_position=replace(position, workflow_id="fixture-other-workflow"),
+        observe_purchase_coverage=wrong_workflow.append,
+    )
+
+    assert matching == [
+        walkthrough._PurchaseCoverageFinding(
+            obligation_id="fixture-sale-obligation",
+            outstanding_purchase_mwh=Decimal("2"),
+            interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+            interval_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+        )
+    ]
+    assert absent == [None]
+    assert wrong_workflow == [None]
+
+    for handoff in (absent_handoff, wrong_workflow_handoff):
+        assert handoff.forecasting_success == matching_handoff.forecasting_success
+        assert handoff.risk_assessment == matching_handoff.risk_assessment
+        assert handoff.bid_proposals == matching_handoff.bid_proposals
+
+    (dam_point,) = matching_handoff.forecasting_success.dam_price_forecast
+    assert dam_point.price == EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD")
+    assert matching_handoff.risk_assessment.expected_margin == MoneyAmount(
+        amount=Decimal("6.00"), currency="AMD"
+    )
+    (proposal,) = matching_handoff.bid_proposals
+    assert proposal.side is BidSide.SELL
+    assert proposal.quantity_mw == 5.0
+    assert proposal.limit_price == EnergyPrice(amount_per_mwh=Decimal("46.00"), currency="AMD")
 
 
 async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observation() -> None:

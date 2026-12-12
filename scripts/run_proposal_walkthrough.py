@@ -1,6 +1,7 @@
 """Run one offline proposal walkthrough with deterministic fixture ports."""
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -97,6 +98,7 @@ from energy_trading.domain.models import (
     HydroRecord,
     MarketBid,
     MarketPriceRecord,
+    PriceForecastPoint,
     RegulatoryConstraint,
     RiskAssessment,
 )
@@ -217,32 +219,43 @@ def _synthetic_position() -> _SyntheticPosition:
     )
 
 
-class _FixtureProposalPorts:
+def _matching_dam_point(
+    *,
+    position: _SyntheticPosition,
+    proposal_cutoff: datetime,
+    request: PortfolioRiskAssessmentRequest | TradingStrategyBidRequest,
+) -> PriceForecastPoint | None:
+    if (
+        position.workflow_id != request.workflow_id
+        or position.seller_portfolio_id != request.portfolio_id
+        or position.first_available_at > proposal_cutoff
+        or position.outstanding_purchase_mwh != position.committed_mwh
+    ):
+        return None
+
+    matches = [
+        point
+        for point in request.forecasting_success.dam_price_forecast
+        if point.target_timestamp == position.interval_start
+        and point.market_id == position.market_id
+        and point.price.currency == position.sale_price.currency
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+class _FixtureAssessmentPort:
     def __init__(self, *, position: _SyntheticPosition, proposal_cutoff: datetime) -> None:
         self._position = position
         self._proposal_cutoff = proposal_cutoff
 
     def _expected_margin(self, request: PortfolioRiskAssessmentRequest) -> MoneyAmount | None:
         position = self._position
-        if (
-            position.workflow_id != request.workflow_id
-            or position.seller_portfolio_id != request.portfolio_id
-            or position.first_available_at > self._proposal_cutoff
-            or position.outstanding_purchase_mwh != position.committed_mwh
-        ):
+        point = _matching_dam_point(
+            position=position, proposal_cutoff=self._proposal_cutoff, request=request
+        )
+        if point is None:
             return None
 
-        matches = [
-            point
-            for point in request.forecasting_success.dam_price_forecast
-            if point.target_timestamp == position.interval_start
-            and point.market_id == position.market_id
-            and point.price.currency == position.sale_price.currency
-        ]
-        if len(matches) != 1:
-            return None
-
-        (point,) = matches
         revenue = position.committed_mwh * position.sale_price.amount_per_mwh
         purchase_cost = position.outstanding_purchase_mwh * point.price.amount_per_mwh
         return MoneyAmount(amount=revenue - purchase_cost, currency=point.price.currency)
@@ -256,7 +269,46 @@ class _FixtureProposalPorts:
             expected_margin=self._expected_margin(request),
         )
 
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _PurchaseCoverageFinding:
+    obligation_id: str
+    outstanding_purchase_mwh: Decimal
+    interval_start: datetime
+    interval_end: datetime
+
+
+class _FixtureBidPort:
+    def __init__(
+        self,
+        *,
+        strategy_position: _SyntheticPosition | None,
+        proposal_cutoff: datetime,
+        observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None,
+    ) -> None:
+        self._strategy_position = strategy_position
+        self._proposal_cutoff = proposal_cutoff
+        self._observe_purchase_coverage = observe_purchase_coverage
+
     async def propose_bids(self, *, request: TradingStrategyBidRequest) -> tuple[MarketBid, ...]:
+        position = self._strategy_position
+        finding = None
+        if (
+            position is not None
+            and _matching_dam_point(
+                position=position, proposal_cutoff=self._proposal_cutoff, request=request
+            )
+            is not None
+        ):
+            finding = _PurchaseCoverageFinding(
+                obligation_id=position.obligation_id,
+                outstanding_purchase_mwh=position.outstanding_purchase_mwh,
+                interval_start=position.interval_start,
+                interval_end=position.interval_end,
+            )
+        if self._observe_purchase_coverage is not None:
+            self._observe_purchase_coverage(finding)
+
         return (
             MarketBid(
                 bid_id="fixture-bid-proposal",
@@ -342,8 +394,12 @@ def _initial_workflow_state() -> WorkflowState:
     )
 
 
-async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
-    """Run the fixture workflow and return the proposal handoff."""
+async def run_proposal_walkthrough(
+    *,
+    strategy_position: _SyntheticPosition | None = None,
+    observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None = None,
+) -> RiskAndBidProposalHandoff:
+    """Return the fixture handoff and optionally report the strategy's coverage finding."""
     state = _initial_workflow_state()
     workflow_id = state.workflow_id
     ingestion_context = InMemoryParallelIngestionWorkflowContext({workflow_id: _ingestion_plan()})
@@ -382,13 +438,18 @@ async def run_proposal_walkthrough() -> RiskAndBidProposalHandoff:
             policy=InitialForecastingFailurePolicy(),
         ),
     )
-    proposal_ports = _FixtureProposalPorts(
+    assessment_port = _FixtureAssessmentPort(
         position=_synthetic_position(), proposal_cutoff=_PROPOSAL_CUTOFF
     )
-    risk_service = build_portfolio_risk_execution_service(
-        forecast_reader=forecast_context, assessment_port=proposal_ports
+    bid_port = _FixtureBidPort(
+        strategy_position=strategy_position,
+        proposal_cutoff=_PROPOSAL_CUTOFF,
+        observe_purchase_coverage=observe_purchase_coverage,
     )
-    handoff_service = build_trading_strategy_proposal_handoff_service(bid_port=proposal_ports)
+    risk_service = build_portfolio_risk_execution_service(
+        forecast_reader=forecast_context, assessment_port=assessment_port
+    )
+    handoff_service = build_trading_strategy_proposal_handoff_service(bid_port=bid_port)
     coordinator = RiskAndBidProposalExecutionService(
         forecast_reader=forecast_context, risk_service=risk_service, handoff_service=handoff_service
     )
