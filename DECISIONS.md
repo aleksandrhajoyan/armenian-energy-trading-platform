@@ -3636,7 +3636,7 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-237 — Size the synthetic purchase shortfall over its delivery interval
 
-**Status.** Approved by Alex in published documentation-only Chunk 232. Chunk 233 (local/unpublished) implements the calculation for display in the standalone `--show-coverage` CLI.
+**Status.** Approved by Alex in published documentation-only Chunk 232. Published Chunk 233 implements the calculation for display in the standalone `--show-coverage` CLI.
 
 **Decision.** The offline caller supplies the explicit [ADR-235 synthetic position](#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) establishes whether that evidence identifies a matching purchase need. For this one example, a future offline coverage proposal would cover all outstanding energy at constant power over the position's explicit UTC delivery interval. Absent evidence or the existing wrong-workflow evidence yields no coverage quantity.
 
@@ -3645,4 +3645,16 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 - The future coverage quantity in `MarketBid.quantity_mw` is `2 MWh / 1 h = 2 MW`.
 - The energy check is `2 MW × 1 h = 2 MWh`.
 
-**Scope.** This decision applies only to this synthetic position and interval. Limit pricing, coverage bid creation, production sizing, and submission authority remain open. See the [Chunk 232 acceptance criteria](TESTING_STRATEGY.md#chunk-232-future-acceptance-criteria-for-synthetic-purchase-coverage-sizing) and [Chunk 233 CLI checks](TESTING_STRATEGY.md#chunk-233-opt-in-purchase-coverage-display).
+**Scope.** This decision applies only to this synthetic position and interval. Bid-limit selection, coverage bid creation, production sizing, and submission authority remain open. See the [Chunk 232 acceptance criteria](TESTING_STRATEGY.md#chunk-232-future-acceptance-criteria-for-synthetic-purchase-coverage-sizing) and [Chunk 233 CLI checks](TESTING_STRATEGY.md#chunk-233-opt-in-purchase-coverage-display).
+
+---
+
+## ADR-238 — Caller supplies the synthetic purchase ceiling
+
+**Status.** Approved by Alex. Documentation-only Chunk 234 is local/unpublished.
+
+**Decision.** The offline caller explicitly supplies a synthetic maximum purchase price of 44.00 AMD/MWh for `fixture-sale-obligation` and its 2026-10-01 16:00–17:00 UTC delivery interval. Apply the ceiling only when the cap evidence matches the obligation, the full delivery interval, and the currency (AMD). The evidence must first be available at or before the 2026-10-01 10:30 UTC proposal-preparation cutoff. With missing, nonmatching, or late cap evidence, the maximum purchase price is undetermined.
+
+**Consequences.** A change in the DAM forecast can change the expected margin under [ADR-235](#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). The applicable ceiling comes from the caller and stays 44.00 AMD/MWh when only the forecast changes. Matching position evidence still establishes the 2 MWh need under [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) and the 2 MW sizing under [ADR-237](#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval), even when the maximum is undetermined.
+
+**Scope.** This decision applies only to the [synthetic purchase price ceiling](DATA_CONTRACTS.md#synthetic-purchase-price-ceiling) for the offline fixture. Selecting a BUY limit, deciding whether to create or suppress a proposal, and authorizing submission require separate decisions. The current walkthrough has no purchase-cap input. Python representation, transport, implementation, production policy, execution, and market integration remain open. See the [future acceptance cases](TESTING_STRATEGY.md#chunk-234-future-acceptance-cases-for-the-synthetic-purchase-ceiling).

@@ -333,6 +333,12 @@ Only the forecast changes between the two calculations. The walkthrough's 46.00 
 
 Under [ADR-236](DECISIONS.md#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage), a future offline strategy may use explicitly supplied evidence that matches this position and cutoff to identify its purchase need. The assessment margin alone cannot establish that need. For this example, [ADR-237](DECISIONS.md#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval) sizes future full coverage from the position's explicit UTC start and end. The elapsed hour gives `2 MWh / 1 h = 2 MW` for `MarketBid.quantity_mw`. A `MarketBid.delivery_timestamp` alone supplies no duration.
 
+#### Synthetic purchase price ceiling
+
+Under [ADR-238](DECISIONS.md#adr-238--caller-supplies-the-synthetic-purchase-ceiling), the offline caller supplies a synthetic ceiling of 44.00 AMD/MWh for a future coverage proposal for `fixture-sale-obligation` over 2026-10-01 16:00–17:00 UTC. Apply it only if the obligation, both UTC delivery endpoints, and currency (AMD) match the position above and the evidence was first available by the 2026-10-01 10:30 UTC proposal-preparation cutoff, inclusive. With no applicable cap evidence, the maximum purchase price is undetermined. Matching position evidence still establishes the 2 MWh need and 2 MW sizing under ADR-236 and ADR-237.
+
+The four prices have distinct meanings. The contracted sale rate is 45.00 AMD/MWh. The forecast purchase rate is 42.00 or 49.00 AMD/MWh in the worked margin examples. The existing independent SELL proposal has a 46.00 AMD/MWh limit. The 44.00 AMD/MWh ceiling approved for this fixture constrains a possible future BUY limit. Choosing that limit, deciding whether to create or suppress a proposal, and authorizing submission are separate decisions. The current walkthrough has no purchase-cap input. Python representation and transport remain open.
+
 ### Armenian wholesale market source evidence
 
 On 12 December 2026, the Architect checked both official ARLIS records. Both displayed consolidated revisions effective from 4 December 2026.

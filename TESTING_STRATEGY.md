@@ -1535,6 +1535,21 @@ Represent both missing quantities as absence. Zero MW is outside the `MarketBid.
 - Numerical renderer checks move each UTC endpoint independently to make a half-hour interval with 4 MW, and change only the energy to 3 MWh for 3 MW over the original hour. These checks verify the arithmetic. ADR-237 covers the original synthetic interval alone.
 - The new opt-in test failed on the Chunk 232 script (pytest exit 1) because stdout contained the original three lines and lacked the coverage line. The same test passed after implementation (pytest exit 0).
 
+## Chunk 234 future acceptance cases for the synthetic purchase ceiling
+
+These future checks exercise [ADR-238](DECISIONS.md#adr-238--caller-supplies-the-synthetic-purchase-ceiling) for the [synthetic purchase price ceiling](DATA_CONTRACTS.md#synthetic-purchase-price-ceiling). The current walkthrough has no purchase-cap input. Use the matching position for `fixture-sale-obligation`, covering 2026-10-01 16:00–17:00 UTC in AMD. The proposal-preparation cutoff is 2026-10-01 10:30 UTC, inclusive.
+
+| Future case | Expected result |
+| --- | --- |
+| The caller supplies the matching 44.00 AMD/MWh cap at the cutoff. The DAM forecast is 42.00 AMD/MWh. | The applicable maximum is 44.00 AMD/MWh. |
+| Change only the DAM forecast to 49.00 AMD/MWh. | The applicable maximum remains 44.00 AMD/MWh. The existing expected margin can change with the forecast, from +6.00 AMD to −8.00 AMD in the ADR-235 calculation. The decision whether to propose remains open. |
+| Starting from the matching case, omit only the cap evidence. | The maximum purchase price is undetermined. |
+| Starting from the matching case, bind only the cap to another obligation. | The obligation fails to match and the maximum purchase price is undetermined. |
+| Starting from the matching case, move only cap availability to 2026-10-01 10:30:01 UTC. | The cap misses the cutoff and the maximum purchase price is undetermined. |
+| Starting from the matching case, change only the cap's delivery interval. In a separate case, change only its currency. | The interval or currency fails to match in its respective case. The maximum purchase price is undetermined in both cases. |
+
+When no cap applies, the independently established 2 MWh need and 2 MW sizing still apply if their position evidence matches. The checks determine the applicable maximum only. BUY-limit selection, proposal creation or suppression, and submission authority remain open.
+
 ## CI expectations (future)
 
 - Unit + architecture tests on every change once a runner exists.
