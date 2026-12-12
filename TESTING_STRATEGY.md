@@ -1518,7 +1518,7 @@ The focused test (`-k matching_strategy_evidence`) first failed with exit 1 beca
 
 ## Chunk 232 future acceptance criteria for synthetic purchase coverage sizing
 
-Documentation-only Chunk 232 (local/unpublished) records these future offline cases under [ADR-237](DECISIONS.md#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval). Use the same 42.00 AMD/MWh DAM forecast and the same assessment (+6.00 AMD margin) in all three cases. Only the strategy position evidence varies.
+Published documentation-only Chunk 232 recorded these offline acceptance cases under [ADR-237](DECISIONS.md#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval). Use the same 42.00 AMD/MWh DAM forecast and the same assessment (+6.00 AMD margin) in all three cases. Only the strategy position evidence varies.
 
 | Explicit position evidence | Expected future coverage sizing |
 | --- | --- |
@@ -1526,7 +1526,14 @@ Documentation-only Chunk 232 (local/unpublished) records these future offline ca
 | Omit the position evidence. | No coverage quantity is determined. |
 | Supply the ADR-235 position with only the position's `workflow_id` changed to `fixture-other-workflow`. | No coverage quantity is determined. |
 
-Represent both missing quantities as absence. Zero MW is outside the `MarketBid.quantity_mw` contract. The current SELL 5.0 MW fixture proposal is independent of the finding and provides no evidence that sizing ran. No current consumer calculates the coverage quantity.
+Represent both missing quantities as absence. Zero MW is outside the `MarketBid.quantity_mw` contract. The SELL 5.0 MW fixture proposal is independent of the finding and provides no evidence that sizing ran.
+
+## Chunk 233 opt-in purchase coverage display
+
+- The standalone entry-point tests isolate CLI arguments and verify one walkthrough per invocation. The default emits the original three handoff lines. `--show-coverage` supplies the approved strategy position and displays the actual callback finding after those lines.
+- The existing walkthrough test passes the actual absent and wrong-workflow findings to the CLI renderer. Each reports one observation and prints `Synthetic purchase coverage: unavailable`. A missing callback invocation is an execution error in opt-in mode.
+- Numerical renderer checks move each UTC endpoint independently to make a half-hour interval with 4 MW, and change only the energy to 3 MWh for 3 MW over the original hour. These checks verify the arithmetic. ADR-237 covers the original synthetic interval alone.
+- The new opt-in test failed on the Chunk 232 script (pytest exit 1) because stdout contained the original three lines and lacked the coverage line. The same test passed after implementation (pytest exit 0).
 
 ## CI expectations (future)
 

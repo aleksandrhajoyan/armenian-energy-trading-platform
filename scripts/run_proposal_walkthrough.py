@@ -1,9 +1,10 @@
 """Run one offline proposal walkthrough with deterministic fixture ports."""
 
+import argparse
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from energy_trading.api.composition.forecasting_failure_runtime import (
@@ -499,5 +500,42 @@ def _print_handoff(handoff: RiskAndBidProposalHandoff) -> None:
         )
 
 
+def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
+    if finding is None:
+        print("Synthetic purchase coverage: unavailable")
+        return
+
+    start = finding.interval_start.astimezone(UTC)
+    end = finding.interval_end.astimezone(UTC)
+    elapsed_microseconds = (end - start) // timedelta(microseconds=1)
+    hours = Decimal(elapsed_microseconds) / Decimal(3_600_000_000)
+    energy = finding.outstanding_purchase_mwh
+    average_mw = energy / hours
+    print(
+        f"Synthetic purchase coverage: {finding.obligation_id} | "
+        f"{energy:f} MWh over {hours:f} h | {average_mw:f} MW | "
+        f"{start:%Y-%m-%d %H:%M}–{end:%H:%M} UTC"
+    )
+
+
+def _main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, add_help=False)
+    parser.add_argument("--show-coverage", action="store_true")
+    args = parser.parse_args()
+
+    observations: list[_PurchaseCoverageFinding | None] = []
+    handoff = asyncio.run(
+        run_proposal_walkthrough(
+            strategy_position=_synthetic_position() if args.show_coverage else None,
+            observe_purchase_coverage=observations.append if args.show_coverage else None,
+        )
+    )
+    _print_handoff(handoff)
+    if args.show_coverage:
+        if len(observations) != 1:
+            raise RuntimeError("Expected exactly one purchase coverage observation")
+        _print_purchase_coverage(observations[0])
+
+
 if __name__ == "__main__":
-    _print_handoff(asyncio.run(run_proposal_walkthrough()))
+    _main()

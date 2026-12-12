@@ -1,7 +1,8 @@
 """Exercise the standalone caller with the real steps and continuation."""
 
+import asyncio
 from dataclasses import asdict, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from runpy import run_path
@@ -66,13 +67,34 @@ _FIXTURE_PROPOSAL_LINE = (
 def test_walkthrough_cli_displays_the_default_handoff(capsys: pytest.CaptureFixture[str]) -> None:
     script = Path(__file__).resolve().parents[3] / "scripts" / "run_proposal_walkthrough.py"
 
-    run_path(str(script), run_name="__main__")
+    with patch("sys.argv", [str(script)]), patch("asyncio.run", wraps=asyncio.run) as run:
+        run_path(str(script), run_name="__main__")
 
-    assert capsys.readouterr().out.splitlines() == [
-        "Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)",
-        "Synthetic position margin: +6.00 AMD",
-        _FIXTURE_PROPOSAL_LINE,
-    ]
+    run.assert_called_once()
+    assert capsys.readouterr().out == (
+        "Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)\n"
+        "Synthetic position margin: +6.00 AMD\n"
+        f"{_FIXTURE_PROPOSAL_LINE}\n"
+    )
+
+
+def test_walkthrough_cli_displays_opt_in_coverage(capsys: pytest.CaptureFixture[str]) -> None:
+    script = Path(__file__).resolve().parents[3] / "scripts" / "run_proposal_walkthrough.py"
+
+    with (
+        patch("sys.argv", [str(script), "--show-coverage"]),
+        patch("asyncio.run", wraps=asyncio.run) as run,
+    ):
+        run_path(str(script), run_name="__main__")
+
+    run.assert_called_once()
+    assert capsys.readouterr().out == (
+        "Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)\n"
+        "Synthetic position margin: +6.00 AMD\n"
+        f"{_FIXTURE_PROPOSAL_LINE}\n"
+        "Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | "
+        "2026-10-01 16:00–17:00 UTC\n"
+    )
 
 
 async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_handoff() -> None:
@@ -200,7 +222,9 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
     assert handoff is returned_handoff
 
 
-async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy_evidence() -> None:
+async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy_evidence(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
     position = walkthrough._synthetic_position()
@@ -230,6 +254,11 @@ async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy
     assert absent == [None]
     assert wrong_workflow == [None]
 
+    for observations in (absent, wrong_workflow):
+        (finding,) = observations
+        walkthrough._print_purchase_coverage(finding)
+        assert capsys.readouterr().out == "Synthetic purchase coverage: unavailable\n"
+
     for handoff in (absent_handoff, wrong_workflow_handoff):
         assert handoff.forecasting_success == matching_handoff.forecasting_success
         assert handoff.risk_assessment == matching_handoff.risk_assessment
@@ -244,6 +273,53 @@ async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy
     assert proposal.side is BidSide.SELL
     assert proposal.quantity_mw == 5.0
     assert proposal.limit_price == EnergyPrice(amount_per_mwh=Decimal("46.00"), currency="AMD")
+
+
+@pytest.mark.parametrize(
+    ("start_offset_minutes", "end_offset_minutes", "energy_mwh", "expected"),
+    [
+        (
+            30,
+            0,
+            Decimal("2"),
+            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:30–17:00 UTC",
+        ),
+        (
+            0,
+            -30,
+            Decimal("2"),
+            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:00–16:30 UTC",
+        ),
+        (
+            0,
+            0,
+            Decimal("3"),
+            "3 MWh over 1 h | 3 MW | 2026-10-01 16:00–17:00 UTC",
+        ),
+    ],
+)
+def test_purchase_coverage_rendering_uses_both_endpoints_and_outstanding_energy(
+    start_offset_minutes: int,
+    end_offset_minutes: int,
+    energy_mwh: Decimal,
+    expected: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    finding = walkthrough._PurchaseCoverageFinding(
+        obligation_id="fixture-sale-obligation",
+        outstanding_purchase_mwh=energy_mwh,
+        interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC)
+        + timedelta(minutes=start_offset_minutes),
+        interval_end=datetime(2026, 10, 1, 17, tzinfo=UTC) + timedelta(minutes=end_offset_minutes),
+    )
+
+    walkthrough._print_purchase_coverage(finding)
+
+    assert capsys.readouterr().out == (
+        f"Synthetic purchase coverage: fixture-sale-obligation | {expected}\n"
+    )
 
 
 async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observation() -> None:

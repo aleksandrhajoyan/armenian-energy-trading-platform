@@ -3636,7 +3636,7 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-237 — Size the synthetic purchase shortfall over its delivery interval
 
-**Status.** Approved by Alex for documentation-only Chunk 232 (local/unpublished).
+**Status.** Approved by Alex in published documentation-only Chunk 232. Chunk 233 (local/unpublished) implements the calculation for display in the standalone `--show-coverage` CLI.
 
 **Decision.** The offline caller supplies the explicit [ADR-235 synthetic position](#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) establishes whether that evidence identifies a matching purchase need. For this one example, a future offline coverage proposal would cover all outstanding energy at constant power over the position's explicit UTC delivery interval. Absent evidence or the existing wrong-workflow evidence yields no coverage quantity.
 
@@ -3645,4 +3645,4 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 - The future coverage quantity in `MarketBid.quantity_mw` is `2 MWh / 1 h = 2 MW`.
 - The energy check is `2 MW × 1 h = 2 MWh`.
 
-**Scope.** This decision applies only to this synthetic position and interval. No current consumer calculates the coverage quantity. Limit pricing, coverage bid creation, production sizing, and submission authority remain open. See the [future acceptance criteria](TESTING_STRATEGY.md#chunk-232-future-acceptance-criteria-for-synthetic-purchase-coverage-sizing).
+**Scope.** This decision applies only to this synthetic position and interval. Limit pricing, coverage bid creation, production sizing, and submission authority remain open. See the [Chunk 232 acceptance criteria](TESTING_STRATEGY.md#chunk-232-future-acceptance-criteria-for-synthetic-purchase-coverage-sizing) and [Chunk 233 CLI checks](TESTING_STRATEGY.md#chunk-233-opt-in-purchase-coverage-display).
