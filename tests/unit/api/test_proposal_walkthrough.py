@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 from langgraph.graph.state import CompiledStateGraph
+from scripts.run_proposal_walkthrough import _SyntheticPurchaseCap
 
 from energy_trading.application.agents.base import AgentName
 from energy_trading.application.agents.portfolio_risk import PortfolioRiskAgent
@@ -61,6 +62,13 @@ from energy_trading.ml.dam_price.previous_day_persistence import (
 
 _FIXTURE_PROPOSAL_LINE = (
     "Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh"
+)
+_MATCHING_PURCHASE_CAP = _SyntheticPurchaseCap(
+    obligation_id="fixture-sale-obligation",
+    interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+    interval_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+    first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
+    price=EnergyPrice(amount_per_mwh=Decimal("44.00"), currency="AMD"),
 )
 
 
@@ -236,10 +244,11 @@ async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy
         strategy_position=position, observe_purchase_coverage=matching.append
     )
     absent_handoff = await walkthrough.run_proposal_walkthrough(
-        observe_purchase_coverage=absent.append
+        purchase_cap=_MATCHING_PURCHASE_CAP, observe_purchase_coverage=absent.append
     )
     wrong_workflow_handoff = await walkthrough.run_proposal_walkthrough(
         strategy_position=replace(position, workflow_id="fixture-other-workflow"),
+        purchase_cap=_MATCHING_PURCHASE_CAP,
         observe_purchase_coverage=wrong_workflow.append,
     )
 
@@ -251,6 +260,9 @@ async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy
             interval_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
         )
     ]
+    (finding,) = matching
+    assert finding is not None
+    assert finding.purchase_ceiling is None
     assert absent == [None]
     assert wrong_workflow == [None]
 
@@ -270,6 +282,69 @@ async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy
         amount=Decimal("6.00"), currency="AMD"
     )
     (proposal,) = matching_handoff.bid_proposals
+    assert proposal.side is BidSide.SELL
+    assert proposal.quantity_mw == 5.0
+    assert proposal.limit_price == EnergyPrice(amount_per_mwh=Decimal("46.00"), currency="AMD")
+
+
+@pytest.mark.parametrize(
+    "purchase_cap",
+    [
+        pytest.param(None, id="absent"),
+        pytest.param(
+            replace(_MATCHING_PURCHASE_CAP, obligation_id="fixture-other-obligation"),
+            id="obligation",
+        ),
+        pytest.param(
+            replace(
+                _MATCHING_PURCHASE_CAP, interval_start=datetime(2026, 10, 1, 16, 30, tzinfo=UTC)
+            ),
+            id="start",
+        ),
+        pytest.param(
+            replace(_MATCHING_PURCHASE_CAP, interval_end=datetime(2026, 10, 1, 17, 30, tzinfo=UTC)),
+            id="end",
+        ),
+        pytest.param(
+            replace(
+                _MATCHING_PURCHASE_CAP,
+                price=EnergyPrice(
+                    amount_per_mwh=_MATCHING_PURCHASE_CAP.price.amount_per_mwh, currency="USD"
+                ),
+            ),
+            id="currency",
+        ),
+        pytest.param(
+            replace(
+                _MATCHING_PURCHASE_CAP,
+                first_available_at=datetime(2026, 10, 1, 10, 30, 1, tzinfo=UTC),
+            ),
+            id="late",
+        ),
+    ],
+)
+async def test_walkthrough_reports_coverage_without_an_applicable_purchase_cap(
+    purchase_cap: _SyntheticPurchaseCap | None,
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    observations: list[walkthrough._PurchaseCoverageFinding | None] = []
+    handoff = await walkthrough.run_proposal_walkthrough(
+        strategy_position=walkthrough._synthetic_position(),
+        purchase_cap=purchase_cap,
+        observe_purchase_coverage=observations.append,
+    )
+
+    assert observations == [
+        walkthrough._PurchaseCoverageFinding(
+            obligation_id="fixture-sale-obligation",
+            outstanding_purchase_mwh=Decimal("2"),
+            interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+            interval_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+            purchase_ceiling=None,
+        )
+    ]
+    (proposal,) = handoff.bid_proposals
     assert proposal.side is BidSide.SELL
     assert proposal.quantity_mw == 5.0
     assert proposal.limit_price == EnergyPrice(amount_per_mwh=Decimal("46.00"), currency="AMD")
@@ -393,9 +468,25 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
         dam_request = replace(request, history=(lag_observation, recent_observation))
         plans.append(replace(plan, dam_price_request=dam_request))
 
+    position = walkthrough._synthetic_position()
+    observations_a: list[walkthrough._PurchaseCoverageFinding | None] = []
+    observations_b: list[walkthrough._PurchaseCoverageFinding | None] = []
     with patch.object(walkthrough, "_forecasting_plan", side_effect=plans):
-        handoff_a = await walkthrough.run_proposal_walkthrough()
-        handoff_b = await walkthrough.run_proposal_walkthrough()
+        handoff_a = await walkthrough.run_proposal_walkthrough(
+            strategy_position=position,
+            purchase_cap=_MATCHING_PURCHASE_CAP,
+            observe_purchase_coverage=observations_a.append,
+        )
+        handoff_b = await walkthrough.run_proposal_walkthrough(
+            strategy_position=position,
+            purchase_cap=_MATCHING_PURCHASE_CAP,
+            observe_purchase_coverage=observations_b.append,
+        )
+
+    for observations in (observations_a, observations_b):
+        (finding,) = observations
+        assert finding is not None
+        assert finding.purchase_ceiling is _MATCHING_PURCHASE_CAP.price
 
     margins = ((Decimal("6.00"), "+6.00 AMD"), (Decimal("-8.00"), "-8.00 AMD"))
     for handoff, amount, (margin, margin_text) in zip(

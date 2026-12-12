@@ -272,11 +272,21 @@ class _FixtureAssessmentPort:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class _SyntheticPurchaseCap:
+    obligation_id: str
+    interval_start: datetime
+    interval_end: datetime
+    first_available_at: datetime
+    price: EnergyPrice
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _PurchaseCoverageFinding:
     obligation_id: str
     outstanding_purchase_mwh: Decimal
     interval_start: datetime
     interval_end: datetime
+    purchase_ceiling: EnergyPrice | None = None
 
 
 class _FixtureBidPort:
@@ -284,10 +294,12 @@ class _FixtureBidPort:
         self,
         *,
         strategy_position: _SyntheticPosition | None,
+        purchase_cap: _SyntheticPurchaseCap | None,
         proposal_cutoff: datetime,
         observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None,
     ) -> None:
         self._strategy_position = strategy_position
+        self._purchase_cap = purchase_cap
         self._proposal_cutoff = proposal_cutoff
         self._observe_purchase_coverage = observe_purchase_coverage
 
@@ -301,11 +313,23 @@ class _FixtureBidPort:
             )
             is not None
         ):
+            cap = self._purchase_cap
+            purchase_ceiling = None
+            if (
+                cap is not None
+                and cap.obligation_id == position.obligation_id
+                and cap.interval_start == position.interval_start
+                and cap.interval_end == position.interval_end
+                and cap.price.currency == position.sale_price.currency
+                and cap.first_available_at <= self._proposal_cutoff
+            ):
+                purchase_ceiling = cap.price
             finding = _PurchaseCoverageFinding(
                 obligation_id=position.obligation_id,
                 outstanding_purchase_mwh=position.outstanding_purchase_mwh,
                 interval_start=position.interval_start,
                 interval_end=position.interval_end,
+                purchase_ceiling=purchase_ceiling,
             )
         if self._observe_purchase_coverage is not None:
             self._observe_purchase_coverage(finding)
@@ -398,6 +422,7 @@ def _initial_workflow_state() -> WorkflowState:
 async def run_proposal_walkthrough(
     *,
     strategy_position: _SyntheticPosition | None = None,
+    purchase_cap: _SyntheticPurchaseCap | None = None,
     observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None = None,
 ) -> RiskAndBidProposalHandoff:
     """Return the fixture handoff and optionally report the strategy's coverage finding."""
@@ -444,6 +469,7 @@ async def run_proposal_walkthrough(
     )
     bid_port = _FixtureBidPort(
         strategy_position=strategy_position,
+        purchase_cap=purchase_cap,
         proposal_cutoff=_PROPOSAL_CUTOFF,
         observe_purchase_coverage=observe_purchase_coverage,
     )

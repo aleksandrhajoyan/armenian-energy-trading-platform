@@ -1537,7 +1537,7 @@ Represent both missing quantities as absence. Zero MW is outside the `MarketBid.
 
 ## Chunk 234 future acceptance cases for the synthetic purchase ceiling
 
-These future checks exercise [ADR-238](DECISIONS.md#adr-238--caller-supplies-the-synthetic-purchase-ceiling) for the [synthetic purchase price ceiling](DATA_CONTRACTS.md#synthetic-purchase-price-ceiling). The current walkthrough has no purchase-cap input. Use the matching position for `fixture-sale-obligation`, covering 2026-10-01 16:00–17:00 UTC in AMD. The proposal-preparation cutoff is 2026-10-01 10:30 UTC, inclusive.
+Published documentation-only Chunk 234 (`863a4b29246e5c81375df1d85a9092b685c0b010`, tag `chunk-234`) recorded these future checks for [ADR-238](DECISIONS.md#adr-238--caller-supplies-the-synthetic-purchase-ceiling) and the [synthetic purchase price ceiling](DATA_CONTRACTS.md#synthetic-purchase-price-ceiling). Use the matching position for `fixture-sale-obligation`, covering 2026-10-01 16:00–17:00 UTC in AMD. The proposal-preparation cutoff is 2026-10-01 10:30 UTC, inclusive.
 
 | Future case | Expected result |
 | --- | --- |
@@ -1549,6 +1549,16 @@ These future checks exercise [ADR-238](DECISIONS.md#adr-238--caller-supplies-the
 | Starting from the matching case, change only the cap's delivery interval. In a separate case, change only its currency. | The interval or currency fails to match in its respective case. The maximum purchase price is undetermined in both cases. |
 
 When no cap applies, the independently established 2 MWh need and 2 MW sizing still apply if their position evidence matches. The checks determine the applicable maximum only. BUY-limit selection, proposal creation or suppression, and submission authority remain open.
+
+## Chunk 235 offline synthetic purchase ceiling
+
+Chunk 235 is implemented locally and unpublished pending Architect review. `tests/unit/api/test_proposal_walkthrough.py` supplies cap evidence to the Python walkthrough and observes it during the normal strategy call.
+
+- With the cap first available at the inclusive cutoff, the 42.00 and 49.00 AMD/MWh DAM forecasts produce margins of +6.00 and −8.00 AMD. Each callback reports the exact same caller-supplied 44.00 AMD/MWh ceiling.
+- Six independent cap variations yield a present finding with an undetermined ceiling and the same 2 MWh and UTC endpoints. The existing renderer verifies one hour and 2 MW. Valid cap evidence paired with an absent or wrong-workflow position yields one absent finding.
+- The exact-handoff and CLI checks still exercise the independent SELL proposal of 5.0 MW at 46.00 AMD/MWh. The ceiling is observable in the Python callback. The default CLI displays the handoff lines, and the opt-in CLI appends the sizing line.
+
+- Validation. The focused callback test failed on the missing `purchase_ceiling` field and passed after implementation. The walkthrough module passed 20 tests, the final focused group passed 308, and architecture passed 1,999. Full pytest passed 5,785 with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. PowerShell restored and verified the original process-local Qdrant settings, Python path, and opt-in integration flags, including unset values. Ruff lint and format, source and strict edited-file mypy, and the offline lock check passed.
 
 ## CI expectations (future)
 

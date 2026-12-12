@@ -3651,10 +3651,12 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-238 — Caller supplies the synthetic purchase ceiling
 
-**Status.** Approved by Alex. Documentation-only Chunk 234 is local/unpublished.
+**Status.** Approved by Alex. Documentation-only Chunk 234 was published at `863a4b29246e5c81375df1d85a9092b685c0b010` (tag `chunk-234`).
 
 **Decision.** The offline caller explicitly supplies a synthetic maximum purchase price of 44.00 AMD/MWh for `fixture-sale-obligation` and its 2026-10-01 16:00–17:00 UTC delivery interval. Apply the ceiling only when the cap evidence matches the obligation, the full delivery interval, and the currency (AMD). The evidence must first be available at or before the 2026-10-01 10:30 UTC proposal-preparation cutoff. With missing, nonmatching, or late cap evidence, the maximum purchase price is undetermined.
 
 **Consequences.** A change in the DAM forecast can change the expected margin under [ADR-235](#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). The applicable ceiling comes from the caller and stays 44.00 AMD/MWh when only the forecast changes. Matching position evidence still establishes the 2 MWh need under [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) and the 2 MW sizing under [ADR-237](#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval), even when the maximum is undetermined.
 
-**Scope.** This decision applies only to the [synthetic purchase price ceiling](DATA_CONTRACTS.md#synthetic-purchase-price-ceiling) for the offline fixture. Selecting a BUY limit, deciding whether to create or suppress a proposal, and authorizing submission require separate decisions. The current walkthrough has no purchase-cap input. Python representation, transport, implementation, production policy, execution, and market integration remain open. See the [future acceptance cases](TESTING_STRATEGY.md#chunk-234-future-acceptance-cases-for-the-synthetic-purchase-ceiling).
+**Scope.** This decision applies only to the [synthetic purchase price ceiling](DATA_CONTRACTS.md#synthetic-purchase-price-ceiling) for the offline fixture. Selecting a BUY limit, deciding whether to create or suppress a proposal, and authorizing submission require separate decisions. Production policy, execution, and market integration remain open. See the [original acceptance cases](TESTING_STRATEGY.md#chunk-234-future-acceptance-cases-for-the-synthetic-purchase-ceiling).
+
+**Offline implementation.** Chunk 235 (local/unpublished, pending Architect review) checks separately supplied cap evidence and exposes the applicable `EnergyPrice` through the standalone Python coverage callback. The opt-in CLI displays coverage sizing as before. See the [executed cases](TESTING_STRATEGY.md#chunk-235-offline-synthetic-purchase-ceiling).
