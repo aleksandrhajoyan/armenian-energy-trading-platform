@@ -538,16 +538,19 @@ def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
     energy = finding.outstanding_purchase_mwh
     average_mw = energy / hours
     ceiling = finding.purchase_ceiling
-    ceiling_text = (
-        f"{ceiling.amount_per_mwh:.2f} {ceiling.currency}/MWh"
-        if ceiling is not None
-        else "undetermined"
-    )
+    if ceiling is None:
+        ceiling_text = "undetermined"
+        coverage_cost_text = "undetermined"
+    else:
+        ceiling_text = f"{ceiling.amount_per_mwh:.2f} {ceiling.currency}/MWh"
+        coverage_cost = energy * ceiling.amount_per_mwh
+        coverage_cost_text = f"{coverage_cost:.2f} {ceiling.currency}"
     print(
         f"Synthetic purchase coverage: {finding.obligation_id} | "
         f"{energy:f} MWh over {hours:f} h | {average_mw:f} MW | "
         f"{start:%Y-%m-%d %H:%M}–{end:%H:%M} UTC"
         f" | purchase ceiling {ceiling_text}"
+        f" | full coverage cost at hypothetical BUY limit {coverage_cost_text}"
     )
 
 

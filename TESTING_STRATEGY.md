@@ -1571,7 +1571,7 @@ Chunk 236 (published at `defea3ceb7e11a3ad04305adf93525da3840e070`, tag `chunk-2
 
 ## Chunk 237 future acceptance cases for the synthetic BUY limit
 
-Alex approved [ADR-239](DECISIONS.md#adr-239--use-the-applicable-purchase-ceiling-as-the-synthetic-buy-limit) for the one offline fixture. Documentation-only Chunk 237 is local/unpublished pending Architect review. The published walkthrough reports the applicable ceiling through the coverage callback and opt-in CLI. The new cases below specify future checks for the selected-limit rule. Chunk 237 adds no selected-limit output or BUY proposal.
+Alex approved [ADR-239](DECISIONS.md#adr-239--use-the-applicable-purchase-ceiling-as-the-synthetic-buy-limit) for the one offline fixture. Documentation-only Chunk 237 was published at `fc0c12f5d6ef1c77652bae9bf28a8ee49aa427de` (tag `chunk-237`). At that checkpoint the walkthrough reported the applicable ceiling through the coverage callback and opt-in CLI. These cases specified future checks for the selected-limit rule.
 
 Use the qualifying position for `fixture-sale-obligation` over 2026-10-01 16:00–17:00 UTC. Supply matching cap evidence first available exactly at the inclusive 10:30:00 UTC cutoff that day. Hold all inputs fixed except the one under examination.
 
@@ -1583,6 +1583,16 @@ Use the qualifying position for `fixture-sale-obligation` over 2026-10-01 16:00�
 - Change only the forecast between the two rows. Expected gross margin uses the forecast purchase cost under ADR-235. Proposal creation or suppression requires a separate decision in both rows, including the negative-margin case.
 - With the position still qualifying, reuse the [ADR-238 rejection cases](#chunk-234-future-acceptance-cases-for-the-synthetic-purchase-ceiling). Omit only the cap, make only its first availability late, or mismatch only its obligation, start, end, or currency in separate checks. The applicable ceiling and hypothetical limit are undetermined, while the finding still establishes 2 MWh and 2 MW.
 - With the cap held fixed, omit the position or use nonqualifying evidence in separate checks. The callback still reports an absent finding and the opt-in CLI reports `Synthetic purchase coverage: unavailable`. With a qualifying position and no applicable ceiling, the finding is present and the CLI reports `purchase ceiling undetermined`.
+
+## Chunk 238 opt-in hypothetical full coverage cost
+
+Chunk 238 (local/unpublished pending Architect review) checks the renderer using the observed finding from the normal strategy call. The exact opt-in output adds ` | full coverage cost at hypothetical BUY limit 88.00 AMD` to the existing coverage line. The default stdout remains three lines. Both entry points run the walkthrough once and include the independent SELL 5.0 MW proposal at 46.00 AMD/MWh.
+
+- The paired 42.00 and 49.00 AMD/MWh forecasts retain expected margins of +6.00 and −8.00 AMD. The renderer uses each run's observed finding to display the same 88.00 AMD full-coverage cost.
+- The half-hour renderer case uses 2 MWh at 43.25 AMD/MWh and displays 4 MW and 86.50 AMD. The existing endpoint and energy variations remain covered.
+- The cap-rejection matrix renders `full coverage cost at hypothetical BUY limit undetermined` with the observed 2 MWh over one hour at 2 MW. An absent or wrong-workflow position still renders `Synthetic purchase coverage: unavailable`.
+
+- Validation. The focused opt-in test failed on the missing cost suffix and passed after implementation. The walkthrough module passed 20 tests, the strategy and Risk & Bid selection passed 288, and architecture passed 1,999. Full pytest passed 5,785 with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. PowerShell restored and verified the process-local Qdrant settings, Python path, and four integration flags, all originally unset. Ruff lint and format, source and strict edited-file mypy, and the offline lock check passed. Both CLI modes exited 0 with the expected stdout.
 
 ## CI expectations (future)
 

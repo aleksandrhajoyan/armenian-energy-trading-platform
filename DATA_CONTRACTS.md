@@ -341,11 +341,13 @@ At Chunk 234, the walkthrough had no purchase-cap input, and Python representati
 
 #### Synthetic BUY limit
 
-Under [ADR-239](DECISIONS.md#adr-239--use-the-applicable-purchase-ceiling-as-the-synthetic-buy-limit), documentation-only Chunk 237 (local/unpublished pending Architect review) selects a hypothetical BUY limit for the qualifying `fixture-sale-obligation` position over 2026-10-01 16:00–17:00 UTC. The limit takes the amount and currency of the caller-supplied ceiling that applies under ADR-238. Cap applicability requires the matching obligation, both UTC delivery endpoints, AMD currency, and first availability at or before 2026-10-01 10:30:00 UTC. If no cap applies, the hypothetical limit is undetermined. A qualifying position still establishes 2 MWh over one hour at 2 MW.
+Under [ADR-239](DECISIONS.md#adr-239--use-the-applicable-purchase-ceiling-as-the-synthetic-buy-limit), documentation-only Chunk 237 (published at `fc0c12f5d6ef1c77652bae9bf28a8ee49aa427de`, tag `chunk-237`) selects a hypothetical BUY limit for the qualifying `fixture-sale-obligation` position over 2026-10-01 16:00–17:00 UTC. The limit takes the amount and currency of the caller-supplied ceiling that applies under ADR-238. Cap applicability requires the matching obligation, both UTC delivery endpoints, AMD currency, and first availability at or before 2026-10-01 10:30:00 UTC. If no cap applies, the hypothetical limit is undetermined. A qualifying position still establishes 2 MWh over one hour at 2 MW.
 
 The contract sale rate is 45.00 AMD/MWh. The DAM forecast purchase rate used for expected cost is 42.00 or 49.00 AMD/MWh in the examples above. The matching caller evidence supplies the 44.00 AMD/MWh ceiling, so the hypothetical BUY limit is 44.00 AMD/MWh for both forecasts. The independent SELL fixture has a 46.00 AMD/MWh limit.
 
-The published callback and opt-in CLI report the applicable ceiling. Chunk 237 adds no selected-limit output or BUY proposal. Whether to create or suppress a proposal remains open at either margin. The rule implies no fill price, execution, submission authority, or production policy.
+At the Chunk 237 checkpoint, the callback and opt-in CLI reported the applicable ceiling. Chunk 238 (local/unpublished pending Architect review) appends the hypothetical cost of full coverage at the BUY limit to the existing opt-in line. The renderer multiplies outstanding energy in MWh by the ceiling's Decimal amount per MWh, then displays the result to two decimal places in the ceiling's currency. For the baseline, 2 MWh × 44.00 AMD/MWh gives 88.00 AMD. A present finding without an applicable ceiling has an undetermined cost. An absent finding displays coverage as unavailable.
+
+Expected purchase cost and margin continue to use the DAM forecast under ADR-235. Proposal creation or suppression, fills, settlement, and submission authority remain separate decisions.
 
 ### Armenian wholesale market source evidence
 

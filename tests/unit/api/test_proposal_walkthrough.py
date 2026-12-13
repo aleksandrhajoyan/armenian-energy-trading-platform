@@ -63,6 +63,11 @@ from energy_trading.ml.dam_price.previous_day_persistence import (
 _FIXTURE_PROPOSAL_LINE = (
     "Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh"
 )
+_FIXTURE_COVERAGE_LINE = (
+    "Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | "
+    "2026-10-01 16:00–17:00 UTC | purchase ceiling 44.00 AMD/MWh"
+    " | full coverage cost at hypothetical BUY limit 88.00 AMD"
+)
 _MATCHING_PURCHASE_CAP = _SyntheticPurchaseCap(
     obligation_id="fixture-sale-obligation",
     interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
@@ -100,8 +105,7 @@ def test_walkthrough_cli_displays_opt_in_coverage(capsys: pytest.CaptureFixture[
         "Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)\n"
         "Synthetic position margin: +6.00 AMD\n"
         f"{_FIXTURE_PROPOSAL_LINE}\n"
-        "Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | "
-        "2026-10-01 16:00–17:00 UTC | purchase ceiling 44.00 AMD/MWh\n"
+        f"{_FIXTURE_COVERAGE_LINE}\n"
     )
 
 
@@ -325,6 +329,7 @@ async def test_walkthrough_observes_purchase_coverage_only_for_matching_strategy
 )
 async def test_walkthrough_reports_coverage_without_an_applicable_purchase_cap(
     purchase_cap: _SyntheticPurchaseCap | None,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
@@ -344,6 +349,13 @@ async def test_walkthrough_reports_coverage_without_an_applicable_purchase_cap(
             purchase_ceiling=None,
         )
     ]
+    (finding,) = observations
+    walkthrough._print_purchase_coverage(finding)
+    assert capsys.readouterr().out == (
+        "Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | "
+        "2026-10-01 16:00–17:00 UTC | purchase ceiling undetermined"
+        " | full coverage cost at hypothetical BUY limit undetermined\n"
+    )
     (proposal,) = handoff.bid_proposals
     assert proposal.side is BidSide.SELL
     assert proposal.quantity_mw == 5.0
@@ -357,22 +369,25 @@ async def test_walkthrough_reports_coverage_without_an_applicable_purchase_cap(
             30,
             0,
             Decimal("2"),
-            None,
-            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:30–17:00 UTC | purchase ceiling undetermined",
+            EnergyPrice(amount_per_mwh=Decimal("43.25"), currency="AMD"),
+            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:30–17:00 UTC | purchase ceiling 43.25 AMD/MWh"
+            " | full coverage cost at hypothetical BUY limit 86.50 AMD",
         ),
         (
             0,
             -30,
             Decimal("2"),
             None,
-            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:00–16:30 UTC | purchase ceiling undetermined",
+            "2 MWh over 0.5 h | 4 MW | 2026-10-01 16:00–16:30 UTC | purchase ceiling undetermined"
+            " | full coverage cost at hypothetical BUY limit undetermined",
         ),
         (
             0,
             0,
             Decimal("3"),
             EnergyPrice(amount_per_mwh=Decimal("43.250"), currency="AMD"),
-            "3 MWh over 1 h | 3 MW | 2026-10-01 16:00–17:00 UTC | purchase ceiling 43.25 AMD/MWh",
+            "3 MWh over 1 h | 3 MW | 2026-10-01 16:00–17:00 UTC | purchase ceiling 43.25 AMD/MWh"
+            " | full coverage cost at hypothetical BUY limit 129.75 AMD",
         ),
     ],
 )
@@ -488,15 +503,14 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
             observe_purchase_coverage=observations_b.append,
         )
 
-    for observations in (observations_a, observations_b):
+    margins = ((Decimal("6.00"), "+6.00 AMD"), (Decimal("-8.00"), "-8.00 AMD"))
+    for handoff, observations, amount, (margin, margin_text) in zip(
+        (handoff_a, handoff_b), (observations_a, observations_b), amounts, margins, strict=True
+    ):
         (finding,) = observations
         assert finding is not None
         assert finding.purchase_ceiling is _MATCHING_PURCHASE_CAP.price
 
-    margins = ((Decimal("6.00"), "+6.00 AMD"), (Decimal("-8.00"), "-8.00 AMD"))
-    for handoff, amount, (margin, margin_text) in zip(
-        (handoff_a, handoff_b), amounts, margins, strict=True
-    ):
         (point,) = handoff.forecasting_success.dam_price_forecast
         assert point.price.amount_per_mwh == amount
         assert point.price.currency == "AMD"
@@ -505,9 +519,11 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
         assert handoff.risk_assessment.assessed_at == datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
         assert handoff.risk_assessment.expected_margin == MoneyAmount(amount=margin, currency="AMD")
         walkthrough._print_handoff(handoff)
+        walkthrough._print_purchase_coverage(finding)
         assert capsys.readouterr().out.splitlines()[1:] == [
             f"Synthetic position margin: {margin_text}",
             _FIXTURE_PROPOSAL_LINE,
+            _FIXTURE_COVERAGE_LINE,
         ]
 
 
