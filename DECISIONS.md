@@ -3659,4 +3659,18 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 **Scope.** This decision applies only to the [synthetic purchase price ceiling](DATA_CONTRACTS.md#synthetic-purchase-price-ceiling) for the offline fixture. Selecting a BUY limit, deciding whether to create or suppress a proposal, and authorizing submission require separate decisions. Production policy, execution, and market integration remain open. See the [original acceptance cases](TESTING_STRATEGY.md#chunk-234-future-acceptance-cases-for-the-synthetic-purchase-ceiling).
 
-**Offline implementation.** Chunk 235 (published at `8c19a46064c19209d4f527869cbb343469fdc997`, tag `chunk-235`) checks separately supplied cap evidence and exposes the applicable `EnergyPrice` through the standalone Python coverage callback. At that checkpoint, the opt-in CLI displayed coverage sizing. See the [Chunk 235 checks](TESTING_STRATEGY.md#chunk-235-offline-synthetic-purchase-ceiling). Chunk 236 (local/unpublished, pending Architect review) supplies the cap evidence in `--show-coverage` mode and displays the ceiling reported by that callback. See the [CLI checks](TESTING_STRATEGY.md#chunk-236-opt-in-purchase-ceiling-display).
+**Offline implementation.** Chunk 235 (published at `8c19a46064c19209d4f527869cbb343469fdc997`, tag `chunk-235`) checks separately supplied cap evidence and exposes the applicable `EnergyPrice` through the standalone Python coverage callback. At that checkpoint, the opt-in CLI displayed coverage sizing. See the [Chunk 235 checks](TESTING_STRATEGY.md#chunk-235-offline-synthetic-purchase-ceiling). Chunk 236 (published at `defea3ceb7e11a3ad04305adf93525da3840e070`, tag `chunk-236`) supplies the cap evidence in `--show-coverage` mode and displays the ceiling reported by that callback. See the [CLI checks](TESTING_STRATEGY.md#chunk-236-opt-in-purchase-ceiling-display). At the Chunk 236 checkpoint, selection of a BUY limit remained open.
+
+---
+
+## ADR-239 — Use the applicable purchase ceiling as the synthetic BUY limit
+
+**Status.** Approved by Alex. Documentation-only Chunk 237 is local/unpublished pending Architect review.
+
+**Context.** [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) and [ADR-237](#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval) establish the matching purchase need and sizing. [ADR-238](#adr-238--caller-supplies-the-synthetic-purchase-ceiling) governs which caller-supplied ceiling applies.
+
+**Decision.** For the qualifying synthetic position, the hypothetical BUY limit takes the amount and currency of the applicable caller-supplied purchase ceiling under ADR-238. If no ceiling applies, the hypothetical BUY limit is undetermined.
+
+**Consequences.** The matching evidence for `fixture-sale-obligation` supplies 44.00 AMD/MWh over 2026-10-01 16:00–17:00 UTC. The DAM forecast still determines expected purchase cost under [ADR-235](#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). Changing only the forecast from 42.00 to 49.00 AMD/MWh changes expected margin from +6.00 to −8.00 AMD. Coverage, the applicable ceiling, and the hypothetical BUY limit retain their values. See the [future acceptance cases](TESTING_STRATEGY.md#chunk-237-future-acceptance-cases-for-the-synthetic-buy-limit).
+
+**Scope.** This [rule](DATA_CONTRACTS.md#synthetic-buy-limit) applies to one offline fixture. Chunk 237 adds no selected-limit output or BUY proposal. The limit implies no fill price, execution, submission authority, or production policy. Creating or suppressing a proposal remains a separate decision at either margin.

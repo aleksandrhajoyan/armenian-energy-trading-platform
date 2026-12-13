@@ -1548,7 +1548,7 @@ Published documentation-only Chunk 234 (`863a4b29246e5c81375df1d85a9092b685c0b01
 | Starting from the matching case, move only cap availability to 2026-10-01 10:30:01 UTC. | The cap misses the cutoff and the maximum purchase price is undetermined. |
 | Starting from the matching case, change only the cap's delivery interval. In a separate case, change only its currency. | The interval or currency fails to match in its respective case. The maximum purchase price is undetermined in both cases. |
 
-When no cap applies, the independently established 2 MWh need and 2 MW sizing still apply if their position evidence matches. The checks determine the applicable maximum only. BUY-limit selection, proposal creation or suppression, and submission authority remain open.
+When no cap applies, the independently established 2 MWh need and 2 MW sizing still apply if their position evidence matches. These checks determine the applicable maximum. At the Chunk 234 checkpoint, BUY-limit selection, proposal creation or suppression, and submission authority remained open.
 
 ## Chunk 235 offline synthetic purchase ceiling
 
@@ -1562,12 +1562,27 @@ Chunk 235 is published at `8c19a46064c19209d4f527869cbb343469fdc997`, tag `chunk
 
 ## Chunk 236 opt-in purchase ceiling display
 
-Chunk 236 (local/unpublished, pending Architect review) extends the standalone coverage line using the finding reported by the real strategy call.
+Chunk 236 (published at `defea3ceb7e11a3ad04305adf93525da3840e070`, tag `chunk-236`) extends the standalone coverage line using the finding reported by the real strategy call.
 
 - The default entry-point stdout matches the three Chunk 235 lines, including the +6.00 AMD margin and independent SELL 5.0 MW proposal at 46.00 AMD/MWh. The opt-in entry point invokes the walkthrough once and appends the sizing line ending in ` | purchase ceiling 44.00 AMD/MWh`.
 - The renderer cases retain the interval and energy variations. They assert ` | purchase ceiling undetermined` for present findings without a ceiling and ` | purchase ceiling 43.25 AMD/MWh` for a present finding carrying that different value. Absent and wrong-workflow callback findings still render coverage as unavailable. The Chunk 235 callback cases continue to cover cap applicability and forecast independence.
 - The opt-in stdout test failed on Chunk 235 because the ceiling suffix was absent and passed after the CLI change.
 - Validation. The walkthrough module passed 20 tests, the strategy and Risk & Bid selection passed 299, and architecture passed 1,999. Full pytest passed 5,785 with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. PowerShell restored and verified the original process-local Qdrant settings, Python path, and four integration flags, including unset entries. Ruff lint and format, source and strict edited-file mypy, and the offline lock check passed.
+
+## Chunk 237 future acceptance cases for the synthetic BUY limit
+
+Alex approved [ADR-239](DECISIONS.md#adr-239--use-the-applicable-purchase-ceiling-as-the-synthetic-buy-limit) for the one offline fixture. Documentation-only Chunk 237 is local/unpublished pending Architect review. The published walkthrough reports the applicable ceiling through the coverage callback and opt-in CLI. The new cases below specify future checks for the selected-limit rule. Chunk 237 adds no selected-limit output or BUY proposal.
+
+Use the qualifying position for `fixture-sale-obligation` over 2026-10-01 16:00–17:00 UTC. Supply matching cap evidence first available exactly at the inclusive 10:30:00 UTC cutoff that day. Hold all inputs fixed except the one under examination.
+
+| DAM forecast purchase price | Coverage need | Constant coverage | Expected gross margin | Applicable ceiling | Hypothetical BUY limit |
+| --- | --- | --- | --- | --- | --- |
+| 42.00 AMD/MWh | 2 MWh | 2 MW over 1 h | +6.00 AMD | 44.00 AMD/MWh | 44.00 AMD/MWh |
+| 49.00 AMD/MWh | 2 MWh | 2 MW over 1 h | −8.00 AMD | 44.00 AMD/MWh | 44.00 AMD/MWh |
+
+- Change only the forecast between the two rows. Expected gross margin uses the forecast purchase cost under ADR-235. Proposal creation or suppression requires a separate decision in both rows, including the negative-margin case.
+- With the position still qualifying, reuse the [ADR-238 rejection cases](#chunk-234-future-acceptance-cases-for-the-synthetic-purchase-ceiling). Omit only the cap, make only its first availability late, or mismatch only its obligation, start, end, or currency in separate checks. The applicable ceiling and hypothetical limit are undetermined, while the finding still establishes 2 MWh and 2 MW.
+- With the cap held fixed, omit the position or use nonqualifying evidence in separate checks. The callback still reports an absent finding and the opt-in CLI reports `Synthetic purchase coverage: unavailable`. With a qualifying position and no applicable ceiling, the finding is present and the CLI reports `purchase ceiling undetermined`.
 
 ## CI expectations (future)
 
