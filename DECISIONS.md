@@ -3726,4 +3726,24 @@ Use workflow `fixture-proposal-workflow`, seller `fixture-seller`, synthetic sou
 
 **CONTRACT completion.** Under [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion), ingestion entry still requires the populated recorded regulatory result, the typed commercial result, and a separate explicit positive CONTRACT-completion decision for the same workflow. Receipt of the commercial result supplies one required input. The Python type, producer, storage, decision representation, and application caller remain open.
 
-**Offline implementation.** Chunk 243 (local/unpublished pending Architect review) implements the [Python types and direct-call producer](DATA_CONTRACTS.md#offline-python-interface) for the synthetic sale. [Validation](TESTING_STRATEGY.md#chunk-243-offline-pricing--sales-qualification) covers both acceptance cases and two regression controls. Storage, the CONTRACT-completion decision representation, and the application caller remain open.
+**Offline implementation.** Chunk 243 (published at `a08afd43caaf5351c8e1deb45e76d11e453c233a`, tag `chunk-243`) implements the [Python types and direct-call producer](DATA_CONTRACTS.md#offline-python-interface) for the synthetic sale. [Validation](TESTING_STRATEGY.md#chunk-243-offline-pricing--sales-qualification) covers both acceptance cases and two regression controls. Storage, the CONTRACT-completion decision representation, and the enforcing application entry point remain open.
+
+---
+
+## ADR-244 — The scenario operator issues the offline CONTRACT-completion decision
+
+**Status.** Approved by Alex for the first offline workflow. Documentation-only Chunk 244 is local/unpublished pending Architect review.
+
+**Issuer.** The scenario operator issues an explicit positive or negative CONTRACT-completion decision with the decision's own `workflow_id`. An automated acceptance fixture supplies a predetermined operator decision. An absent decision remains distinguishable from an explicit negative decision. The Python representation, delivery mechanism, production issuer, and authentication policy remain open.
+
+**Enforcement.** The application caller owns enforcement under [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion). For a target workflow in `CONTRACT/RUNNING`, the caller may permit entry into `INGESTION/RUNNING` only when all three conditions hold.
+
+1. The regulatory result read using the target `workflow_id` contains populated constraints. The exact-key read associates the record with the workflow under [ADR-226](#adr-226--read-the-recorded-regulatory-result-by-exact-workflow-id).
+2. A qualifying `PricingAndSalesResult` carries the target `workflow_id`.
+3. An explicitly positive operator decision carries the target `workflow_id`.
+
+Successful evidence production and `WorkflowStatus.RUNNING` cannot supply the operator decision. Its authority is limited to ingestion entry. ADR-231's outcomes for absent or negative decisions, empty constraints, missing or mismatched evidence, and errors continue to apply.
+
+**Future acceptance.** For `fixture-proposal-workflow` in `CONTRACT/RUNNING`, hold its populated `fixture-capacity-rule` and qualifying Chunk 243 commercial result fixed. Supply a positive operator decision for a different workflow and observe zero ingestion calls. Change only the decision's `workflow_id` to the target and observe permission to enter ingestion. See the [acceptance comparison](TESTING_STRATEGY.md#chunk-244-future-acceptance-for-decision-identity) and [existing ADR-231 cases](TESTING_STRATEGY.md#planned-contract-completion-acceptance-cases).
+
+**Current implementation.** Published Chunk 243 provides the [direct-call offline commercial qualifier](DATA_CONTRACTS.md#offline-python-interface). The standalone walkthrough enters ingestion explicitly under [ADR-230](#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result). The operator decision type and enforcing application entry point remain unimplemented.

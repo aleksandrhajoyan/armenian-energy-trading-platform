@@ -1475,6 +1475,17 @@ Published Chunk 223 records future application-caller acceptance cases under [AD
 
 These cases assert ingestion entry only. Retry, persistence, and terminal status remain open.
 
+### Chunk 244 future acceptance for decision identity
+
+[ADR-244](DECISIONS.md#adr-244--the-scenario-operator-issues-the-offline-contract-completion-decision) defines this future comparison for documentation-only Chunk 244 (local/unpublished pending Architect review). Both cases target `fixture-proposal-workflow` in `CONTRACT/RUNNING`. Hold the populated `fixture-capacity-rule` read under the target workflow ID and the qualifying Chunk 243 `PricingAndSalesResult` carrying the target ID fixed. The acceptance fixture supplies the predetermined, explicitly positive operator decision in both cases.
+
+| Decision `workflow_id` | Expected observation |
+| --- | --- |
+| A different workflow ID | Zero ingestion calls. |
+| `fixture-proposal-workflow` | The application caller permits entry into `INGESTION/RUNNING`. |
+
+Change only the decision's `workflow_id` between the two cases. The [ADR-231 cases above](#planned-contract-completion-acceptance-cases) cover absent or negative decisions, empty constraints, missing evidence, and errors. This comparison awaits the operator decision type and enforcing application entry point. The existing walkthrough tests exercise the explicit fixture entry under [ADR-230](DECISIONS.md#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result).
+
 ## Planned pre-bid commercial evidence acceptance case
 
 The two acceptance cases below exercise the [ADR-232 evidence rule](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding) for the synthetic sale. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
@@ -1488,7 +1499,7 @@ Documentation-only Chunk 242 (published at `bf1addfbf6e91c68dda6451d6790246fc064
 
 ### Chunk 243 offline Pricing & Sales qualification
 
-Chunk 243 (local/unpublished pending Architect review) exercises all four cases through `qualify_synthetic_sale` in [the application unit tests](tests/unit/application/test_pricing_and_sales.py). Each call uses the same asserted terms and original cutoff.
+Chunk 243 (published at `a08afd43caaf5351c8e1deb45e76d11e453c233a`, tag `chunk-243`) exercises all four cases through `qualify_synthetic_sale` in [the application unit tests](tests/unit/application/test_pricing_and_sales.py). Each call uses the same asserted terms and original cutoff.
 
 | Case | Evidence | Expected return |
 | --- | --- | --- |

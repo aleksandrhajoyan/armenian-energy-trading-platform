@@ -330,7 +330,7 @@ The [downstream synthetic position](#synthetic-pre-bid-position) covers outstand
 
 #### Offline Python interface
 
-Chunk 243 (local/unpublished pending Architect review) defines two frozen canonical models in `energy_trading.domain.models.pricing_and_sales`. `PricingAndSalesResult` has exactly these fields:
+Chunk 243 (published at `a08afd43caaf5351c8e1deb45e76d11e453c233a`, tag `chunk-243`) defines two frozen canonical models in `energy_trading.domain.models.pricing_and_sales`. `PricingAndSalesResult` has exactly these fields:
 
 | Field | Type |
 | --- | --- |
@@ -351,7 +351,15 @@ qualify_synthetic_sale(
 ) -> PricingAndSalesResult | None
 ```
 
-The function compares UTC instants and returns the eight-field result when the kind is `prior_confirmation` and `first_available_at <= proposal_cutoff`. A well-formed record that fails either check returns `None`. Model construction raises a validation error for invalid fields. The function raises `TypeError` for a wrong argument type or `ValueError` for a naive cutoff. The caller establishes source provenance, auction and workflow association, and first availability. This direct call supplies one input to the separate ADR-231 CONTRACT-completion decision.
+The function compares UTC instants and returns the eight-field result when the kind is `prior_confirmation` and `first_available_at <= proposal_cutoff`. A well-formed record that fails either check returns `None`. Model construction raises a validation error for invalid fields. The function raises `TypeError` for a wrong argument type or `ValueError` for a naive cutoff. The caller establishes source provenance, auction and workflow association, and first availability. This direct call supplies the commercial evidence required for ingestion entry under ADR-231.
+
+### Offline CONTRACT-completion decision
+
+[ADR-244](DECISIONS.md#adr-244--the-scenario-operator-issues-the-offline-contract-completion-decision), recorded in documentation-only Chunk 244 (local/unpublished pending Architect review), assigns issuance for the first offline workflow to the scenario operator. The decision carries its own `workflow_id` and an explicit positive or negative outcome. Automated acceptance uses a predetermined operator decision supplied by the fixture. Absence and an explicit negative outcome are distinct inputs, and both stop entry into ingestion.
+
+For a target in `CONTRACT/RUNNING`, the application caller reads the regulatory result by the target `workflow_id` through `RegulatoryIntelligenceResultReadPort.get_result` and requires populated constraints. It checks the separately carried `workflow_id` on both the qualifying `PricingAndSalesResult` and the explicit positive operator decision against the target. Evidence qualification or a running status supplies no operator decision. A matching positive decision authorizes ingestion entry only, subject to both evidence checks.
+
+The Python decision representation and delivery mechanism remain open, as do the production issuer and authentication policy. The decision type and enforcing entry point remain unimplemented. See the [future acceptance comparison](TESTING_STRATEGY.md#chunk-244-future-acceptance-for-decision-identity).
 
 ### Synthetic pre-bid position
 
