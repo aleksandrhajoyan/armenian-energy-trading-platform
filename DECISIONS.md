@@ -3676,3 +3676,22 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 **Scope.** This [rule](DATA_CONTRACTS.md#synthetic-buy-limit) applies to one offline fixture. Chunk 237 adds no selected-limit output or BUY proposal. The limit implies no fill price, execution, submission authority, or production policy. Creating or suppressing a proposal remains a separate decision at either margin.
 
 **Offline consumer.** Chunk 238 (local/unpublished pending Architect review) applies this rule in the existing `--show-coverage` display to calculate the hypothetical cost of buying the entire outstanding energy at the limit. See the [Chunk 238 checks](TESTING_STRATEGY.md#chunk-238-opt-in-hypothetical-full-coverage-cost).
+
+---
+
+## ADR-240 — Append the offline coverage BUY in both approved forecast cases
+
+**Status.** Approved by Alex. Chunk 239 is documentation-only and local/unpublished pending Architect review.
+
+**Context.** [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) establishes the explicit position evidence, [ADR-237](#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval) establishes sizing, and [ADR-238](#adr-238--caller-supplies-the-synthetic-purchase-ceiling) and [ADR-239](#adr-239--use-the-applicable-purchase-ceiling-as-the-synthetic-buy-limit) establish the applicable caller-supplied ceiling and hypothetical limit. Chunk 238 was published at `c05f9df9f6bc4ce7203f936c76b241f4bbf84c07` (tag `chunk-238`). It displays the hypothetical cost at that limit in the opt-in CLI. Both qualifying forecast runs at that base return only the independent SELL.
+
+**Decision.** For the qualifying synthetic `fixture-sale-obligation` for 2026-10-01 16:00–17:00 UTC with explicit matching position evidence and an applicable caller-supplied ceiling, the future offline strategy returns the existing independent SELL first and appends one distinct hypothetical BUY second in each of the two cases below. Preserve the SELL's identity and terms, `fixture-bid-proposal` at 5.0 MW and 46.00 AMD/MWh. The BUY covers all 2 MWh over one hour at 2.0 MW with a 44.00 AMD/MWh limit. Both proposals use the 16:00 UTC delivery timestamp. Leave the literal BUY ID to implementation.
+
+| DAM forecast | Sale revenue | Forecast purchase cost | Expected margin | Hypothetical cost at BUY limit | Future proposal order |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 42.00 AMD/MWh | 90.00 AMD | 84.00 AMD | +6.00 AMD | 88.00 AMD | SELL, BUY |
+| 49.00 AMD/MWh | 90.00 AMD | 98.00 AMD | −8.00 AMD | 88.00 AMD | SELL, BUY |
+
+**Responsibilities.** Alex owns this policy decision. The offline caller supplies evidence, the assessment computes expected margin from the forecast, the strategy returns the proposal tuple, the immutable handoff carries it, and the CLI renders it. The coverage callback reports one finding independently of the two proposals. The [future acceptance criteria](TESTING_STRATEGY.md#chunk-239-future-acceptance-for-the-offline-coverage-buy) distinguish the actual opt-in CLI's 42.00 AMD/MWh forecast from the paired Python walkthrough and renderer checks.
+
+**Scope.** Neither margin sign nor the forecast crossing the cap suppresses the BUY in these two cases. Other forecasts, positions, and markets remain outside this decision. Absent or nonmatching position evidence leaves no basis for this coverage BUY under ADR-236. A qualifying position without an applicable cap retains its sizing and has an undetermined limit and full-coverage cost. Fallback pricing and missing-cap creation policy remain open. This decision grants no submission, execution, fill, or settlement authority.

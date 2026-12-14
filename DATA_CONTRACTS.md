@@ -345,9 +345,15 @@ Under [ADR-239](DECISIONS.md#adr-239--use-the-applicable-purchase-ceiling-as-the
 
 The contract sale rate is 45.00 AMD/MWh. The DAM forecast purchase rate used for expected cost is 42.00 or 49.00 AMD/MWh in the examples above. The matching caller evidence supplies the 44.00 AMD/MWh ceiling, so the hypothetical BUY limit is 44.00 AMD/MWh for both forecasts. The independent SELL fixture has a 46.00 AMD/MWh limit.
 
-At the Chunk 237 checkpoint, the callback and opt-in CLI reported the applicable ceiling. Chunk 238 (local/unpublished pending Architect review) appends the hypothetical cost of full coverage at the BUY limit to the existing opt-in line. The renderer multiplies outstanding energy in MWh by the ceiling's Decimal amount per MWh, then displays the result to two decimal places in the ceiling's currency. For the baseline, 2 MWh × 44.00 AMD/MWh gives 88.00 AMD. A present finding without an applicable ceiling has an undetermined cost. An absent finding displays coverage as unavailable.
+At the Chunk 237 checkpoint, the callback and opt-in CLI reported the applicable ceiling. Chunk 238 (published at `c05f9df9f6bc4ce7203f936c76b241f4bbf84c07`, tag `chunk-238`) appends the hypothetical cost of full coverage at the BUY limit to the existing opt-in line. The renderer multiplies outstanding energy in MWh by the ceiling's Decimal amount per MWh, then displays the result to two decimal places in the ceiling's currency. For the baseline, 2 MWh × 44.00 AMD/MWh gives 88.00 AMD. A present finding without an applicable ceiling has an undetermined cost. An absent finding displays coverage as unavailable.
 
-Expected purchase cost and margin continue to use the DAM forecast under ADR-235. Proposal creation or suppression, fills, settlement, and submission authority remain separate decisions.
+Expected purchase cost and margin continue to use the DAM forecast under ADR-235. The published walkthrough returns only the independent SELL for both forecasts.
+
+#### Synthetic coverage proposal creation
+
+[ADR-240](DECISIONS.md#adr-240--append-the-offline-coverage-buy-in-both-approved-forecast-cases) records Alex's decision in Chunk 239 (documentation-only, local/unpublished pending Architect review). With qualifying position evidence and an applicable cap for `fixture-sale-obligation` over 2026-10-01 16:00–17:00 UTC, the future offline strategy returns `fixture-bid-proposal` (SELL 5.0 MW at 46.00 AMD/MWh) first and a distinct BUY (2.0 MW at 44.00 AMD/MWh) second at both approved DAM forecasts, 42.00 and 49.00 AMD/MWh. The BUY covers 2 MWh over the hour. Its literal ID is left to implementation. The coverage finding remains separate from the proposal tuple.
+
+Absent or nonmatching position evidence leaves no basis for this coverage BUY under ADR-236. A qualifying position without an applicable cap retains its sizing with an undetermined limit and full-coverage cost. ADR-240 grants no submission, execution, fill, or settlement authority.
 
 ### Armenian wholesale market source evidence
 
