@@ -305,13 +305,13 @@ Additional contracts (tariff tables, official bid-message envelopes, imbalance c
 
 ## Planned Pricing & Sales commercial result
 
-The typed result will carry commercial constraints or pricing intent from Pricing & Sales for a specific `workflow_id`. The future application caller uses it with the same workflow’s recorded regulatory result containing populated constraints and a separate, explicit positive phase-completion decision under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). Chunk 224 left schema, time representation, contract-specific units and intervals, and assessment criteria open. [ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale) settles the field meanings, time basis, and energy unit for one synthetic sale. The Python representation and general commercial assessment criteria remain open.
+The broader Pricing & Sales result will carry commercial constraints or pricing intent for a specific `workflow_id`. The future application caller uses the commercial result with the same workflow’s recorded regulatory result containing populated constraints and a separate, explicit positive phase-completion decision under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). [ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale) settles the field meanings, time basis, and energy unit for one synthetic sale. General commercial assessment criteria remain open.
 
 Published Chunk 223 records the CONTRACT completion design. Published Chunk 222 uses prepared fixtures to enter ingestion. Chunk 224 records the pre-bid evidence requirements under [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding).
 
 ### Minimum result for one synthetic sale
 
-[ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale) approves these minimum contents for one explicitly synthetic, previously confirmed sale.
+[ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale), published in documentation-only Chunk 242 at `bf1addfbf6e91c68dda6451d6790246fc064e179` (tag `chunk-242`), approves these minimum contents for one explicitly synthetic, previously confirmed sale.
 
 | Field | Synthetic example | Meaning |
 | --- | --- | --- |
@@ -326,7 +326,32 @@ Published Chunk 223 records the CONTRACT completion design. Published Chunk 222 
 
 The caller supplies the proposal-preparation cutoff separately as 2026-10-01 10:30 UTC. The evidence check includes that instant. A replay retains both the original cutoff and the time the evidence first became available.
 
-The [downstream synthetic position](#synthetic-pre-bid-position) covers outstanding purchase energy, forecast margin, purchase ceilings, and returned `MarketBid` proposals. The Pricing & Sales result covers the committed sale energy and its source evidence. See the [two future acceptance cases](TESTING_STRATEGY.md#chunk-242-future-acceptance-for-the-synthetic-commercial-result).
+The [downstream synthetic position](#synthetic-pre-bid-position) covers outstanding purchase energy, forecast margin, purchase ceilings, and returned `MarketBid` proposals. The Pricing & Sales result covers the committed sale energy and its source evidence. See the [two acceptance cases](TESTING_STRATEGY.md#chunk-242-future-acceptance-for-the-synthetic-commercial-result).
+
+#### Offline Python interface
+
+Chunk 243 (local/unpublished pending Architect review) defines two frozen canonical models in `energy_trading.domain.models.pricing_and_sales`. `PricingAndSalesResult` has exactly these fields:
+
+| Field | Type |
+| --- | --- |
+| `workflow_id` | `NonEmptyString` |
+| `seller_id` | `EntityId` |
+| `direction` | `Literal["SELL"]` |
+| `committed_mwh` | `NonNegativeMWh` |
+| `delivery_start` | `UtcDateTime` |
+| `delivery_end` | `UtcDateTime` |
+| `source_reference` | `EntityId` |
+| `first_available_at` | `UtcDateTime` |
+
+`SyntheticSaleEvidence` carries the same fields and adds `source_kind`, which accepts `prior_confirmation` or `same_auction_clearing`. Both models require `delivery_end > delivery_start`. The caller supplies the original cutoff separately to `energy_trading.application.pricing_and_sales`:
+
+```python
+qualify_synthetic_sale(
+    *, evidence: SyntheticSaleEvidence, proposal_cutoff: datetime
+) -> PricingAndSalesResult | None
+```
+
+The function compares UTC instants and returns the eight-field result when the kind is `prior_confirmation` and `first_available_at <= proposal_cutoff`. A well-formed record that fails either check returns `None`. Model construction raises a validation error for invalid fields. The function raises `TypeError` for a wrong argument type or `ValueError` for a naive cutoff. The caller establishes source provenance, auction and workflow association, and first availability. This direct call supplies one input to the separate ADR-231 CONTRACT-completion decision.
 
 ### Synthetic pre-bid position
 

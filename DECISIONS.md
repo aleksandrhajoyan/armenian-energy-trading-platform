@@ -3716,7 +3716,7 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-242 — Minimum Pricing & Sales result for one synthetic sale
 
-**Status.** Approved by Alex. Documentation-only Chunk 242 is local/unpublished pending Architect review.
+**Status.** Approved by Alex. Documentation-only Chunk 242 is published at `bf1addfbf6e91c68dda6451d6790246fc064e179`, tag `chunk-242`.
 
 **Decision.** Define the [minimum result](DATA_CONTRACTS.md#minimum-result-for-one-synthetic-sale) for one explicitly synthetic, previously confirmed sale. Carry the workflow ID, seller participant, `SELL` direction, committed energy in MWh, UTC delivery start and end, a reference to the synthetic source record, and the UTC instant when its terms first became available. `SELL` describes the participant's side of the existing commitment.
 
@@ -3725,3 +3725,5 @@ Use workflow `fixture-proposal-workflow`, seller `fixture-seller`, synthetic sou
 **Scope.** This decision settles the minimum contents for this synthetic example. The standalone walkthrough retains [ADR-230's explicit fixture sequencing](#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result). Its private `_SyntheticPosition` supplies the assessment and strategy fixtures with the [downstream example](DATA_CONTRACTS.md#synthetic-pre-bid-position) involving outstanding purchase energy, forecast margin, purchase ceilings, and `MarketBid` proposals.
 
 **CONTRACT completion.** Under [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion), ingestion entry still requires the populated recorded regulatory result, the typed commercial result, and a separate explicit positive CONTRACT-completion decision for the same workflow. Receipt of the commercial result supplies one required input. The Python type, producer, storage, decision representation, and application caller remain open.
+
+**Offline implementation.** Chunk 243 (local/unpublished pending Architect review) implements the [Python types and direct-call producer](DATA_CONTRACTS.md#offline-python-interface) for the synthetic sale. [Validation](TESTING_STRATEGY.md#chunk-243-offline-pricing--sales-qualification) covers both acceptance cases and two regression controls. Storage, the CONTRACT-completion decision representation, and the application caller remain open.

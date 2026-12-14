@@ -1477,14 +1477,29 @@ These cases assert ingestion entry only. Retry, persistence, and terminal status
 
 ## Planned pre-bid commercial evidence acceptance case
 
-The [ADR-232 evidence rule](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding) is exercised by the two specified cases below once the Pricing & Sales boundary is implemented. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
+The two acceptance cases below exercise the [ADR-232 evidence rule](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding) for the synthetic sale. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
 
 ### Chunk 242 future acceptance for the synthetic commercial result
 
-These two [ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale) specifications await implementation. Both use the [minimum result](DATA_CONTRACTS.md#minimum-result-for-one-synthetic-sale) and the original caller-supplied cutoff of 2026-10-01 10:30 UTC.
+Documentation-only Chunk 242 (published at `bf1addfbf6e91c68dda6451d6790246fc064e179`, tag `chunk-242`) specified these two [ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale) cases for future implementation. Both use the [minimum result](DATA_CONTRACTS.md#minimum-result-for-one-synthetic-sale) and the original caller-supplied cutoff of 2026-10-01 10:30 UTC.
 
 1. **Synthetic prior confirmation at the cutoff.** Supply the synthetic prior-confirmation record `fixture-sale-obligation` whose terms first became available exactly at the cutoff. The record establishes `fixture-seller` on the `SELL` side for `fixture-proposal-workflow`, with 2 MWh committed for 2026-10-01 16:00–17:00 UTC. Observe one qualifying Pricing & Sales result with those values, the source reference, and the first-available instant of 2026-10-01 10:30 UTC.
-2. **Later clearing supplied during replay.** Keep the asserted workflow, participant, `SELL` direction, quantity, delivery period, and original cutoff fixed. Supply a synthetic later clearing result of that same DAM auction as the sole evidence. The evidence first became available after the original cutoff. Replay reads it later and evaluates it at the original cutoff. Observe no qualifying commercial result for preparation of that auction's proposal. The Python representation of this outcome remains open.
+2. **Later clearing supplied during replay.** Keep the asserted workflow, participant, `SELL` direction, quantity, delivery period, and original cutoff fixed. Supply a synthetic later clearing result of that same DAM auction as the sole evidence. The evidence first became available after the original cutoff. Replay reads it later and evaluates it at the original cutoff. Observe no qualifying commercial result for preparation of that auction's proposal.
+
+### Chunk 243 offline Pricing & Sales qualification
+
+Chunk 243 (local/unpublished pending Architect review) exercises all four cases through `qualify_synthetic_sale` in [the application unit tests](tests/unit/application/test_pricing_and_sales.py). Each call uses the same asserted terms and original cutoff.
+
+| Case | Evidence | Expected return |
+| --- | --- | --- |
+| ADR-242 acceptance | `fixture-sale-obligation`, prior confirmation first available at 10:30 UTC | Exactly `PricingAndSalesResult` with all eight approved field values |
+| ADR-242 acceptance | Same-auction clearing with its own reference and first availability at 10:31 UTC, supplied as the sole replay evidence | `None` |
+| Timing regression control | Prior confirmation first available at 10:31 UTC | `None` |
+| Source-kind regression control | Same-auction clearing with an artificial first-available instant of 10:30 UTC | `None` |
+
+The source-kind control uses artificial timing solely to isolate the declared kind. It makes no claim about actual clearing time.
+
+The first acceptance test failed on the missing application module before implementation and passed after the function was added. Final PowerShell validation passed all four focused cases, 145 domain and CONTRACT/workflow regressions, 24 walkthrough tests, and 1,999 architecture tests. Full pytest passed 5,793 tests with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. PowerShell restored and verified the process-local Qdrant settings, Python path, and opt-in integration flags. Ruff lint and format, strict mypy on `src` and the new test, and the offline uv lock check passed.
 
 ## Acceptance cases for the synthetic pre-bid position
 
