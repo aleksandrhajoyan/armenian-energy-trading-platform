@@ -1,6 +1,7 @@
 """Keep recorded Regulatory Intelligence result retrieval an application contract."""
 
 import ast
+from pathlib import Path
 
 from .import_inspection import SRC_ROOT, imported_modules, imported_names, module_from_file
 
@@ -69,9 +70,111 @@ def test_read_port_has_no_production_wiring() -> None:
         if isinstance(node, ast.Name) and node.id == "regulatory_reader"
     ] == [call.func.value]
 
+    contract_completion = _MODULE.with_name("contract_completion.py")
+    _check_contract_completion_reader(contract_completion, module_name)
+
     for path in sorted(_PRODUCTION.rglob("*.py")):
-        if path in (_MODULE, continuation):
+        if path in (_MODULE, continuation, contract_completion):
             continue
         source = path.read_text(encoding="utf-8")
         assert _PORT not in source, path
         assert _MODULE.stem not in source, path
+
+
+def _check_contract_completion_reader(path: Path, module_name: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(path))
+    assert f"from {module_name} import {_PORT}" in [ast.unparse(node) for node in tree.body]
+    assert source.count(_MODULE.stem) == 1
+    assert source.count(_PORT) == 2
+
+    (entry,) = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "continue_to_ingestion"
+    ]
+    assert entry.args.args[0].arg == "state"
+    (dependency,) = [arg for arg in entry.args.kwonlyargs if arg.arg == "regulatory_reader"]
+    assert isinstance(dependency.annotation, ast.Name)
+    assert dependency.annotation.id == _PORT
+
+    (call,) = [
+        node.value
+        for node in ast.walk(entry)
+        if isinstance(node, ast.Await)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == "regulatory_reader.get_result"
+    ]
+    assert isinstance(call.func, ast.Attribute)
+    assert [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id == "regulatory_reader"
+    ] == [call.func.value]
+    assert not call.args
+    assert len(call.keywords) == 1
+    (lookup,) = call.keywords
+    assert lookup.arg == "workflow_id"
+    _check_workflow_id_source(entry, call, lookup.value)
+
+
+def _check_workflow_id_source(entry: ast.AsyncFunctionDef, call: ast.Call, key: ast.expr) -> None:
+    nodes_before_call = [
+        node
+        for node in ast.walk(entry)
+        if isinstance(node, (ast.expr, ast.stmt, ast.alias, ast.ExceptHandler, ast.pattern))
+        and (node.lineno, node.col_offset) < (call.lineno, call.col_offset)
+    ]
+    assert all(_bound_name(node) != "state" for node in nodes_before_call)
+    if ast.unparse(key) == "state.workflow_id":
+        return
+
+    assert isinstance(key, ast.Name), "The lookup key must be the state ID or its local alias"
+    assert not any(
+        isinstance(node, (ast.Global, ast.Nonlocal)) and key.id in node.names
+        for node in ast.walk(entry)
+    )
+    writes = [node for node in nodes_before_call if _bound_name(node) == key.id]
+    assert writes, "The lookup alias must be assigned before the call"
+    last_write = max(writes, key=lambda node: (node.lineno, node.col_offset))
+    (assignment,) = [
+        node
+        for node in ast.walk(entry)
+        if (isinstance(node, ast.Assign) and last_write in node.targets)
+        or (isinstance(node, ast.AnnAssign) and last_write is node.target)
+    ]
+    assert assignment.value is not None and ast.unparse(assignment.value) == "state.workflow_id", (
+        "The lookup alias must take its value from state.workflow_id"
+    )
+    assert _assignment_precedes_lookup_in_suite(entry, assignment, call), (
+        "The lookup alias must be assigned on every path to the call"
+    )
+
+
+def _bound_name(node: ast.AST) -> str | None:
+    match node:
+        case ast.Name(id=name, ctx=ast.Store() | ast.Del()):
+            return name
+        case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name) | ast.ClassDef(name=name):
+            return name
+        case ast.ExceptHandler(name=name) | ast.MatchAs(name=name) | ast.MatchStar(name=name):
+            return name
+        case ast.MatchMapping(rest=name):
+            return name
+        case ast.alias(name=name, asname=alias):
+            return alias or name.split(".", 1)[0]
+        case _:
+            return None
+
+
+def _assignment_precedes_lookup_in_suite(
+    entry: ast.AsyncFunctionDef, assignment: ast.stmt, call: ast.Call
+) -> bool:
+    # An assignment must reach a later statement in its own suite. A conditional
+    # assignment alone cannot establish the alias for a lookup outside the branch.
+    for node in ast.walk(entry):
+        for _, suite in ast.iter_fields(node):
+            if isinstance(suite, list) and assignment in suite:
+                following = suite[suite.index(assignment) + 1 :]
+                return any(call in ast.walk(statement) for statement in following)
+    return False

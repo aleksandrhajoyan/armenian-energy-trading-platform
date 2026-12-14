@@ -1477,14 +1477,31 @@ These cases assert ingestion entry only. Retry, persistence, and terminal status
 
 ### Chunk 244 future acceptance for decision identity
 
-[ADR-244](DECISIONS.md#adr-244--the-scenario-operator-issues-the-offline-contract-completion-decision) defines this future comparison for documentation-only Chunk 244 (local/unpublished pending Architect review). Both cases target `fixture-proposal-workflow` in `CONTRACT/RUNNING`. Hold the populated `fixture-capacity-rule` read under the target workflow ID and the qualifying Chunk 243 `PricingAndSalesResult` carrying the target ID fixed. The acceptance fixture supplies the predetermined, explicitly positive operator decision in both cases.
+[ADR-244](DECISIONS.md#adr-244--the-scenario-operator-issues-the-offline-contract-completion-decision) defines this comparison in documentation-only Chunk 244 (published at `60fafddf6c339635acb5cb83cf8d3d52a2c0f654`, tag `chunk-244`). Both cases target `fixture-proposal-workflow` in `CONTRACT/RUNNING`. Hold the populated `fixture-capacity-rule` read under the target workflow ID and the qualifying Chunk 243 `PricingAndSalesResult` carrying the target ID fixed. The acceptance fixture supplies the predetermined, explicitly positive operator decision in both cases.
 
 | Decision `workflow_id` | Expected observation |
 | --- | --- |
 | A different workflow ID | Zero ingestion calls. |
 | `fixture-proposal-workflow` | The application caller permits entry into `INGESTION/RUNNING`. |
 
-Change only the decision's `workflow_id` between the two cases. The [ADR-231 cases above](#planned-contract-completion-acceptance-cases) cover absent or negative decisions, empty constraints, missing evidence, and errors. This comparison awaits the operator decision type and enforcing application entry point. The existing walkthrough tests exercise the explicit fixture entry under [ADR-230](DECISIONS.md#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result).
+Change only the decision's `workflow_id` between the two cases. The [ADR-231 cases above](#planned-contract-completion-acceptance-cases) cover absent or negative decisions, empty constraints, missing evidence, and errors. The existing walkthrough tests exercise the explicit fixture entry under [ADR-230](DECISIONS.md#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result).
+
+### Chunk 245 offline CONTRACT completion validation
+
+Chunk 245 (local/unpublished pending Architect review) exercises `continue_to_ingestion` in [the application unit tests](tests/unit/application/orchestration/test_contract_completion.py) using the existing qualifier and a recording regulatory reader. Both identity rows read `fixture-proposal-workflow`. The foreign decision returns the original state with zero handler calls. The matching decision delegates once to the injected offline handler with a new `INGESTION/RUNNING` snapshot that changes only the phase, and returns the exact handler result. The published graph routing and standalone walkthrough retain their existing tests.
+
+The remaining continuation cases cover absent and negative decisions, absent and foreign commercial results, a successful empty regulatory read, an absent regulatory key, a separate read exception, and invalid starting phase and status. They observe zero handler calls. Ordinary stops return the original snapshot, and the two read failures propagate the original exception objects. The decision record tests reject a blank workflow ID and missing or implicit outcomes.
+
+The initial focused comparison failed because the new module was absent, then passed with the implementation. At the first architecture checkpoint, 1,997 tests passed and the two historical assertions below failed. The Architect approved these exact amendments.
+
+| Historical node | Initial result | Approved amendment and retained protection |
+| --- | --- | --- |
+| [`test_orchestration_package_does_not_introduce_concrete_agents`](tests/architecture/test_orchestration_state_boundary.py) | The exact class inventory contained 60 entries against 59 expected. `ContractCompletionDecision` was the sole addition. | Admit that one class in the ordered inventory and verify its exact module and `CanonicalModel` base. Keep the exact inventory and separate concrete-agent file check. |
+| [`test_read_port_has_no_production_wiring`](tests/architecture/test_regulatory_intelligence_result_read_boundary.py) | The production source scan found `RegulatoryIntelligenceResultReadPort` in `contract_completion.py`. | Admit this exact consumer after checking its direct import, reader parameter annotation, and one awaited lookup whose keyword comes from the input state's `workflow_id`. Retain the existing proposal continuation checks, definition exception, and source scan for both the port and its module everywhere else. |
+
+After amendment, both named nodes and all 13 focused cases passed. The final pytest selection passed 172 tests across the two named nodes, the focused module, and Pricing & Sales, regulatory reader, continuation, state, graph, ingestion, and walkthrough regressions. `pytest -q --tb=short tests/architecture` passed 1,999 tests. Full `pytest -q -rs --tb=short` passed 5,806 tests with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. Both PowerShell runs used the existing virtual environment with the pytest cache provider disabled, and restored and verified all 11 process variables in `finally`, including initially unset entries.
+
+Ruff lint and the format check passed on rerun after formatting the edited Python lines. Strict mypy passed for 266 source and edited test files using the Windows null cache path. `uv --no-cache lock --check --offline` passed and resolved 82 packages.
 
 ## Planned pre-bid commercial evidence acceptance case
 

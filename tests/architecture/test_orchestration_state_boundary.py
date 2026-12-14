@@ -360,6 +360,7 @@ def test_orchestration_package_does_not_introduce_concrete_agents() -> None:
             if isinstance(node, ast.ClassDef):
                 orchestration_classes.append(node.name)
     assert orchestration_classes == [
+        "ContractCompletionDecision",
         "DocumentExtractionIndexExecutionService",
         "DocumentVectorIndexEntryPreparationService",
         "DocumentVectorIndexExecutionService",
@@ -420,6 +421,10 @@ def test_orchestration_package_does_not_introduce_concrete_agents() -> None:
         "TradingStrategyExecutionService",
         "TradingStrategyProposalHandoffService",
     ]
+    decision = _class_def(
+        ORCHESTRATION_ROOT / "contract_completion.py", "ContractCompletionDecision"
+    )
+    assert _base_names(decision) == {"CanonicalModel"}
 
 
 def test_api_composition_does_not_import_or_construct_orchestration_state() -> None:

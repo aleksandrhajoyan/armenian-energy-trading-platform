@@ -3566,7 +3566,7 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 ## ADR-231 — Application caller owns entry into ingestion
 
-- **Status:** Accepted design awaiting implementation. Documentation-only Chunk 223 is published at `eaf6f3915b9fb1c9318a62830068ea7a9df81dbf`, tag `chunk-223`.
+- **Status:** Accepted design. Documentation-only Chunk 223 is published at `eaf6f3915b9fb1c9318a62830068ea7a9df81dbf`, tag `chunk-223`. Local Chunk 245 implements standalone offline enforcement. Production integration remains open.
 - **Context:** ADR-127 makes the current CONTRACT graph route terminal. It runs the Regulatory Intelligence node and ends at `CONTRACT/RUNNING`. ADR-230 documents how the published Chunk 222 walkthrough explicitly selects `INGESTION/RUNNING` for its prepared offline fixture. Both behaviors remain valid.
 - **Decision:** A future application-layer caller responsible for completing CONTRACT owns the business transition from `CONTRACT/RUNNING` to `INGESTION/RUNNING`. Regulatory Intelligence supplies its recorded regulatory result, and Pricing & Sales supplies a typed commercial result. The caller requires both results and a separate, explicit positive phase-completion decision for the same `workflow_id`. Successful execution or storage of the results alone does not supply that decision.
 
@@ -3732,7 +3732,7 @@ Use workflow `fixture-proposal-workflow`, seller `fixture-seller`, synthetic sou
 
 ## ADR-244 — The scenario operator issues the offline CONTRACT-completion decision
 
-**Status.** Approved by Alex for the first offline workflow. Documentation-only Chunk 244 is local/unpublished pending Architect review.
+**Status.** Approved by Alex for the first offline workflow. Documentation-only Chunk 244 is published at `60fafddf6c339635acb5cb83cf8d3d52a2c0f654`, tag `chunk-244`.
 
 **Issuer.** The scenario operator issues an explicit positive or negative CONTRACT-completion decision with the decision's own `workflow_id`. An automated acceptance fixture supplies a predetermined operator decision. An absent decision remains distinguishable from an explicit negative decision. The Python representation, delivery mechanism, production issuer, and authentication policy remain open.
 
@@ -3746,4 +3746,4 @@ Successful evidence production and `WorkflowStatus.RUNNING` cannot supply the op
 
 **Future acceptance.** For `fixture-proposal-workflow` in `CONTRACT/RUNNING`, hold its populated `fixture-capacity-rule` and qualifying Chunk 243 commercial result fixed. Supply a positive operator decision for a different workflow and observe zero ingestion calls. Change only the decision's `workflow_id` to the target and observe permission to enter ingestion. See the [acceptance comparison](TESTING_STRATEGY.md#chunk-244-future-acceptance-for-decision-identity) and [existing ADR-231 cases](TESTING_STRATEGY.md#planned-contract-completion-acceptance-cases).
 
-**Current implementation.** Published Chunk 243 provides the [direct-call offline commercial qualifier](DATA_CONTRACTS.md#offline-python-interface). The standalone walkthrough enters ingestion explicitly under [ADR-230](#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result). The operator decision type and enforcing application entry point remain unimplemented.
+**Current implementation.** Published Chunk 243 provides the [direct-call offline commercial qualifier](DATA_CONTRACTS.md#offline-python-interface). Chunk 245 (local/unpublished pending Architect review) adds the [standalone decision and enforcement contracts](DATA_CONTRACTS.md#offline-contract-completion-decision). The [observed comparison](TESTING_STRATEGY.md#chunk-245-offline-contract-completion-validation) counts one delegation to an injected offline handler for the matching decision. The published graph routing and the walkthrough's explicit entry under [ADR-230](#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result) remain in effect.
