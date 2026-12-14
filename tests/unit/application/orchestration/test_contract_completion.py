@@ -6,14 +6,22 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import ValidationError
 
+from energy_trading.application.agents.base import AgentName
 from energy_trading.application.agents.regulatory_intelligence import RegulatoryIntelligenceResult
-from energy_trading.application.errors import InvalidRequestError, ResourceNotFoundError
+from energy_trading.application.errors import (
+    DependencyUnavailableError,
+    InvalidRequestError,
+    ResourceNotFoundError,
+)
 from energy_trading.application.orchestration.contract_completion import (
     ContractCompletionDecision,
     continue_to_ingestion,
 )
 from energy_trading.application.orchestration.parallel_ingestion import (
     ParallelIngestionExecutionPort,
+)
+from energy_trading.application.orchestration.parallel_ingestion_agent_failure import (
+    ParallelIngestionAgentFailure,
 )
 from energy_trading.application.orchestration.parallel_ingestion_workflow import (
     ParallelIngestionWorkflowStep,
@@ -192,6 +200,38 @@ async def test_decision_identity_controls_real_ingestion_step(
     assert recorded.market_monitoring.records == ()
     assert returned is not state
     assert returned == replace(original_snapshot, phase=WorkflowPhase.INGESTION)
+
+
+async def test_executor_failure_propagates_without_recording_ingestion_success(
+    state: WorkflowState,
+    regulatory_reader: _RegulatoryReader,
+    commercial_result: PricingAndSalesResult,
+) -> None:
+    plan = _ingestion_plan()
+    context = InMemoryParallelIngestionWorkflowContext({state.workflow_id: plan})
+    executor = AsyncMock(spec=ParallelIngestionExecutionPort)
+    cause = DependencyUnavailableError("Weather source unavailable.")
+    try:
+        raise ParallelIngestionAgentFailure(AgentName.WEATHER_AND_RENEWABLE_FORECAST) from cause
+    except ParallelIngestionAgentFailure as failure:
+        failure_group = ExceptionGroup("Phase 2 ingestion failed", [failure])
+    executor.execute.side_effect = failure_group
+    step = ParallelIngestionWorkflowStep(context=context, executor=executor)
+
+    with pytest.raises(ExceptionGroup) as raised:
+        await continue_to_ingestion(
+            state,
+            regulatory_reader=regulatory_reader,
+            commercial_result=commercial_result,
+            decision=ContractCompletionDecision(workflow_id=state.workflow_id, outcome="positive"),
+            run_ingestion=step.run,
+        )
+
+    executor.execute.assert_awaited_once_with(plan)
+    assert executor.execute.await_args.args[0] is plan
+    assert raised.value is failure_group
+    with pytest.raises(ResourceNotFoundError):
+        await context.get_success(workflow_id=state.workflow_id)
 
 
 @pytest.mark.parametrize(

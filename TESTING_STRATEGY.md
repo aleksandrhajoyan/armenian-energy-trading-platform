@@ -1505,7 +1505,7 @@ Ruff lint and the format check passed on rerun after formatting the edited Pytho
 
 ### Chunk 246 offline CONTRACT-to-ingestion step validation
 
-Chunk 246 is local/unpublished pending Architect review. The [parametrized test](tests/unit/application/orchestration/test_contract_completion.py) calls the published `continue_to_ingestion` with the bound `ParallelIngestionWorkflowStep.run`. Each row starts with a fresh `InMemoryParallelIngestionWorkflowContext` and fresh call records. The target workflow, `CONTRACT/RUNNING` snapshot, populated regulatory constraint, qualifying commercial result, positive decision outcome, and prepared ingestion plan are equivalent across rows. Only the decision's `workflow_id` varies.
+Chunk 246 is published at `07c31364e60104cb36f3ad4c63f932436cf02b24`, tag `chunk-246`. The [parametrized test](tests/unit/application/orchestration/test_contract_completion.py) calls the published `continue_to_ingestion` with the bound `ParallelIngestionWorkflowStep.run`. Each row starts with a fresh `InMemoryParallelIngestionWorkflowContext` and fresh call records. The target workflow, `CONTRACT/RUNNING` snapshot, populated regulatory constraint, qualifying commercial result, positive decision outcome, and prepared ingestion plan are equivalent across rows. Only the decision's `workflow_id` varies.
 
 | Decision workflow ID | Observed behavior |
 | --- | --- |
@@ -1517,6 +1517,12 @@ The test covers the direct application call through the recorded result. The exe
 PowerShell validation passed both named parameter rows, all 15 CONTRACT completion tests, and 83 ingestion step, in-memory context, graph, and walkthrough regressions. The architecture suite passed 1,999 tests. Full pytest passed 5,808 tests with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. The PowerShell runs restored and verified all 12 process variables in `finally`, including the Qdrant settings, live integration flags, and `PYTHONPATH`. All 12 were initially unset.
 
 The initial sandboxed pytest and Ruff attempts were blocked by local DLL or executable access. With local execution access both parameter rows passed, and the focused Ruff checks flagged import wrapping. Repository-wide lint and formatting passed after wrapping the two imports. Strict mypy passed on 264 files, including the edited test, with a temporary cache after the installed version rejected `NUL`. The offline uv lock check resolved 82 packages. Both Git whitespace checks passed.
+
+### Chunk 247 offline ingestion executor failure
+
+Chunk 247 is local/unpublished pending Architect review. The [offline regression](tests/unit/application/orchestration/test_contract_completion.py) reuses the matching positive decision and qualifying evidence, calls `continue_to_ingestion` with the real ingestion step, and reads from the same fresh in-memory context. The executor stub raises a prebuilt `ExceptionGroup` containing one attributed `ParallelIngestionAgentFailure` chained to `DependencyUnavailableError`. The test checks one executor await with the exact prepared plan, propagation of the same group, and `ResourceNotFoundError` on the subsequent public success read.
+
+The first run to reach the assertions passed against the published implementation. The initial sandboxed attempt stopped during setup because Windows denied access to the installed Pydantic DLL.
 
 ## Planned pre-bid commercial evidence acceptance case
 

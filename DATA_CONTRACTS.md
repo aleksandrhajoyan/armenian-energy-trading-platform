@@ -363,7 +363,7 @@ Chunk 245 (published at `31df041ab55472eac7280a327ba1635f5c3eb708`, tag `chunk-2
 
 The async `continue_to_ingestion` takes the target `WorkflowState` and keyword-only `regulatory_reader`, `commercial_result`, `decision`, and `run_ingestion`. It raises `InvalidRequestError` for a starting phase or status other than `CONTRACT/RUNNING`, before reading evidence. It propagates a regulatory read error unchanged, including `ResourceNotFoundError` for an absent key, and leaves the handler uncalled. A successful read of `constraints=()` and other ordinary stops return the original state object with zero handler calls. Upon permission it creates a new snapshot that changes only `phase` to `INGESTION`, awaits the injected handler once, and returns the handler's exact `WorkflowState`. Handler exceptions propagate as raised. Decision delivery, authentication, and production integration remain open. See the [offline validation](TESTING_STRATEGY.md#chunk-245-offline-contract-completion-validation).
 
-Chunk 246 (local/unpublished pending Architect review) [validates the existing callable contract](TESTING_STRATEGY.md#chunk-246-offline-contract-to-ingestion-step-validation) with `ParallelIngestionWorkflowStep.run` passed directly as `run_ingestion`.
+Published Chunk 246 [validates the existing callable contract](TESTING_STRATEGY.md#chunk-246-offline-contract-to-ingestion-step-validation) with `ParallelIngestionWorkflowStep.run` passed directly as `run_ingestion`.
 
 ### Synthetic pre-bid position
 
