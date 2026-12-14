@@ -305,9 +305,28 @@ Additional contracts (tariff tables, official bid-message envelopes, imbalance c
 
 ## Planned Pricing & Sales commercial result
 
-The typed result will carry commercial constraints or pricing intent from Pricing & Sales for a specific `workflow_id`. The future application caller uses it with the same workflow’s recorded regulatory result containing populated constraints and a separate, explicit positive phase-completion decision under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). The exact schema, its time representation, contract-specific units and intervals, and commercial assessment criteria remain open.
+The typed result will carry commercial constraints or pricing intent from Pricing & Sales for a specific `workflow_id`. The future application caller uses it with the same workflow’s recorded regulatory result containing populated constraints and a separate, explicit positive phase-completion decision under [ADR-231](DECISIONS.md#adr-231--application-caller-owns-entry-into-ingestion). Chunk 224 left schema, time representation, contract-specific units and intervals, and assessment criteria open. [ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale) settles the field meanings, time basis, and energy unit for one synthetic sale. The Python representation and general commercial assessment criteria remain open.
 
 Published Chunk 223 records the CONTRACT completion design. Published Chunk 222 uses prepared fixtures to enter ingestion. Chunk 224 records the pre-bid evidence requirements under [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding).
+
+### Minimum result for one synthetic sale
+
+[ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale) approves these minimum contents for one explicitly synthetic, previously confirmed sale.
+
+| Field | Synthetic example | Meaning |
+| --- | --- | --- |
+| Workflow ID | `fixture-proposal-workflow` | Associates the commercial result with this workflow. |
+| Seller participant | `fixture-seller` | Identifies the participant that owes delivery under the synthetic sale. |
+| Direction | `SELL` | The participant's side of the existing synthetic commercial commitment. |
+| Committed energy | 2 MWh | Energy the seller has committed to deliver over the interval. |
+| Delivery start (UTC) | 2026-10-01 16:00 UTC | Start of the committed delivery interval. |
+| Delivery end (UTC) | 2026-10-01 17:00 UTC | End of the committed delivery interval. |
+| Synthetic source reference | `fixture-sale-obligation` | Identifies the synthetic prior-confirmation record that supports the commitment. |
+| First available (UTC) | 2026-10-01 10:30 UTC | Instant the synthetic source terms first became available for proposal preparation. |
+
+The caller supplies the proposal-preparation cutoff separately as 2026-10-01 10:30 UTC. The evidence check includes that instant. A replay retains both the original cutoff and the time the evidence first became available.
+
+The [downstream synthetic position](#synthetic-pre-bid-position) covers outstanding purchase energy, forecast margin, purchase ceilings, and returned `MarketBid` proposals. The Pricing & Sales result covers the committed sale energy and its source evidence. See the [two future acceptance cases](TESTING_STRATEGY.md#chunk-242-future-acceptance-for-the-synthetic-commercial-result).
 
 ### Synthetic pre-bid position
 
@@ -355,7 +374,7 @@ Expected purchase cost and margin use the DAM forecast under ADR-235. Through pu
 
 At a matched DAM forecast of 42.00 or 49.00 AMD/MWh with an applicable 44.00 AMD/MWh cap, the strategy returns `fixture-bid-proposal` (SELL 5.0 MW at 46.00 AMD/MWh) followed by `fixture-coverage-buy-proposal` (BUY 2.0 MW at 44.00 AMD/MWh). Both use the 16:00 UTC delivery timestamp. The BUY covers the 2 MWh outstanding over one hour. The handoff carries the ordered tuple, and a registered observer separately receives one coverage observation.
 
-Documentation-only Chunk 241 (local/unpublished pending Architect review) records Alex's approval in [ADR-241](DECISIONS.md#adr-241--omit-the-offline-coverage-buy-without-an-applicable-purchase-ceiling). With a qualifying position and no applicable cap, the strategy omits the coverage BUY and returns only the independent `fixture-bid-proposal` SELL at 5.0 MW and 46.00 AMD/MWh. A registered observer receives one present finding with `purchase_ceiling=None`, 2 MWh outstanding over one hour, and 2 MW sizing. The hypothetical BUY limit and full-coverage cost are undetermined. This applies to an absent cap, a cap with the wrong obligation, start, end, or currency, and a cap first available after the inclusive cutoff. Absent or nonmatching position evidence instead yields no coverage finding under ADR-236.
+Documentation-only Chunk 241 (published at `234e15776b71e4111b700283651f179020dfc20a`, tag `chunk-241`) records Alex's approval in [ADR-241](DECISIONS.md#adr-241--omit-the-offline-coverage-buy-without-an-applicable-purchase-ceiling). With a qualifying position and no applicable cap, the strategy omits the coverage BUY and returns only the independent `fixture-bid-proposal` SELL at 5.0 MW and 46.00 AMD/MWh. A registered observer receives one present finding with `purchase_ceiling=None`, 2 MWh outstanding over one hour, and 2 MW sizing. The hypothetical BUY limit and full-coverage cost are undetermined. This applies to an absent cap, a cap with the wrong obligation, start, end, or currency, and a cap first available after the inclusive cutoff. Absent or nonmatching position evidence instead yields no coverage finding under ADR-236.
 
 An applicable 43.00 AMD/MWh cap produces a known 86.00 AMD full-coverage cost and a SELL-only tuple outside the ADR-240 examples. The applicable 44.00 AMD/MWh cap produces 88.00 AMD and the ordered `(SELL, BUY)` tuple in both ADR-240 cases. The coverage renderer can display an undetermined hypothetical cost while the assessment still reports +6.00 AMD at the stock 42.00 AMD/MWh forecast, using the forecast purchase cost of 84.00 AMD. These proposals are specific to the offline fixture.
 

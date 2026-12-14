@@ -1477,7 +1477,14 @@ These cases assert ingestion entry only. Retry, persistence, and terminal status
 
 ## Planned pre-bid commercial evidence acceptance case
 
-For published [ADR-232](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding), prepare a proposal for a DAM auction with a sales commitment asserted solely from the later clearing result of that same auction. Verify that the pre-bid workflow excludes that result as evidence of an existing sales commitment, even if the clearing result is supplied during replay. A previously confirmed position may qualify when evidence available at proposal preparation establishes its meaning and applicability to the participant, direction, quantity, and delivery period. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
+The [ADR-232 evidence rule](DECISIONS.md#adr-232--pricing--sales-uses-evidence-available-before-bidding) is exercised by the two specified cases below once the Pricing & Sales boundary is implemented. Public aggregate results and a synthetic `MarketBid` cannot establish a specific participant’s commitment.
+
+### Chunk 242 future acceptance for the synthetic commercial result
+
+These two [ADR-242](DECISIONS.md#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale) specifications await implementation. Both use the [minimum result](DATA_CONTRACTS.md#minimum-result-for-one-synthetic-sale) and the original caller-supplied cutoff of 2026-10-01 10:30 UTC.
+
+1. **Synthetic prior confirmation at the cutoff.** Supply the synthetic prior-confirmation record `fixture-sale-obligation` whose terms first became available exactly at the cutoff. The record establishes `fixture-seller` on the `SELL` side for `fixture-proposal-workflow`, with 2 MWh committed for 2026-10-01 16:00–17:00 UTC. Observe one qualifying Pricing & Sales result with those values, the source reference, and the first-available instant of 2026-10-01 10:30 UTC.
+2. **Later clearing supplied during replay.** Keep the asserted workflow, participant, `SELL` direction, quantity, delivery period, and original cutoff fixed. Supply a synthetic later clearing result of that same DAM auction as the sole evidence. The evidence first became available after the original cutoff. Replay reads it later and evaluates it at the original cutoff. Observe no qualifying commercial result for preparation of that auction's proposal. The Python representation of this outcome remains open.
 
 ## Acceptance cases for the synthetic pre-bid position
 
@@ -1648,7 +1655,7 @@ Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | 2
 
 ## Chunk 241 offline missing-ceiling validation
 
-Chunk 241 is documentation-only and local/unpublished pending Architect review. Alex approved [ADR-241](DECISIONS.md#adr-241--omit-the-offline-coverage-buy-without-an-applicable-purchase-ceiling) for behavior already present in published Chunk 240. The existing regression tests provide execution evidence for that behavior.
+Documentation-only Chunk 241 is published at `234e15776b71e4111b700283651f179020dfc20a`, tag `chunk-241`. Alex approved [ADR-241](DECISIONS.md#adr-241--omit-the-offline-coverage-buy-without-an-applicable-purchase-ceiling) for behavior already present in published Chunk 240. The existing regression tests provide execution evidence for that behavior.
 
 - [`test_walkthrough_reports_coverage_without_an_applicable_purchase_cap`](tests/unit/api/test_proposal_walkthrough.py#L299) exercises the normal Python walkthrough with matching position evidence and each absent or inapplicable cap (`absent`, `obligation`, `start`, `end`, `currency`, and `late`). It checks the one present finding with no ceiling, the 2 MWh over one hour and 2 MW render, the undetermined ceiling and hypothetical full-coverage cost, and the independent SELL-only handoff.
 - [`test_walkthrough_reports_coverage_but_sells_only_outside_approved_cases`](tests/unit/api/test_proposal_walkthrough.py#L599), case `different-cap`, checks the **applicable** 43.00 AMD/MWh ceiling, known 86.00 AMD cost, and independent SELL-only tuple. The [paired 44.00 AMD/MWh cases](tests/unit/api/test_proposal_walkthrough.py#L471) check the known 88.00 AMD cost and ordered `(SELL, BUY)` tuple at both ADR-240 forecasts. The [stock opt-in CLI test](tests/unit/api/test_proposal_walkthrough.py#L98) uses the 44.00 AMD/MWh cap.

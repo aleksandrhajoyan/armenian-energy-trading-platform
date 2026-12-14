@@ -3702,7 +3702,7 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-241 — Omit the offline coverage BUY without an applicable purchase ceiling
 
-**Status.** Approved by Alex. Documentation-only Chunk 241 is local/unpublished pending Architect review. The published Chunk 240 walkthrough and regression tests already exhibit the approved behavior.
+**Status.** Approved by Alex. Documentation-only Chunk 241 is published at `234e15776b71e4111b700283651f179020dfc20a`, tag `chunk-241`. The published Chunk 240 walkthrough and regression tests already exhibit the approved behavior.
 
 **Decision.** For the synthetic `fixture-sale-obligation` over 2026-10-01 16:00–17:00 UTC, when position evidence qualifies under [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) and no purchase ceiling applies under [ADR-238](#adr-238--caller-supplies-the-synthetic-purchase-ceiling), the offline strategy omits the coverage BUY. It returns the existing independent `fixture-bid-proposal`, SELL 5.0 MW at 46.00 AMD/MWh for 16:00 UTC. A registered observer receives one present coverage finding with `purchase_ceiling=None`. The 2 MWh outstanding over one hour still imply 2 MW. The hypothetical BUY limit and full-coverage cost are undetermined under [ADR-239](#adr-239--use-the-applicable-purchase-ceiling-as-the-synthetic-buy-limit). This decision authorizes no substitute price.
 
@@ -3711,3 +3711,17 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 **Offline walkthrough.** Pass matching position evidence, omit the cap, and register an observer in the [Python walkthrough](scripts/run_proposal_walkthrough.py#L463). Render the returned handoff and observed finding with the [handoff renderer](scripts/run_proposal_walkthrough.py#L548) and [coverage renderer](scripts/run_proposal_walkthrough.py#L570). The stock 42.00 AMD/MWh forecast gives an 84.00 AMD forecast purchase cost and +6.00 AMD expected margin even though the full-coverage cost at the hypothetical BUY limit is undetermined. The stock `--show-coverage` CLI supplies the 44.00 AMD/MWh cap.
 
 **Scope.** This decision applies only to the documented offline fixture. Runtime code, tests, shared contracts, production policy, and submission authority are outside this documentation change. See [Chunk 241 validation](TESTING_STRATEGY.md#chunk-241-offline-missing-ceiling-validation).
+
+---
+
+## ADR-242 — Minimum Pricing & Sales result for one synthetic sale
+
+**Status.** Approved by Alex. Documentation-only Chunk 242 is local/unpublished pending Architect review.
+
+**Decision.** Define the [minimum result](DATA_CONTRACTS.md#minimum-result-for-one-synthetic-sale) for one explicitly synthetic, previously confirmed sale. Carry the workflow ID, seller participant, `SELL` direction, committed energy in MWh, UTC delivery start and end, a reference to the synthetic source record, and the UTC instant when its terms first became available. `SELL` describes the participant's side of the existing commitment.
+
+Use workflow `fixture-proposal-workflow`, seller `fixture-seller`, synthetic source `fixture-sale-obligation`, and 2 MWh committed for 2026-10-01 16:00–17:00 UTC. The caller separately supplies 2026-10-01 10:30 UTC as the proposal-preparation cutoff, and the evidence check includes that instant. The synthetic prior-confirmation case has a first-available instant equal to that cutoff. Under [ADR-232](#adr-232--pricing--sales-uses-evidence-available-before-bidding), later clearing from the same auction remains ineligible during replay. The check uses the original cutoff and the evidence's first-available instant. See the [two future acceptance cases](TESTING_STRATEGY.md#chunk-242-future-acceptance-for-the-synthetic-commercial-result).
+
+**Scope.** This decision settles the minimum contents for this synthetic example. The standalone walkthrough retains [ADR-230's explicit fixture sequencing](#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result). Its private `_SyntheticPosition` supplies the assessment and strategy fixtures with the [downstream example](DATA_CONTRACTS.md#synthetic-pre-bid-position) involving outstanding purchase energy, forecast margin, purchase ceilings, and `MarketBid` proposals.
+
+**CONTRACT completion.** Under [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion), ingestion entry still requires the populated recorded regulatory result, the typed commercial result, and a separate explicit positive CONTRACT-completion decision for the same workflow. Receipt of the commercial result supplies one required input. The Python type, producer, storage, decision representation, and application caller remain open.
