@@ -3681,7 +3681,7 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 
 ## ADR-240 — Append the offline coverage BUY in both approved forecast cases
 
-**Status.** Approved by Alex. Chunk 239 is documentation-only and local/unpublished pending Architect review.
+**Status.** Approved by Alex. Documentation-only Chunk 239 was published at `fae39d410f833692b86d41c83e1a7aaa127b80c8`, tag `chunk-239`.
 
 **Context.** [ADR-236](#adr-236--explicit-synthetic-position-evidence-for-purchase-shortfall-coverage) establishes the explicit position evidence, [ADR-237](#adr-237--size-the-synthetic-purchase-shortfall-over-its-delivery-interval) establishes sizing, and [ADR-238](#adr-238--caller-supplies-the-synthetic-purchase-ceiling) and [ADR-239](#adr-239--use-the-applicable-purchase-ceiling-as-the-synthetic-buy-limit) establish the applicable caller-supplied ceiling and hypothetical limit. Chunk 238 was published at `c05f9df9f6bc4ce7203f936c76b241f4bbf84c07` (tag `chunk-238`). It displays the hypothetical cost at that limit in the opt-in CLI. Both qualifying forecast runs at that base return only the independent SELL.
 
@@ -3695,3 +3695,5 @@ The [commercial result](DATA_CONTRACTS.md#planned-pricing--sales-commercial-resu
 **Responsibilities.** Alex owns this policy decision. The offline caller supplies evidence, the assessment computes expected margin from the forecast, the strategy returns the proposal tuple, the immutable handoff carries it, and the CLI renders it. The coverage callback reports one finding independently of the two proposals. The [future acceptance criteria](TESTING_STRATEGY.md#chunk-239-future-acceptance-for-the-offline-coverage-buy) distinguish the actual opt-in CLI's 42.00 AMD/MWh forecast from the paired Python walkthrough and renderer checks.
 
 **Scope.** Neither margin sign nor the forecast crossing the cap suppresses the BUY in these two cases. Other forecasts, positions, and markets remain outside this decision. Absent or nonmatching position evidence leaves no basis for this coverage BUY under ADR-236. A qualifying position without an applicable cap retains its sizing and has an undetermined limit and full-coverage cost. Fallback pricing and missing-cap creation policy remain open. This decision grants no submission, execution, fill, or settlement authority.
+
+**Offline implementation.** Chunk 240 (local/unpublished pending Architect review) appends the coverage BUY only for the two approved examples. Other inputs retain the independent SELL and existing coverage evidence semantics. See [Chunk 240 validation](TESTING_STRATEGY.md#chunk-240-offline-coverage-buy-validation).

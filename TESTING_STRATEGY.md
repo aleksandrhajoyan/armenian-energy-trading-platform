@@ -1596,12 +1596,55 @@ Chunk 238 (published at `c05f9df9f6bc4ce7203f936c76b241f4bbf84c07`, tag `chunk-2
 
 ## Chunk 239 future acceptance for the offline coverage BUY
 
-Chunk 239 is documentation-only and local/unpublished pending Architect review. [ADR-240](DECISIONS.md#adr-240--append-the-offline-coverage-buy-in-both-approved-forecast-cases) records Alex's decision. Published Chunk 238 returns only the independent SELL in both qualifying cases. The following expectations apply after a later implementation.
+Documentation-only Chunk 239 was published at `fae39d410f833692b86d41c83e1a7aaa127b80c8`, tag `chunk-239`. [ADR-240](DECISIONS.md#adr-240--append-the-offline-coverage-buy-in-both-approved-forecast-cases) records Alex's decision. Through Chunk 239, the published walkthrough returned only the independent SELL in both qualifying cases. The following acceptance criteria describe the approved implementation.
 
 - Use the existing paired Python walkthrough and renderer path. Supply the matching position and cap, both available by the inclusive 10:30 UTC cutoff. Change only the exact previous-day DAM observation for the 2026-10-01 16:00 UTC target between 42.00 and 49.00 AMD/MWh. For the 90.00 AMD sale, expect forecast purchase costs of 84.00 and 98.00 AMD and margins of +6.00 and −8.00 AMD, respectively. In both runs, verify the callback reports exactly one finding for 2 MWh over 16:00–17:00 UTC, sizing at 2.0 MW, and the 44.00 AMD/MWh ceiling. The hypothetical full-coverage cost is 88.00 AMD in both.
 - For each run, verify that the Python consumer receives the exact ordered two-element proposal tuple and bid objects returned by the strategy. Index 0 is the existing SELL with ID `fixture-bid-proposal`, 5.0 MW at 46.00 AMD/MWh. Index 1 is a BUY with a distinct ID, 2.0 MW at 44.00 AMD/MWh. Both bids use the 16:00 UTC delivery timestamp. Verify the callback count independently of the proposal count.
 - Both paired renderer outputs have five lines in order. The header reports `2 proposal(s)`, the margin line shows the corresponding signed amount, the existing SELL line appears first among proposals, `Fixture proposal: BUY 2.0 MW | delivery 2026-10-01 16:00 UTC | limit 44.00 AMD/MWh` follows, and the existing coverage line with the 88.00 AMD cost appears once at the end. The actual `--show-coverage` CLI supplies matching evidence and uses the 42.00 AMD/MWh forecast. Exercise the 49.00 AMD/MWh case through the paired Python walkthrough and renderer path.
 - The ordinary default CLI supplies no strategy position or cap and registers no coverage callback. Verify its existing three lines with count 1, margin +6.00 AMD, and the SELL. With absent or nonmatching position evidence and an observer, verify an absent finding and no coverage BUY. With a qualifying position and no applicable cap, verify the 2 MWh finding and 2 MW sizing, with undetermined ceiling, limit, and full-coverage cost. ADR-240 leaves missing-cap creation policy and fallback pricing outside its scope.
+
+## Chunk 240 offline coverage BUY validation
+
+Chunk 240 is local/unpublished pending Architect review. The paired walkthrough exercises the real fixture strategy at both approved forecasts, the ordered proposal tuple and bid identity, one finding per observed run, and the complete renderer output. A separate 42.00 AMD/MWh call verifies that timely evidence at 10:29 UTC produces the two proposals without an observer. The 43.00 AMD/MWh cap, 45.00 AMD/MWh forecast, and 3 MWh position each preserve the SELL-only return and still report coverage. The 43.00 AMD/MWh cap applies and displays a hypothetical cost of 86.00 AMD for 2 MWh.
+
+PowerShell ran the following commands from the checkout root using `.\.venv\Scripts\python.exe` for each `python` command shown. It cleared process-local Qdrant overrides and the four live integration flags while using `src` as `PYTHONPATH`. It restored and verified the original values in `finally`, including entries that began unset. The exact-output CLI rerun also used UTF-8 capture and restored the original encoding settings.
+
+| Command | Observed result |
+| --- | --- |
+| `python -m pytest -q tests/unit/api/test_proposal_walkthrough.py` | 24 passed |
+| `python -m pytest -q tests/unit -k 'trading_strategy or portfolio_risk or risk_and_bid'` | 299 passed, 3,491 deselected, 1 warning |
+| `python -m pytest -q tests/architecture` | 1,999 passed |
+| `python -m pytest -q -rs` | 5,789 passed, 38 skipped, 1 warning |
+| `python -m ruff check .` | Passed |
+| `python -m ruff format --check .` | 748 files already formatted |
+| `python -m mypy src` | Passed, 260 source files |
+| `python -m mypy --strict scripts/run_proposal_walkthrough.py tests/unit/api/test_proposal_walkthrough.py` | Passed, 2 files |
+| `uv lock --check --offline` | Passed, resolved 82 packages |
+| `git --no-optional-locks diff --check` and `git --no-optional-locks diff --cached --check` | Both exited 0. Git reported LF-to-CRLF normalization notices for the two Python files, whose working-tree line endings remained LF. |
+
+Before implementation, `python -m pytest -q tests/unit/api/test_proposal_walkthrough.py::test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_observation` first exited 4 in the workspace sandbox because access to the installed `pydantic-core` DLL was denied. The same offline command with local execution access then reached the assertion and exited 1 because the real tuple held only the SELL. After the fixture change it exited 0 with 1 passed.
+
+The first focused `python -m ruff check scripts/run_proposal_walkthrough.py tests/unit/api/test_proposal_walkthrough.py` and `python -m ruff format --check --diff scripts/run_proposal_walkthrough.py tests/unit/api/test_proposal_walkthrough.py` attempts could not start Ruff in the workspace sandbox. With local execution access the lint check reported four overlong test lines, and the format check reported one file needing reformatting. The repository-wide lint and format checks above passed after those four lines were wrapped.
+
+The related regression selection and full pytest each reported one Starlette `testclient.py:53` warning for the deprecated `anyio.abc.BlockingPortal` alias. The full run skipped 14 Redis, 2 n8n, 10 Qdrant, and 12 PostgreSQL live integration cases because their opt-in environment flags were unset.
+
+`python scripts/run_proposal_walkthrough.py` exited 0 and printed
+
+```text
+Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)
+Synthetic position margin: +6.00 AMD
+Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh
+```
+
+`python scripts/run_proposal_walkthrough.py --show-coverage` exited 0 and printed the following on the UTF-8 rerun. Both CLI modes had exited 0 on the first run. The first capture displayed a replacement character for the interval dash.
+
+```text
+Offline fixture workflow fixture-proposal-workflow: 2 proposal(s)
+Synthetic position margin: +6.00 AMD
+Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh
+Fixture proposal: BUY 2.0 MW | delivery 2026-10-01 16:00 UTC | limit 44.00 AMD/MWh
+Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | 2026-10-01 16:00–17:00 UTC | purchase ceiling 44.00 AMD/MWh | full coverage cost at hypothetical BUY limit 88.00 AMD
+```
 
 ## CI expectations (future)
 

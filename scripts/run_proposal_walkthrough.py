@@ -289,6 +289,30 @@ class _PurchaseCoverageFinding:
     purchase_ceiling: EnergyPrice | None = None
 
 
+def _delivery_interval_hours(start: datetime, end: datetime) -> Decimal:
+    elapsed = end.astimezone(UTC) - start.astimezone(UTC)
+    return Decimal(elapsed // timedelta(microseconds=1)) / Decimal(3_600_000_000)
+
+
+def _is_approved_coverage_buy(
+    position: _SyntheticPosition, point: PriceForecastPoint, ceiling: EnergyPrice
+) -> bool:
+    return (
+        position.obligation_id == "fixture-sale-obligation"
+        and position.workflow_id == "fixture-proposal-workflow"
+        and position.seller_id == "fixture-seller"
+        and position.seller_portfolio_id == "fixture-portfolio"
+        and position.market_id == "fixture-market"
+        and position.interval_start == _DELIVERY_AT
+        and position.interval_end == _DELIVERY_AT + timedelta(hours=1)
+        and position.sale_price.currency == "AMD"
+        and position.sale_price.amount_per_mwh == Decimal("45.00")
+        and position.committed_mwh == position.outstanding_purchase_mwh == Decimal("2")
+        and ceiling.amount_per_mwh == Decimal("44.00")
+        and point.price.amount_per_mwh in (Decimal("42.00"), Decimal("49.00"))
+    )
+
+
 class _FixtureBidPort:
     def __init__(
         self,
@@ -305,16 +329,17 @@ class _FixtureBidPort:
 
     async def propose_bids(self, *, request: TradingStrategyBidRequest) -> tuple[MarketBid, ...]:
         position = self._strategy_position
-        finding = None
-        if (
-            position is not None
-            and _matching_dam_point(
+        point = (
+            _matching_dam_point(
                 position=position, proposal_cutoff=self._proposal_cutoff, request=request
             )
-            is not None
-        ):
+            if position is not None
+            else None
+        )
+        finding = None
+        purchase_ceiling = None
+        if position is not None and point is not None:
             cap = self._purchase_cap
-            purchase_ceiling = None
             if (
                 cap is not None
                 and cap.obligation_id == position.obligation_id
@@ -334,16 +359,32 @@ class _FixtureBidPort:
         if self._observe_purchase_coverage is not None:
             self._observe_purchase_coverage(finding)
 
-        return (
-            MarketBid(
-                bid_id="fixture-bid-proposal",
-                created_at=self._proposal_cutoff,
-                delivery_timestamp=_DELIVERY_AT,
-                side=BidSide.SELL,
-                quantity_mw=5.0,
-                limit_price=EnergyPrice(amount_per_mwh=Decimal("46.00"), currency="AMD"),
-            ),
+        sell = MarketBid(
+            bid_id="fixture-bid-proposal",
+            created_at=self._proposal_cutoff,
+            delivery_timestamp=_DELIVERY_AT,
+            side=BidSide.SELL,
+            quantity_mw=5.0,
+            limit_price=EnergyPrice(amount_per_mwh=Decimal("46.00"), currency="AMD"),
         )
+        if (
+            position is None
+            or point is None
+            or purchase_ceiling is None
+            or not _is_approved_coverage_buy(position, point, purchase_ceiling)
+        ):
+            return (sell,)
+
+        hours = _delivery_interval_hours(position.interval_start, position.interval_end)
+        buy = MarketBid(
+            bid_id="fixture-coverage-buy-proposal",
+            created_at=self._proposal_cutoff,
+            delivery_timestamp=point.target_timestamp,
+            side=BidSide.BUY,
+            quantity_mw=float(position.outstanding_purchase_mwh / hours),
+            limit_price=purchase_ceiling,
+        )
+        return (sell, buy)
 
 
 def _ingestion_plan() -> ParallelIngestionPlan:
@@ -533,8 +574,7 @@ def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
 
     start = finding.interval_start.astimezone(UTC)
     end = finding.interval_end.astimezone(UTC)
-    elapsed_microseconds = (end - start) // timedelta(microseconds=1)
-    hours = Decimal(elapsed_microseconds) / Decimal(3_600_000_000)
+    hours = _delivery_interval_hours(start, end)
     energy = finding.outstanding_purchase_mwh
     average_mw = energy / hours
     ceiling = finding.purchase_ceiling
