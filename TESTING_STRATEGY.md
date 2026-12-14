@@ -1488,7 +1488,7 @@ Change only the decision's `workflow_id` between the two cases. The [ADR-231 cas
 
 ### Chunk 245 offline CONTRACT completion validation
 
-Chunk 245 (local/unpublished pending Architect review) exercises `continue_to_ingestion` in [the application unit tests](tests/unit/application/orchestration/test_contract_completion.py) using the existing qualifier and a recording regulatory reader. Both identity rows read `fixture-proposal-workflow`. The foreign decision returns the original state with zero handler calls. The matching decision delegates once to the injected offline handler with a new `INGESTION/RUNNING` snapshot that changes only the phase, and returns the exact handler result. The published graph routing and standalone walkthrough retain their existing tests.
+Chunk 245 (published at `31df041ab55472eac7280a327ba1635f5c3eb708`, tag `chunk-245`) exercises `continue_to_ingestion` in [the application unit tests](tests/unit/application/orchestration/test_contract_completion.py) using the existing qualifier and a recording regulatory reader. Both identity rows read `fixture-proposal-workflow`. The foreign decision returns the original state with zero handler calls. The matching decision delegates once to the injected offline handler with a new `INGESTION/RUNNING` snapshot that changes only the phase, and returns the exact handler result. The published graph routing and standalone walkthrough retain their existing tests.
 
 The remaining continuation cases cover absent and negative decisions, absent and foreign commercial results, a successful empty regulatory read, an absent regulatory key, a separate read exception, and invalid starting phase and status. They observe zero handler calls. Ordinary stops return the original snapshot, and the two read failures propagate the original exception objects. The decision record tests reject a blank workflow ID and missing or implicit outcomes.
 
@@ -1502,6 +1502,21 @@ The initial focused comparison failed because the new module was absent, then pa
 After amendment, both named nodes and all 13 focused cases passed. The final pytest selection passed 172 tests across the two named nodes, the focused module, and Pricing & Sales, regulatory reader, continuation, state, graph, ingestion, and walkthrough regressions. `pytest -q --tb=short tests/architecture` passed 1,999 tests. Full `pytest -q -rs --tb=short` passed 5,806 tests with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. Both PowerShell runs used the existing virtual environment with the pytest cache provider disabled, and restored and verified all 11 process variables in `finally`, including initially unset entries.
 
 Ruff lint and the format check passed on rerun after formatting the edited Python lines. Strict mypy passed for 266 source and edited test files using the Windows null cache path. `uv --no-cache lock --check --offline` passed and resolved 82 packages.
+
+### Chunk 246 offline CONTRACT-to-ingestion step validation
+
+Chunk 246 is local/unpublished pending Architect review. The [parametrized test](tests/unit/application/orchestration/test_contract_completion.py) calls the published `continue_to_ingestion` with the bound `ParallelIngestionWorkflowStep.run`. Each row starts with a fresh `InMemoryParallelIngestionWorkflowContext` and fresh call records. The target workflow, `CONTRACT/RUNNING` snapshot, populated regulatory constraint, qualifying commercial result, positive decision outcome, and prepared ingestion plan are equivalent across rows. Only the decision's `workflow_id` varies.
+
+| Decision workflow ID | Observed behavior |
+| --- | --- |
+| Foreign | The regulatory reader receives the target ID once. The continuation returns the original snapshot by identity. Plan resolution and executor calls are both zero. `get_success` for the target raises `ResourceNotFoundError`. |
+| Target | The regulatory reader and real plan resolver each receive the target ID once. The recording executor is awaited once with the exact plan. `get_success` returns the exact success object it supplied, with all five record tuples empty. The continuation returns a distinct `INGESTION/RUNNING` snapshot that differs from the input only in phase. |
+
+The test covers the direct application call through the recorded result. The executor is an offline stub. The published graph applies the later `FORECASTING/RUNNING` transition, and the ADR-230 walkthrough exercises that route in its own regression tests.
+
+PowerShell validation passed both named parameter rows, all 15 CONTRACT completion tests, and 83 ingestion step, in-memory context, graph, and walkthrough regressions. The architecture suite passed 1,999 tests. Full pytest passed 5,808 tests with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. The PowerShell runs restored and verified all 12 process variables in `finally`, including the Qdrant settings, live integration flags, and `PYTHONPATH`. All 12 were initially unset.
+
+The initial sandboxed pytest and Ruff attempts were blocked by local DLL or executable access. With local execution access both parameter rows passed, and the focused Ruff checks flagged import wrapping. Repository-wide lint and formatting passed after wrapping the two imports. Strict mypy passed on 264 files, including the edited test, with a temporary cache after the installed version rejected `NUL`. The offline uv lock check resolved 82 packages. Both Git whitespace checks passed.
 
 ## Planned pre-bid commercial evidence acceptance case
 

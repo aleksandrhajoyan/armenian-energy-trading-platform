@@ -12,6 +12,12 @@ from energy_trading.application.orchestration.contract_completion import (
     ContractCompletionDecision,
     continue_to_ingestion,
 )
+from energy_trading.application.orchestration.parallel_ingestion import (
+    ParallelIngestionExecutionPort,
+)
+from energy_trading.application.orchestration.parallel_ingestion_workflow import (
+    ParallelIngestionWorkflowStep,
+)
 from energy_trading.application.orchestration.state import (
     WorkflowPhase,
     WorkflowState,
@@ -21,6 +27,13 @@ from energy_trading.application.pricing_and_sales import qualify_synthetic_sale
 from energy_trading.domain.models.pricing_and_sales import (
     PricingAndSalesResult,
     SyntheticSaleEvidence,
+)
+from energy_trading.infrastructure.orchestration.parallel_ingestion_context import (
+    InMemoryParallelIngestionWorkflowContext,
+)
+from tests.unit.application.orchestration.test_parallel_ingestion import _plan as _ingestion_plan
+from tests.unit.application.orchestration.test_parallel_ingestion import (
+    _success as _empty_ingestion,
 )
 from tests.unit.domain._factories import constraint, diagnostic
 
@@ -121,6 +134,64 @@ async def test_decision_identity_controls_ingestion_entry(
     run_ingestion.assert_awaited_once_with(expected_ingestion)
     assert state == original_snapshot
     assert continued is handler_result
+
+
+@pytest.mark.parametrize(
+    "decision_workflow_id",
+    [
+        pytest.param(_OTHER_WORKFLOW_ID, id="foreign-decision"),
+        pytest.param(_WORKFLOW_ID, id="target-decision"),
+    ],
+)
+async def test_decision_identity_controls_real_ingestion_step(
+    state: WorkflowState,
+    regulatory_reader: _RegulatoryReader,
+    commercial_result: PricingAndSalesResult,
+    decision_workflow_id: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_snapshot = replace(state)
+    plan = _ingestion_plan()
+    success = _empty_ingestion()
+    context = InMemoryParallelIngestionWorkflowContext({state.workflow_id: plan})
+    resolve_plan = AsyncMock(wraps=context.resolve_plan)
+    monkeypatch.setattr(context, "resolve_plan", resolve_plan)
+    executor = AsyncMock(spec=ParallelIngestionExecutionPort)
+    executor.execute.return_value = success
+    step = ParallelIngestionWorkflowStep(context=context, executor=executor)
+
+    returned = await continue_to_ingestion(
+        state,
+        regulatory_reader=regulatory_reader,
+        commercial_result=commercial_result,
+        decision=ContractCompletionDecision(workflow_id=decision_workflow_id, outcome="positive"),
+        run_ingestion=step.run,
+    )
+
+    assert regulatory_reader.calls == [state.workflow_id]
+    assert state == original_snapshot
+    assert state.phase is WorkflowPhase.CONTRACT
+    assert state.status is WorkflowStatus.RUNNING
+    if decision_workflow_id == _OTHER_WORKFLOW_ID:
+        assert returned is state
+        resolve_plan.assert_not_called()
+        executor.execute.assert_not_called()
+        with pytest.raises(ResourceNotFoundError):
+            await context.get_success(workflow_id=state.workflow_id)
+        return
+
+    resolve_plan.assert_awaited_once_with(state.workflow_id)
+    executor.execute.assert_awaited_once_with(plan)
+    assert executor.execute.await_args.args[0] is plan
+    recorded = await context.get_success(workflow_id=state.workflow_id)
+    assert recorded is success
+    assert recorded.weather_and_renewable_forecast.records == ()
+    assert recorded.hydro_resources.records == ()
+    assert recorded.generation_availability.records == ()
+    assert recorded.news_intelligence.records == ()
+    assert recorded.market_monitoring.records == ()
+    assert returned is not state
+    assert returned == replace(original_snapshot, phase=WorkflowPhase.INGESTION)
 
 
 @pytest.mark.parametrize(
