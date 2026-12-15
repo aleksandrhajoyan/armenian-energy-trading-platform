@@ -365,6 +365,12 @@ The async `continue_to_ingestion` takes the target `WorkflowState` and keyword-o
 
 Published Chunk 246 [validates the existing callable contract](TESTING_STRATEGY.md#chunk-246-offline-contract-to-ingestion-step-validation) with `ParallelIngestionWorkflowStep.run` passed directly as `run_ingestion`.
 
+The test-only [Chunk 247 regression](TESTING_STRATEGY.md#chunk-247-offline-ingestion-executor-failure) is published at `6e7cddb8b39f3d4bdd66a2655828433a6248a522`, tag `chunk-247`. The direct handler propagates the executor's exact exception group and the public success read for the fresh target raises `ResourceNotFoundError`.
+
+#### Graph delegation for the first decision-aware offline scenario
+
+Documentation-only Chunk 248 is local/unpublished pending Architect review. [ADR-248](DECISIONS.md#adr-248--the-first-decision-aware-offline-caller-delegates-ingestion-to-the-graph) specifies a future handler for the existing `Callable[[WorkflowState], Awaitable[WorkflowState]]` boundary. After authorization the handler receives the `INGESTION/RUNNING` snapshot, awaits the bound compiled graph's `ainvoke(state)` once, and returns a `WorkflowState` reconstructed from the entire returned field dictionary. The continuation returns that snapshot, including `INGESTION/FAILED` for a supported grouped failure handled by the graph. Ordinary stops return the original snapshot with zero graph invocations. See the [future acceptance cases](TESTING_STRATEGY.md#chunk-248-future-acceptance-for-decision-aware-graph-delegation).
+
 ### Synthetic pre-bid position
 
 Published Chunk 227 records one caller-supplied Pricing & Sales fixture under [ADR-235](DECISIONS.md#adr-235--synthetic-pre-bid-position-for-one-delivery-interval). The worked example uses the two DAM forecast amounts from published Chunk 226's exact-lag acceptance case.
