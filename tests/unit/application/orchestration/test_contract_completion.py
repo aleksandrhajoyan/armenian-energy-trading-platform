@@ -1,7 +1,8 @@
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import UTC, date, datetime
+from functools import partial
 from typing import Literal
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from pydantic import ValidationError
@@ -13,10 +14,15 @@ from energy_trading.application.errors import (
     InvalidRequestError,
     ResourceNotFoundError,
 )
+from energy_trading.application.orchestration import graph
 from energy_trading.application.orchestration.contract_completion import (
     ContractCompletionDecision,
     continue_to_ingestion,
 )
+from energy_trading.application.orchestration.forecasting_failure_runtime_handling import (
+    ForecastingFailureRuntimeHandlingService,
+)
+from energy_trading.application.orchestration.forecasting_workflow import ForecastingWorkflowStep
 from energy_trading.application.orchestration.parallel_ingestion import (
     ParallelIngestionExecutionPort,
 )
@@ -25,6 +31,9 @@ from energy_trading.application.orchestration.parallel_ingestion_agent_failure i
 )
 from energy_trading.application.orchestration.parallel_ingestion_workflow import (
     ParallelIngestionWorkflowStep,
+)
+from energy_trading.application.orchestration.regulatory_intelligence_workflow_node import (
+    RegulatoryIntelligenceWorkflowNodeAdapter,
 )
 from energy_trading.application.orchestration.state import (
     WorkflowPhase,
@@ -42,6 +51,10 @@ from energy_trading.infrastructure.orchestration.parallel_ingestion_context impo
 from tests.unit.application.orchestration.test_parallel_ingestion import _plan as _ingestion_plan
 from tests.unit.application.orchestration.test_parallel_ingestion import (
     _success as _empty_ingestion,
+)
+from tests.unit.application.orchestration.test_parallel_ingestion_failure_runtime_handling import (
+    _chained_failure,
+    _real_runtime_service,
 )
 from tests.unit.domain._factories import constraint, diagnostic
 
@@ -232,6 +245,80 @@ async def test_executor_failure_propagates_without_recording_ingestion_success(
     assert raised.value is failure_group
     with pytest.raises(ResourceNotFoundError):
         await context.get_success(workflow_id=state.workflow_id)
+
+
+@pytest.mark.parametrize(
+    "expected_phase, expected_status",
+    [
+        pytest.param(WorkflowPhase.FORECASTING, WorkflowStatus.RUNNING, id="success"),
+        pytest.param(WorkflowPhase.INGESTION, WorkflowStatus.FAILED, id="handled-failure"),
+    ],
+)
+async def test_decision_aware_graph_delegation(
+    state: WorkflowState,
+    regulatory_reader: _RegulatoryReader,
+    commercial_result: PricingAndSalesResult,
+    expected_phase: WorkflowPhase,
+    expected_status: WorkflowStatus,
+) -> None:
+    plan = _ingestion_plan()
+    success = _empty_ingestion()
+    context = InMemoryParallelIngestionWorkflowContext({state.workflow_id: plan})
+    executor = AsyncMock(spec=ParallelIngestionExecutionPort)
+    executor.execute.return_value = success
+    if expected_status is WorkflowStatus.FAILED:
+        failure = _chained_failure(
+            AgentName.WEATHER_AND_RENEWABLE_FORECAST,
+            DependencyUnavailableError("Weather source unavailable."),
+        )
+        executor.execute.side_effect = ExceptionGroup("Phase 2 ingestion failed", [failure])
+
+    forecasting_step = AsyncMock(spec=ForecastingWorkflowStep)
+    compiled = graph.build_workflow_graph(
+        regulatory_intelligence_node=AsyncMock(spec=RegulatoryIntelligenceWorkflowNodeAdapter),
+        parallel_ingestion_step=ParallelIngestionWorkflowStep(context=context, executor=executor),
+        parallel_ingestion_failure_runtime_handler=_real_runtime_service(),
+        forecasting_step=forecasting_step,
+        forecasting_failure_runtime_handler=AsyncMock(
+            spec=ForecastingFailureRuntimeHandlingService
+        ),
+    )
+    invoke_graph = compiled.ainvoke
+    payloads: list[dict[str, object]] = []
+
+    async def observe_graph(authorized_state: WorkflowState) -> dict[str, object]:
+        payload: dict[str, object] = await invoke_graph(authorized_state)
+        payloads.append(payload)
+        return payload
+
+    with patch.object(compiled, "ainvoke", side_effect=observe_graph) as graph_invoke:
+        returned = await continue_to_ingestion(
+            state,
+            regulatory_reader=regulatory_reader,
+            commercial_result=commercial_result,
+            decision=ContractCompletionDecision(workflow_id=state.workflow_id, outcome="positive"),
+            run_ingestion=partial(graph.run_ingestion_graph, compiled),
+        )
+
+    assert regulatory_reader.calls == [state.workflow_id]
+    graph_invoke.assert_awaited_once_with(replace(state, phase=WorkflowPhase.INGESTION))
+    executor.execute.assert_awaited_once_with(plan)
+    assert executor.execute.await_args.args[0] is plan
+    forecasting_step.run.assert_not_called()
+
+    (payload,) = payloads
+    returned_fields = {field.name: getattr(returned, field.name) for field in fields(WorkflowState)}
+    assert payload.keys() == returned_fields.keys()
+    assert returned_fields == payload
+    assert returned.phase is expected_phase
+    assert returned.status is expected_status
+    assert returned.diagnostics == state.diagnostics
+
+    if expected_status is WorkflowStatus.FAILED:
+        with pytest.raises(ResourceNotFoundError):
+            await context.get_success(workflow_id=state.workflow_id)
+    else:
+        assert await context.get_success(workflow_id=state.workflow_id) is success
 
 
 @pytest.mark.parametrize(

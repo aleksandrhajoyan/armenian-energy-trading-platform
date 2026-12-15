@@ -243,7 +243,9 @@ def _identifier_names(path: Path) -> set[str]:
             names.add(node.name)
         elif isinstance(node, ast.ClassDef):
             names.add(node.name)
-            names.update(param.name for param in node.type_params)
+            for param in node.type_params:
+                assert isinstance(param, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple)
+                names.add(param.name)
     return names
 
 
@@ -428,7 +430,7 @@ def test_graph_delegates_to_published_transition_without_reimplementing_policy()
     assert "forecasting_success_transition" in string_constants
     transition_calls = 0
     replace_calls = 0
-    constructed_states = 0
+    constructed_states: list[ast.Call] = []
     for node in ast.walk(parsed):
         if not isinstance(node, ast.Call):
             continue
@@ -441,11 +443,27 @@ def test_graph_delegates_to_published_transition_without_reimplementing_policy()
             replace_calls += 1
         elif isinstance(func, ast.Attribute) and func.attr == "replace":
             replace_calls += 1
-        elif isinstance(func, ast.Name) and func.id == "WorkflowState":
-            constructed_states += 1
+        elif _attr_name(func) == "WorkflowState":
+            constructed_states.append(node)
     assert transition_calls == 1
     assert replace_calls == 0
-    assert constructed_states == 0
+    assert len(constructed_states) == 1
+    (constructor,) = constructed_states
+    (adapter,) = (
+        node
+        for node in parsed.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "run_ingestion_graph"
+    )
+    adapter_body = {node for statement in adapter.body for node in ast.walk(statement)}
+    assert constructor in adapter_body
+    assert not any(
+        constructor in ast.walk(node)
+        for node in adapter_body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))
+    )
+    assert constructor.args == []
+    assert len(constructor.keywords) == 1
+    assert constructor.keywords[0].arg is None
     identifiers = _identifier_names(GRAPH_MODULE)
     assert "replace" not in identifiers
     assert "RISK_AND_BID" not in graph_source

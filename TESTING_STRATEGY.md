@@ -1526,14 +1526,46 @@ The first run to reach the assertions passed against the published implementatio
 
 ### Chunk 248 future acceptance for decision-aware graph delegation
 
-Documentation-only Chunk 248 is local/unpublished pending Architect review. These [ADR-248](DECISIONS.md#adr-248--the-first-decision-aware-offline-caller-delegates-ingestion-to-the-graph) specifications await implementation of the graph-backed handler and the composed acceptance tests.
+Published documentation-only Chunk 248 specifies the acceptance cases for [ADR-248](DECISIONS.md#adr-248--the-first-decision-aware-offline-caller-delegates-ingestion-to-the-graph). The cases below describe the approved behavior.
 
 Both cases start with `fixture-proposal-workflow` at `CONTRACT/RUNNING`, populated regulatory constraints for that target, the same qualifying commercial evidence and matching positive operator decision, and the same prepared ingestion plan. Use a fresh in-memory ingestion context and fresh graph, ingestion executor, and forecasting call records for each case. At the graph boundary observe one `ainvoke` await with the authorized snapshot, which preserves all input fields except `phase` advancing to `INGESTION`. At the ingestion executor boundary observe one `execute` await with the exact prepared plan object. Compare the returned `WorkflowState` with the full graph field dictionary, including identity, delivery date, correlation ID, and diagnostics.
 
 1. **Success.** The executor returns a success aggregate. The target's public `get_success(workflow_id=...)` returns the recorded aggregate. The caller receives the reconstructed `FORECASTING/RUNNING` snapshot with all graph result fields, and forecasting executes zero times during that invocation.
 2. **Handled failure.** The executor raises a supported exception group with one attributed ingestion failure and the existing graph handler applies `FAIL`. The caller receives the reconstructed `INGESTION/FAILED` snapshot with all graph result fields. The target's public `get_success(workflow_id=...)` raises `ResourceNotFoundError`, and forecasting executes zero times. The existing propagation of ordinary non-group exceptions continues to apply. The ADR-230 walkthrough retains its own conversion of a returned failed state to `InvalidRequestError`.
 
-The public success read verifies the record, while the executor observation establishes the count. Published evidence covers [one generic handler delegation](tests/unit/application/orchestration/test_contract_completion.py#L132), [direct-step success](tests/unit/application/orchestration/test_contract_completion.py#L191), [direct-step exception identity and absent success](tests/unit/application/orchestration/test_contract_completion.py#L221), and the walkthrough's [explicit graph entry and full-snapshot handoff](tests/unit/api/test_proposal_walkthrough.py#L187) and [handled failure](tests/unit/api/test_proposal_walkthrough.py#L809). The decision-aware graph composition remains future test coverage.
+The public success read verifies the record, while the executor observation establishes the count. Chunks 245–247 cover [generic handler delegation](tests/unit/application/orchestration/test_contract_completion.py), [direct-step success](#chunk-246-offline-contract-to-ingestion-step-validation), and [direct-step exception identity and absent success](#chunk-247-offline-ingestion-executor-failure). The ADR-230 walkthrough separately covers [explicit graph entry and full-snapshot handoff](tests/unit/api/test_proposal_walkthrough.py#L187) and [handled-failure conversion](tests/unit/api/test_proposal_walkthrough.py#L809).
+
+### Chunk 249 composed offline acceptance
+
+Chunk 249 is local/unpublished pending Architect review. The [two composed cases](tests/unit/application/orchestration/test_contract_completion.py) bind the graph adapter to the real continuation and observe the full payload from the compiled graph. Both rows assert one graph await, one executor await with the prepared plan by identity, zero forecasting-step calls, and a shallow comparison across the complete snapshot. The success row reads the exact aggregate. The handled-failure row uses the real `FAIL` path and observes an absent success through the public read.
+
+Before implementation both rows failed with `AttributeError` because `run_ingestion_graph` was absent. Both passed after implementation. The CONTRACT-completion module passed 18 tests, and the requested graph, regulatory graph wiring, ingestion step, in-memory context, and walkthrough selection passed 110 tests including that module.
+
+The architecture suite passed 1,998 tests and failed one historical assertion on both runs. `tests/architecture/test_forecasting_transition_boundary.py::test_graph_delegates_to_published_transition_without_reimplementing_policy` expected zero `WorkflowState` constructions across the graph module and observed one from the adapter's payload reconstruction. Full offline pytest reported 5,810 passed, the same one failure, 38 opt-in integration skips, and one Starlette `BlockingPortal` deprecation warning.
+
+The first format check requested an argument wrap. The first strict mypy run followed the imported graph-test helper module and reported 23 argument-type errors in that module. After switching to the existing runtime-handling test helpers and formatting the argument, Ruff lint and format passed and strict mypy passed on 264 files. The offline uv lock check resolved 82 packages. The PowerShell runs restored and verified all six process-local settings.
+
+### Chunk 249 architecture-test correction
+
+The named node reproduced the original failure before the correction: `assert constructed_states == 0` observed one constructor. The authorized amendment keeps the module-wide scan and every transition and policy assertion. It requires exactly one `WorkflowState` construction in the top-level async `run_ingestion_graph` body, outside nested helpers, with exactly one `**` expansion and no positional or explicit keyword arguments.
+
+The amended node passed. Isolated variants accepted the submitted reconstruction and a renamed payload variable. The guard rejected an extra constructor in a separate nested helper, a reconstruction moved into a nested helper, explicit phase and status overrides, an explicit-only keyword, and a positional argument. The first isolated run stopped because the import inspector expected paths under the repository source root. The rerun set the inspector's source root to the temporary fixture directory.
+
+Both ADR-248 rows passed, the CONTRACT-completion module passed 18 tests, and the requested regression selection passed 110 tests. The architecture suite passed 1,999 tests. Full offline pytest passed 5,811 tests with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning.
+
+Ruff lint and format, the offline uv lock check, and both Git whitespace checks passed. Strict mypy covering `src` and both changed Python tests checked 265 files and reported one existing `attr-defined` error at `test_forecasting_transition_boundary.py:246`. It reports that `type_param` has no attribute `name`. The same command with the published architecture test as a shadow file produced the same diagnostic. Each PowerShell validation run restored and verified all six process-local settings.
+
+### Chunk 249 strict-typing correction
+
+The earlier expanded strict-mypy check reported `"type_param" has no attribute "name" [attr-defined]` at the original line 246. The published architecture test reproduced the diagnostic as a shadow file. The local correction checks each class type parameter against the installed Python 3.12 AST's three concrete types, `TypeVar`, `ParamSpec`, and `TypeVarTuple`, before reading its name. The collector matched the original on all three parsed kinds and rejected an unexpected base node. The previously amended constructor guard is byte-identical to the revised candidate.
+
+The strict mypy rerun used this PowerShell command:
+
+```powershell
+& ./.venv/Scripts/python.exe -m mypy --strict --cache-dir "C:\Users\aleks\AppData\Local\Temp\AramCod39-chunk-249-final-6f57e8d19a80459aa492fcfc84f172e6\mypy-cache" src tests/unit/application/orchestration/test_contract_completion.py tests/architecture/test_forecasting_transition_boundary.py
+```
+
+It exited 0 with `Success: no issues found in 265 source files`. Both named architecture nodes and both ADR-248 acceptance rows passed. The agreed regression selection passed 110 tests and the architecture suite passed 1,999 tests. Full offline pytest passed 5,811 tests with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. Ruff lint and format, the offline uv lock check, and both Git whitespace checks passed. Each PowerShell validation run restored and verified all six process-local settings.
 
 ## Planned pre-bid commercial evidence acceptance case
 

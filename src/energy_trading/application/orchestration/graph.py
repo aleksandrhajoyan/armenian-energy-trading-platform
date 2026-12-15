@@ -271,3 +271,13 @@ def build_workflow_graph(
     )
     graph.add_edge(_FORECASTING_SUCCESS_TRANSITION_NODE, END)
     return graph.compile()
+
+
+async def run_ingestion_graph(
+    graph: CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState],
+    state: WorkflowState,
+    /,
+) -> WorkflowState:
+    """Run the bound graph once and reconstruct its complete snapshot."""
+    payload = await graph.ainvoke(state)
+    return WorkflowState(**payload)
