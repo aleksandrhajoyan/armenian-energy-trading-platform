@@ -3752,7 +3752,7 @@ Successful evidence production and `WorkflowStatus.RUNNING` cannot supply the op
 
 ## ADR-248 — The first decision-aware offline caller delegates ingestion to the graph
 
-**Status.** Alex approved graph delegation for the first decision-aware offline scenario. Documentation-only Chunk 248 is local/unpublished pending Architect review. The adapter awaits implementation. Its API name and file placement remain open.
+**Status.** Alex approved graph delegation for the first decision-aware offline scenario. Documentation-only Chunk 248 and the Chunk 249 adapter are published.
 
 **Authorization.** The scenario operator issues the explicit decision under [ADR-244](#adr-244--the-scenario-operator-issues-the-offline-contract-completion-decision). The existing `continue_to_ingestion` enforces [ADR-231](#adr-231--application-caller-owns-entry-into-ingestion) and ADR-244. It requires populated regulatory constraints read for the target workflow, a qualifying commercial result for that workflow, and a matching positive decision. An ordinary stop returns the original state object with zero graph invocations.
 
@@ -3764,4 +3764,16 @@ Running `ParallelIngestionWorkflowStep.run` first and then invoking the graph on
 
 **Acceptance.** The [future acceptance cases](TESTING_STRATEGY.md#chunk-248-future-acceptance-for-decision-aware-graph-delegation) specify the success and handled-failure outcomes and the observations required at both the graph and executor boundaries.
 
-**Implementation note.** Documentation-only Chunk 248 was published at `456691578e8965d30566a0b2ea1aa046346b2ec6` (tag `chunk-248`). Chunk 249 is local/unpublished pending Architect review. The selected adapter is `async run_ingestion_graph(graph, state, /) -> WorkflowState` in `src/energy_trading/application/orchestration/graph.py`. The offline acceptance caller binds the compiled graph with `functools.partial` and supplies the bound callable to `continue_to_ingestion`. See [Chunk 249 validation](TESTING_STRATEGY.md#chunk-249-composed-offline-acceptance).
+**Implementation note.** Documentation-only Chunk 248 was published at `456691578e8965d30566a0b2ea1aa046346b2ec6` (tag `chunk-248`). Chunk 249 was published at `9ee0f9c6dbabcc1d64f155eba347da0007324bce` (tag `chunk-249`). The adapter is `async run_ingestion_graph(graph, state, /) -> WorkflowState` in `src/energy_trading/application/orchestration/graph.py`. The offline acceptance caller binds the compiled graph with `functools.partial` and supplies the bound callable to `continue_to_ingestion`. See [Chunk 249 validation](TESTING_STRATEGY.md#chunk-249-composed-offline-acceptance).
+
+---
+
+## ADR-250 — Opt-in operator decision for the offline walkthrough
+
+**Status.** Alex approved the CLI mode. Chunk 250 is local/unpublished pending Architect review.
+
+**Decision.** Each invocation covers one synthetic delivery hour. `--decision-aware positive` and `--decision-aware negative` carry the scenario operator's explicit decision for the fixture workflow under [ADR-244](#adr-244--the-scenario-operator-issues-the-offline-contract-completion-decision). A bare `--decision-aware` represents an absent decision. Without the flag, both CLI outputs and the Python walkthrough entry point retain the published [ADR-230](#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result) behavior.
+
+**Execution.** The CLI holds the workflow, regulatory fixture, and timely synthetic prior confirmation at the original cutoff fixed. It uses the recorded result and the published commercial qualifier, then passes them with the separate decision to `continue_to_ingestion` and the [ADR-248](#adr-248--the-first-decision-aware-offline-caller-delegates-ingestion-to-the-graph) graph adapter. Authorized ingestion runs once. Its complete `FORECASTING/RUNNING` result starts the existing forecasting and hypothetical proposal path. `--show-coverage` retains the ordered SELL and BUY and the 88.00 AMD hypothetical full-coverage cost.
+
+**Stops.** An ordinary negative or absent decision emits a distinct explanation and exits successfully before ingestion. Incomplete fixture evidence follows an error path, and `INGESTION/FAILED` keeps the walkthrough's existing phase/status error. Invalid decision values use the parser's usage error. This decision grants permission to enter offline ingestion only. See the [CLI and validation evidence](TESTING_STRATEGY.md#chunk-250-decision-aware-offline-walkthrough).

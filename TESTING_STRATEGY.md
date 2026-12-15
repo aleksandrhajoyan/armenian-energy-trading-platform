@@ -1537,7 +1537,7 @@ The public success read verifies the record, while the executor observation esta
 
 ### Chunk 249 composed offline acceptance
 
-Chunk 249 is local/unpublished pending Architect review. The [two composed cases](tests/unit/application/orchestration/test_contract_completion.py) bind the graph adapter to the real continuation and observe the full payload from the compiled graph. Both rows assert one graph await, one executor await with the prepared plan by identity, zero forecasting-step calls, and a shallow comparison across the complete snapshot. The success row reads the exact aggregate. The handled-failure row uses the real `FAIL` path and observes an absent success through the public read.
+Chunk 249 is published at `9ee0f9c6dbabcc1d64f155eba347da0007324bce` (tag `chunk-249`). The [two composed cases](tests/unit/application/orchestration/test_contract_completion.py) bind the graph adapter to the real continuation and observe the full payload from the compiled graph. Both rows assert one graph await, one executor await with the prepared plan by identity, zero forecasting-step calls, and a shallow comparison across the complete snapshot. The success row reads the exact aggregate. The handled-failure row uses the real `FAIL` path and observes an absent success through the public read.
 
 Before implementation both rows failed with `AttributeError` because `run_ingestion_graph` was absent. Both passed after implementation. The CONTRACT-completion module passed 18 tests, and the requested graph, regulatory graph wiring, ingestion step, in-memory context, and walkthrough selection passed 110 tests including that module.
 
@@ -1566,6 +1566,85 @@ The strict mypy rerun used this PowerShell command:
 ```
 
 It exited 0 with `Success: no issues found in 265 source files`. Both named architecture nodes and both ADR-248 acceptance rows passed. The agreed regression selection passed 110 tests and the architecture suite passed 1,999 tests. Full offline pytest passed 5,811 tests with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. Ruff lint and format, the offline uv lock check, and both Git whitespace checks passed. Each PowerShell validation run restored and verified all six process-local settings.
+
+### Chunk 250 decision-aware offline walkthrough
+
+Chunk 250 is local/unpublished pending Architect review. [ADR-250](DECISIONS.md#adr-250--opt-in-operator-decision-for-the-offline-walkthrough) uses the published decision gate and graph adapter in the fixture CLI. Each run covers one synthetic delivery hour, 2026-10-01 16:00–17:00 UTC. Run from the repository root in PowerShell using the existing virtual environment.
+
+```powershell
+Set-Location -LiteralPath 'C:\AI_Energy_Platform_Aram'
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+$env:UV_OFFLINE = '1'
+$env:LANGSMITH_TRACING = 'false'
+$env:LANGCHAIN_TRACING_V2 = 'false'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+& .\.venv\Scripts\python.exe .\scripts\run_proposal_walkthrough.py
+& .\.venv\Scripts\python.exe .\scripts\run_proposal_walkthrough.py --show-coverage
+& .\.venv\Scripts\python.exe .\scripts\run_proposal_walkthrough.py --decision-aware positive
+& .\.venv\Scripts\python.exe .\scripts\run_proposal_walkthrough.py --decision-aware positive --show-coverage
+& .\.venv\Scripts\python.exe .\scripts\run_proposal_walkthrough.py --decision-aware negative
+& .\.venv\Scripts\python.exe .\scripts\run_proposal_walkthrough.py --decision-aware
+```
+
+All six commands exited 0 with empty stderr. The two legacy stdout streams matched fresh executions of the published Chunk 249 script byte for byte. The captures below are in command order.
+
+**Default, 190 bytes**
+
+```text
+Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)
+Synthetic position margin: +6.00 AMD
+Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh
+```
+
+**Coverage, 473 bytes**
+
+```text
+Offline fixture workflow fixture-proposal-workflow: 2 proposal(s)
+Synthetic position margin: +6.00 AMD
+Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh
+Fixture proposal: BUY 2.0 MW | delivery 2026-10-01 16:00 UTC | limit 44.00 AMD/MWh
+Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | 2026-10-01 16:00–17:00 UTC | purchase ceiling 44.00 AMD/MWh | full coverage cost at hypothetical BUY limit 88.00 AMD
+```
+
+**Positive, 241 bytes**
+
+```text
+CONTRACT decision: operator authorized ingestion.
+Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)
+Synthetic position margin: +6.00 AMD
+Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh
+```
+
+**Positive with coverage, 524 bytes**
+
+```text
+CONTRACT decision: operator authorized ingestion.
+Offline fixture workflow fixture-proposal-workflow: 2 proposal(s)
+Synthetic position margin: +6.00 AMD
+Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh
+Fixture proposal: BUY 2.0 MW | delivery 2026-10-01 16:00 UTC | limit 44.00 AMD/MWh
+Synthetic purchase coverage: fixture-sale-obligation | 2 MWh over 1 h | 2 MW | 2026-10-01 16:00–17:00 UTC | purchase ceiling 44.00 AMD/MWh | full coverage cost at hypothetical BUY limit 88.00 AMD
+```
+
+**Negative, 52 bytes**
+
+```text
+CONTRACT stopped: the operator declined ingestion.
+```
+
+**Absent decision, 53 bytes**
+
+```text
+CONTRACT stopped: the operator decision is missing.
+```
+
+The initial focused `pytest -q -p no:cacheprovider tests/unit/api/test_proposal_walkthrough.py -k decision_aware_cli` run exited 1 with four failures because the published parser rejected the new flag. The first implementation run exited 2 during collection because the evidence type was imported from an aggregate module that does not export it. With the canonical import corrected, all seven focused cases passed. The [positive cases](tests/unit/api/test_proposal_walkthrough.py) forward the real gate, exact-workflow regulatory read, graph, and fixture executor. They check the authorized graph input, one executor await, and the complete graph result as forecasting input. The stop cases verify distinct stdout and zero graph, executor, assessment, strategy, or rendering calls. Additional cases verify usage error for an invalid decision and distinguish incomplete regulatory or commercial evidence from an operator refusal.
+
+The walkthrough, CONTRACT-completion, graph, and proposal selection passed 213 tests. A PowerShell invocation error occurred before the first regression rerun started. The corrected rerun also passed 213 tests. The standalone architecture suite passed 1,999 tests. The first strict mypy run exited 1 with two argument-type errors at the sale evidence and CLI parser boundaries. The corrected strict run passed across 265 files. Ruff lint and format passed with 753 files formatted, and `uv lock --check --offline` resolved 82 packages. Both Git whitespace checks passed. PowerShell validation restored and verified the process-local settings, including the unset live integration flags.
+
+Full offline `pytest -q -rs -p no:cacheprovider` passed on both runs with 5,818 passed, 38 opt-in integration skips (14 Redis, 2 n8n, 10 Qdrant, 12 PostgreSQL), and one Starlette `BlockingPortal` deprecation warning. The final six CLI reruns matched the captures above byte for byte.
 
 ## Planned pre-bid commercial evidence acceptance case
 

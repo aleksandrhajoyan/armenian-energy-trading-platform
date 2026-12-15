@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from runpy import run_path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from langgraph.graph.state import CompiledStateGraph
@@ -16,6 +16,10 @@ from energy_trading.application.agents.base import AgentName
 from energy_trading.application.agents.portfolio_risk import PortfolioRiskAgent
 from energy_trading.application.agents.trading_strategy import TradingStrategyAgent
 from energy_trading.application.errors import InvalidRequestError
+from energy_trading.application.orchestration.contract_completion import (
+    ContractCompletionDecision,
+    continue_to_ingestion,
+)
 from energy_trading.application.orchestration.forecasting_executor import (
     ParallelForecastingExecutionService,
 )
@@ -112,6 +116,173 @@ def test_walkthrough_cli_displays_opt_in_coverage(capsys: pytest.CaptureFixture[
         f"{_FIXTURE_BUY_LINE}\n"
         f"{_FIXTURE_COVERAGE_LINE}\n"
     )
+
+
+@pytest.mark.parametrize("show_coverage", [False, True], ids=["default", "coverage"])
+def test_decision_aware_cli_positive_uses_the_authorized_graph_result(
+    show_coverage: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    invoke_graph = CompiledStateGraph.ainvoke
+    graph_runs: list[tuple[WorkflowState, dict[str, object]]] = []
+
+    async def observe_graph(
+        graph: CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState],
+        state: WorkflowState,
+    ) -> dict[str, object]:
+        payload: dict[str, object] = await invoke_graph(graph, state)
+        graph_runs.append((state, payload))
+        return payload
+
+    args = ["run_proposal_walkthrough.py", "--decision-aware", "positive"]
+    if show_coverage:
+        args.append("--show-coverage")
+    with (
+        patch("sys.argv", args),
+        patch.object(
+            walkthrough,
+            "continue_to_ingestion",
+            create=True,
+            new_callable=AsyncMock,
+            wraps=continue_to_ingestion,
+        ) as gate,
+        patch.object(CompiledStateGraph, "ainvoke", autospec=True, side_effect=observe_graph),
+        patch.object(
+            InMemoryRegulatoryIntelligenceWorkflowContext,
+            "get_result",
+            autospec=True,
+            side_effect=InMemoryRegulatoryIntelligenceWorkflowContext.get_result,
+        ) as regulatory_read,
+        patch.object(
+            walkthrough._FixtureIngestion,
+            "execute",
+            autospec=True,
+            side_effect=walkthrough._FixtureIngestion.execute,
+        ) as ingest,
+    ):
+        walkthrough._main()
+
+    (gate_call,) = gate.await_args_list
+    (contract_state,) = gate_call.args
+    assert contract_state.phase is WorkflowPhase.CONTRACT
+    assert contract_state.status is WorkflowStatus.RUNNING
+    assert gate_call.kwargs["decision"] == ContractCompletionDecision(
+        workflow_id=contract_state.workflow_id, outcome="positive"
+    )
+    commercial_result = gate_call.kwargs["commercial_result"]
+    assert commercial_result.workflow_id == contract_state.workflow_id
+    assert commercial_result.source_reference == "fixture-sale-obligation"
+    assert commercial_result.committed_mwh == 2
+    gate_read, proposal_read = regulatory_read.await_args_list
+    assert gate_read == proposal_read
+    assert gate_read.args[0] is gate_call.kwargs["regulatory_reader"]
+    assert gate_read.kwargs == {"workflow_id": contract_state.workflow_id}
+    (ingestion_input, ingestion_result), (forecast_input, _) = graph_runs
+    assert ingestion_input == replace(contract_state, phase=WorkflowPhase.INGESTION)
+    ingest.assert_awaited_once()
+    assert forecast_input.phase is WorkflowPhase.FORECASTING
+    assert forecast_input.status is WorkflowStatus.RUNNING
+    assert asdict(forecast_input) == ingestion_result
+    count = 2 if show_coverage else 1
+    expected = (
+        "CONTRACT decision: operator authorized ingestion.\n"
+        f"Offline fixture workflow fixture-proposal-workflow: {count} proposal(s)\n"
+        "Synthetic position margin: +6.00 AMD\n"
+        f"{_FIXTURE_PROPOSAL_LINE}\n"
+    )
+    if show_coverage:
+        expected += f"{_FIXTURE_BUY_LINE}\n{_FIXTURE_COVERAGE_LINE}\n"
+    assert capsys.readouterr().out == expected
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        ("negative", "CONTRACT stopped: the operator declined ingestion.\n"),
+        (None, "CONTRACT stopped: the operator decision is missing.\n"),
+    ],
+    ids=["negative", "absent"],
+)
+def test_decision_aware_cli_explains_stop_before_ingestion(
+    outcome: str | None, expected: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    args = ["run_proposal_walkthrough.py", "--show-coverage", "--decision-aware"]
+    if outcome is not None:
+        args.append(outcome)
+    with (
+        patch("sys.argv", args),
+        patch.object(
+            walkthrough,
+            "continue_to_ingestion",
+            create=True,
+            new_callable=AsyncMock,
+            wraps=continue_to_ingestion,
+        ) as gate,
+        patch.object(CompiledStateGraph, "ainvoke", autospec=True) as graph,
+        patch.object(walkthrough._FixtureIngestion, "execute", autospec=True) as ingest,
+        patch.object(PortfolioRiskAgent, "run", autospec=True) as assess,
+        patch.object(TradingStrategyAgent, "run", autospec=True) as propose,
+        patch.object(walkthrough, "_print_handoff", autospec=True) as render,
+        patch.object(walkthrough, "_print_purchase_coverage", autospec=True) as render_coverage,
+    ):
+        walkthrough._main()
+
+    (gate_call,) = gate.await_args_list
+    decision = gate_call.kwargs["decision"]
+    if outcome is None:
+        assert decision is None
+    else:
+        assert decision == ContractCompletionDecision(
+            workflow_id=gate_call.args[0].workflow_id, outcome="negative"
+        )
+    graph.assert_not_called()
+    ingest.assert_not_called()
+    assess.assert_not_called()
+    propose.assert_not_called()
+    render.assert_not_called()
+    render_coverage.assert_not_called()
+    assert capsys.readouterr().out == expected
+
+
+def test_decision_aware_cli_rejects_an_invalid_decision(capsys: pytest.CaptureFixture[str]) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware", "approve"]),
+        pytest.raises(SystemExit) as error,
+    ):
+        walkthrough._main()
+
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "invalid choice: 'approve'" in captured.err
+
+
+@pytest.mark.parametrize("missing_evidence", ["regulatory", "commercial"])
+def test_decision_aware_cli_keeps_evidence_failure_distinct_from_refusal(
+    missing_evidence: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    evidence_failure = (
+        patch.object(walkthrough._FixtureRegulatorySources, "infer", return_value=())
+        if missing_evidence == "regulatory"
+        else patch.object(walkthrough, "qualify_synthetic_sale", return_value=None)
+    )
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware", "negative"]),
+        evidence_failure,
+        patch.object(CompiledStateGraph, "ainvoke", autospec=True) as graph,
+        pytest.raises(InvalidRequestError, match="fixture evidence is incomplete"),
+    ):
+        walkthrough._main()
+
+    graph.assert_not_called()
+    assert capsys.readouterr().out == ""
 
 
 async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_handoff() -> None:

@@ -6,6 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
+from typing import Literal
 
 from energy_trading.api.composition.forecasting_failure_runtime import (
     build_forecasting_failure_runtime_handler,
@@ -65,12 +67,17 @@ from energy_trading.application.orchestration import (
     WorkflowStatus,
     build_workflow_graph,
 )
+from energy_trading.application.orchestration.contract_completion import (
+    ContractCompletionDecision,
+    continue_to_ingestion,
+)
 from energy_trading.application.orchestration.forecasting_initial_attempt_number_source import (
     InitialForecastingAttemptNumberSource,
 )
 from energy_trading.application.orchestration.forecasting_initial_failure_policy import (
     InitialForecastingFailurePolicy,
 )
+from energy_trading.application.orchestration.graph import run_ingestion_graph
 from energy_trading.application.orchestration.risk_and_bid_proposal_continuation import (
     continue_to_proposals,
 )
@@ -91,6 +98,7 @@ from energy_trading.application.ports.portfolio_risk_assessment import (
     PortfolioRiskAssessmentRequest,
 )
 from energy_trading.application.ports.trading_strategy_bid import TradingStrategyBidRequest
+from energy_trading.application.pricing_and_sales import qualify_synthetic_sale
 from energy_trading.domain.models import (
     BidSide,
     ConsumptionRecord,
@@ -103,6 +111,7 @@ from energy_trading.domain.models import (
     RegulatoryConstraint,
     RiskAssessment,
 )
+from energy_trading.domain.models.pricing_and_sales import SyntheticSaleEvidence
 from energy_trading.domain.value_objects import EnergyPrice, MoneyAmount
 from energy_trading.infrastructure.orchestration.forecasting_context import (
     InMemoryForecastingWorkflowContext,
@@ -467,8 +476,26 @@ async def run_proposal_walkthrough(
     observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None = None,
 ) -> RiskAndBidProposalHandoff:
     """Return the fixture handoff and optionally report the strategy's coverage finding."""
+    handoff = await _execute_walkthrough(
+        decision_outcome=None,
+        strategy_position=strategy_position,
+        purchase_cap=purchase_cap,
+        observe_purchase_coverage=observe_purchase_coverage,
+    )
+    assert handoff is not None  # The explicit ADR-230 route cannot return a decision stop.
+    return handoff
+
+
+async def _execute_walkthrough(
+    *,
+    decision_outcome: Literal["positive", "negative", "absent"] | None,
+    strategy_position: _SyntheticPosition | None,
+    purchase_cap: _SyntheticPurchaseCap | None,
+    observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None,
+) -> RiskAndBidProposalHandoff | None:
     state = _initial_workflow_state()
     workflow_id = state.workflow_id
+    position = _synthetic_position()
     ingestion_context = InMemoryParallelIngestionWorkflowContext({workflow_id: _ingestion_plan()})
     regulatory_context = InMemoryRegulatoryIntelligenceWorkflowContext(
         {workflow_id: RegulatoryIntelligenceWorkflowRequest(query_text="Fixture capacity", limit=1)}
@@ -505,9 +532,63 @@ async def run_proposal_walkthrough(
             policy=InitialForecastingFailurePolicy(),
         ),
     )
-    assessment_port = _FixtureAssessmentPort(
-        position=_synthetic_position(), proposal_cutoff=_PROPOSAL_CUTOFF
-    )
+    await regulatory_node.run(state)
+    if decision_outcome is None:
+        ingestion_payload = await graph.ainvoke(replace(state, phase=WorkflowPhase.INGESTION))
+        forecasting_state = WorkflowState(**ingestion_payload)
+    else:
+        commercial_result = qualify_synthetic_sale(
+            evidence=SyntheticSaleEvidence(
+                workflow_id=position.workflow_id,
+                seller_id=position.seller_id,
+                direction="SELL",
+                committed_mwh=float(position.committed_mwh),
+                delivery_start=position.interval_start,
+                delivery_end=position.interval_end,
+                source_reference=position.obligation_id,
+                first_available_at=position.first_available_at,
+                source_kind="prior_confirmation",
+            ),
+            proposal_cutoff=_PROPOSAL_CUTOFF,
+        )
+        decision = (
+            None
+            if decision_outcome == "absent"
+            else ContractCompletionDecision(workflow_id=workflow_id, outcome=decision_outcome)
+        )
+        forecasting_state = await continue_to_ingestion(
+            state,
+            regulatory_reader=regulatory_context,
+            commercial_result=commercial_result,
+            decision=decision,
+            run_ingestion=partial(run_ingestion_graph, graph),
+        )
+        if forecasting_state is state:
+            # Diagnose the gate's stop before printing an operator explanation.
+            regulatory_result = await regulatory_context.get_result(workflow_id=workflow_id)
+            if (
+                commercial_result is None
+                or commercial_result.workflow_id != workflow_id
+                or not regulatory_result.constraints
+            ):
+                raise InvalidRequestError("CONTRACT stopped: fixture evidence is incomplete.")
+            if decision_outcome == "positive":
+                raise InvalidRequestError("CONTRACT stopped despite a positive operator decision.")
+            return None
+
+    if (
+        forecasting_state.phase is not WorkflowPhase.FORECASTING
+        or forecasting_state.status is not WorkflowStatus.RUNNING
+    ):
+        message = (
+            "Expected ingestion graph result forecasting/running, got "
+            f"{forecasting_state.phase.value}/{forecasting_state.status.value}."
+        )
+        raise InvalidRequestError(message)
+
+    payload = await graph.ainvoke(forecasting_state)
+    returned_state = WorkflowState(**payload)
+    assessment_port = _FixtureAssessmentPort(position=position, proposal_cutoff=_PROPOSAL_CUTOFF)
     bid_port = _FixtureBidPort(
         strategy_position=strategy_position,
         purchase_cap=purchase_cap,
@@ -521,22 +602,6 @@ async def run_proposal_walkthrough(
     coordinator = RiskAndBidProposalExecutionService(
         forecast_reader=forecast_context, risk_service=risk_service, handoff_service=handoff_service
     )
-
-    await regulatory_node.run(state)
-    ingestion_payload = await graph.ainvoke(replace(state, phase=WorkflowPhase.INGESTION))
-    forecasting_state = WorkflowState(**ingestion_payload)
-    if (
-        forecasting_state.phase is not WorkflowPhase.FORECASTING
-        or forecasting_state.status is not WorkflowStatus.RUNNING
-    ):
-        message = (
-            "Expected ingestion graph result forecasting/running, got "
-            f"{forecasting_state.phase.value}/{forecasting_state.status.value}."
-        )
-        raise InvalidRequestError(message)
-
-    payload = await graph.ainvoke(forecasting_state)
-    returned_state = WorkflowState(**payload)
     return await continue_to_proposals(
         returned_state,
         ingestion_reader=ingestion_context,
@@ -597,7 +662,14 @@ def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
 def _main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, add_help=False)
     parser.add_argument("--show-coverage", action="store_true")
+    parser.add_argument(
+        "--decision-aware", nargs="?", choices=("positive", "negative"), default=argparse.SUPPRESS
+    )
     args = parser.parse_args()
+    decision_outcome: Literal["positive", "negative", "absent"] | None = None
+    if hasattr(args, "decision_aware"):
+        parsed_decision: Literal["positive", "negative"] | None = args.decision_aware
+        decision_outcome = parsed_decision or "absent"
 
     purchase_cap = None
     if args.show_coverage:
@@ -611,12 +683,21 @@ def _main() -> None:
 
     observations: list[_PurchaseCoverageFinding | None] = []
     handoff = asyncio.run(
-        run_proposal_walkthrough(
+        _execute_walkthrough(
+            decision_outcome=decision_outcome,
             strategy_position=_synthetic_position() if args.show_coverage else None,
             purchase_cap=purchase_cap,
             observe_purchase_coverage=observations.append if args.show_coverage else None,
         )
     )
+    if handoff is None:
+        if decision_outcome == "negative":
+            print("CONTRACT stopped: the operator declined ingestion.")
+        else:
+            print("CONTRACT stopped: the operator decision is missing.")
+        return
+    if decision_outcome is not None:
+        print("CONTRACT decision: operator authorized ingestion.")
     _print_handoff(handoff)
     if args.show_coverage:
         if len(observations) != 1:
