@@ -105,6 +105,12 @@ Money and prices do **not** assume non-negativity. Electricity market rules are 
 - **Fields:** `forecast_run_id` (`EntityId`); `market_id` (`EntityId`); `generated_at` (`UtcDateTime`); `target_timestamp` (`UtcDateTime`); `price` (`EnergyPrice`).
 - **Invariants:** currency explicit; no ML library types; no forecast calculation.
 
+## Synthetic full-day forecast fixture
+
+[ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time) defines the roster for both existing forecast requests. Each target is the UTC start of a one-hour delivery interval on 2026-10-01. Both requests carry `generated_at = 2026-09-30 23:30 UTC`, which each returned forecast point preserves.
+
+History record timestamps are exact-lag lookup keys. The complete load snapshot is declared available at 2026-09-30 23:10 UTC and the complete DAM-price snapshot at 2026-09-30 23:20 UTC. These fixture declarations describe when the complete series is available to the caller. The history records have no receipt-time field, and matching `T - 24 hours` alone establishes only lookup eligibility.
+
 ## RiskAssessment
 
 - **Purpose:** Portfolio risk snapshot for a future Portfolio & Risk Agent. Not a calculator.
@@ -371,7 +377,7 @@ The test-only [Chunk 247 regression](TESTING_STRATEGY.md#chunk-247-offline-inges
 
 Published documentation-only Chunk 248 records [ADR-248](DECISIONS.md#adr-248--the-first-decision-aware-offline-caller-delegates-ingestion-to-the-graph). Published Chunk 249 (`9ee0f9c6dbabcc1d64f155eba347da0007324bce`, tag `chunk-249`) verifies the composition in tests. The caller binds `run_ingestion_graph(graph, state, /) -> WorkflowState` from `src/energy_trading/application/orchestration/graph.py` with `functools.partial(run_ingestion_graph, compiled_graph)`. The bound callable fits the existing `Callable[[WorkflowState], Awaitable[WorkflowState]]` contract. The continuation supplies the authorized `INGESTION/RUNNING` snapshot. The handler awaits the bound graph's `ainvoke(state)` once and reconstructs `WorkflowState` from the complete returned field dictionary. The continuation returns that snapshot, including `INGESTION/FAILED` for a supported grouped failure handled by the graph. Ordinary stops return the original snapshot with zero graph invocations. See [Chunk 249 validation](TESTING_STRATEGY.md#chunk-249-composed-offline-acceptance).
 
-Chunk 250 (local/unpublished pending Architect review) uses the existing contracts in the one-hour offline CLI under [ADR-250](DECISIONS.md#adr-250--opt-in-operator-decision-for-the-offline-walkthrough). The CLI maps `positive` and `negative` to a separate `ContractCompletionDecision` for the fixture workflow and a bare flag to `None`. It qualifies the fixture's prior confirmation at the original cutoff and reads recorded regulatory evidence by workflow ID through the gate. The qualified sale gates entry. The private synthetic position supplies the downstream assessment and strategy fixtures.
+Published Chunk 250 uses the existing contracts in the one-hour offline CLI under [ADR-250](DECISIONS.md#adr-250--opt-in-operator-decision-for-the-offline-walkthrough). The CLI maps `positive` and `negative` to a separate `ContractCompletionDecision` for the fixture workflow and a bare flag to `None`. It qualifies the fixture's prior confirmation at the original cutoff and reads recorded regulatory evidence by workflow ID through the gate. The qualified sale gates entry. The private synthetic position supplies the downstream assessment and strategy fixtures.
 
 ### Synthetic pre-bid position
 

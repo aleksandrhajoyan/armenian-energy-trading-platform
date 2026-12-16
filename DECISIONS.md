@@ -3770,10 +3770,31 @@ Running `ParallelIngestionWorkflowStep.run` first and then invoking the graph on
 
 ## ADR-250 — Opt-in operator decision for the offline walkthrough
 
-**Status.** Alex approved the CLI mode. Chunk 250 is local/unpublished pending Architect review.
+**Status.** Alex approved the CLI mode. Chunk 250 is published at `84db71e79f3d97624dc7ae26914225a0f98baee3` (tag `chunk-250`).
 
 **Decision.** Each invocation covers one synthetic delivery hour. `--decision-aware positive` and `--decision-aware negative` carry the scenario operator's explicit decision for the fixture workflow under [ADR-244](#adr-244--the-scenario-operator-issues-the-offline-contract-completion-decision). A bare `--decision-aware` represents an absent decision. Without the flag, both CLI outputs and the Python walkthrough entry point retain the published [ADR-230](#adr-230--the-offline-walkthrough-enters-forecasting-with-the-ingestion-graph-result) behavior.
 
 **Execution.** The CLI holds the workflow, regulatory fixture, and timely synthetic prior confirmation at the original cutoff fixed. It uses the recorded result and the published commercial qualifier, then passes them with the separate decision to `continue_to_ingestion` and the [ADR-248](#adr-248--the-first-decision-aware-offline-caller-delegates-ingestion-to-the-graph) graph adapter. Authorized ingestion runs once. Its complete `FORECASTING/RUNNING` result starts the existing forecasting and hypothetical proposal path. `--show-coverage` retains the ordered SELL and BUY and the 88.00 AMD hypothetical full-coverage cost.
 
 **Stops.** An ordinary negative or absent decision emits a distinct explanation and exits successfully before ingestion. Incomplete fixture evidence follows an error path, and `INGESTION/FAILED` keeps the walkthrough's existing phase/status error. Invalid decision values use the parser's usage error. This decision grants permission to enter offline ingestion only. See the [CLI and validation evidence](TESTING_STRATEGY.md#chunk-250-decision-aware-offline-walkthrough).
+
+---
+
+## ADR-251 — Synthetic full-day forecast roster and issue time
+
+**Status.** Alex approved these fixture conventions. Chunk 251 is documentation-only and local/unpublished pending Architect review. The [future acceptance cases](TESTING_STRATEGY.md#chunk-251-future-acceptance-for-full-day-forecast-coverage) await implementation.
+
+**Delivery roster.** One invocation covers the synthetic delivery day `[2026-10-01 00:00, 2026-10-02 00:00)` UTC. The authoritative roster has 24 consecutive one-hour intervals in chronological order. Each timestamp labels the interval start, from 2026-10-01 00:00 UTC through 2026-10-01 23:00 UTC.
+
+**Snapshot availability and forecast issue.**
+
+| Series | History in the complete snapshot | Complete snapshot available to the caller |
+| --- | --- | --- |
+| Consumer load | One synthetic observed power reading in MW at each UTC hourly key from 2026-09-30 00:00 through 2026-09-30 23:00. | 2026-09-30 23:10 UTC |
+| DAM price | One synthetic price in AMD/MWh at each UTC hourly key from 2026-09-30 00:00 through 2026-09-30 23:00. | 2026-09-30 23:20 UTC |
+
+Both forecasts use `generated_at = 2026-09-30 23:30 UTC`. Both complete snapshots are available strictly before issue, and issue is strictly before delivery begins at 2026-10-01 00:00 UTC. Each persistence model requires exactly one record at `T - 24 hours` in its own series for each delivery target `T`, as specified by [ADR-142](#adr-142--first-consumer-load-numerical-baseline-is-exact-previous-day-persistence) and [ADR-180](#adr-180--first-dam-price-numerical-baseline-is-exact-previous-day-persistence). For the final target, 2026-10-01 23:00 UTC, the required record key in both series is 2026-09-30 23:00 UTC.
+
+**Evidence boundary.** Snapshot availability is declared by the synthetic fixture. The existing history types and adapters support exact-lag lookup. Receipt time requires the separate fixture declaration. Actual market publication schedules, individual record arrival times, and numeric values for additional fixture records are outside this decision. See the [forecast fixture contract](DATA_CONTRACTS.md#synthetic-full-day-forecast-fixture).
+
+**Phase 10 scope.** Full-day forecast coverage is one [walkthrough acceptance criterion](ROADMAP.md#phase-10--end-to-end-workflow). Daily proposal output, aggregation, positions, and the scope or timing of an operator decision across intervals remain open. [ADR-250](#adr-250--opt-in-operator-decision-for-the-offline-walkthrough) still governs the published one-hour CLI. Its commercial proposal cutoff is 2026-10-01 10:30 UTC under [ADR-242](#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale).

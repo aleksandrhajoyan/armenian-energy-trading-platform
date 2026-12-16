@@ -1569,7 +1569,7 @@ It exited 0 with `Success: no issues found in 265 source files`. Both named arch
 
 ### Chunk 250 decision-aware offline walkthrough
 
-Chunk 250 is local/unpublished pending Architect review. [ADR-250](DECISIONS.md#adr-250--opt-in-operator-decision-for-the-offline-walkthrough) uses the published decision gate and graph adapter in the fixture CLI. Each run covers one synthetic delivery hour, 2026-10-01 16:00–17:00 UTC. Run from the repository root in PowerShell using the existing virtual environment.
+Chunk 250 is published at `84db71e79f3d97624dc7ae26914225a0f98baee3` (tag `chunk-250`). [ADR-250](DECISIONS.md#adr-250--opt-in-operator-decision-for-the-offline-walkthrough) uses the published decision gate and graph adapter in the fixture CLI. Each run covers one synthetic delivery hour, 2026-10-01 16:00–17:00 UTC. Run from the repository root in PowerShell using the existing virtual environment.
 
 ```powershell
 Set-Location -LiteralPath 'C:\AI_Energy_Platform_Aram'
@@ -1645,6 +1645,13 @@ The initial focused `pytest -q -p no:cacheprovider tests/unit/api/test_proposal_
 The walkthrough, CONTRACT-completion, graph, and proposal selection passed 213 tests. A PowerShell invocation error occurred before the first regression rerun started. The corrected rerun also passed 213 tests. The standalone architecture suite passed 1,999 tests. The first strict mypy run exited 1 with two argument-type errors at the sale evidence and CLI parser boundaries. The corrected strict run passed across 265 files. Ruff lint and format passed with 753 files formatted, and `uv lock --check --offline` resolved 82 packages. Both Git whitespace checks passed. PowerShell validation restored and verified the process-local settings, including the unset live integration flags.
 
 Full offline `pytest -q -rs -p no:cacheprovider` passed on both runs with 5,818 passed, 38 opt-in integration skips (14 Redis, 2 n8n, 10 Qdrant, 12 PostgreSQL), and one Starlette `BlockingPortal` deprecation warning. The final six CLI reruns matched the captures above byte for byte.
+
+## Chunk 251 future acceptance for full-day forecast coverage
+
+Chunk 251 is documentation-only and local/unpublished pending Architect review. These [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time) cases await implementation.
+
+1. **One invocation, two independently complete forecasts.** Use the authoritative ordered roster of hourly interval starts on 2026-10-01 UTC, from 00:00 through 23:00. From that one invocation, extract the ordered `target_timestamp` tuple from each returned series and compare each tuple independently with the authoritative roster. Every returned point in both forecasts must have `generated_at = 2026-09-30 23:30 UTC`. Each forecast includes 2026-10-01 23:00 UTC, which uses its own series' exact lag at 2026-09-30 23:00 UTC. Exact tuple equality rejects missing, extra, repeated, or out-of-order targets. Include a case in which a second 22:00 target replaces 23:00 on 2026-10-01 UTC. The count remains 24 and equality fails.
+2. **Separate lag coverage from availability.** For each of the 24 targets, verify exactly one record at `T - 24 hours` in the load snapshot and exactly one in the price snapshot. Verify the declared availability of the complete load snapshot at 2026-09-30 23:10 UTC and of the complete DAM-price snapshot at 2026-09-30 23:20 UTC. Exercise a missing required lag and a duplicate required lag separately for each series. Either condition disqualifies the affected series. Separately, keep all required records present and unambiguous while moving one complete snapshot's availability after 2026-09-30 23:30 UTC. Exercise this for each snapshot. Exact-lag coverage still holds, but the invocation cannot support the claim that both forecasts were available as specified at 23:30 UTC. The acceptance cases define the expected observations. CLI error formatting and model API choices remain open.
 
 ## Planned pre-bid commercial evidence acceptance case
 
