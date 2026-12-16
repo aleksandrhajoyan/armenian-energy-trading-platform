@@ -228,7 +228,9 @@ External tools listed below are **capability classes**, not vendor products. Con
 
 ## Phase 10 full-day forecast fixture
 
-Published documentation-only Chunk 251 records one ordered delivery-day roster for the Consumer Load Forecast Agent and DAM Price Forecast Agent, separate complete history snapshots, and a common pre-delivery issue time in [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time). Chunk 252 is local/unpublished pending Architect review. The [forecast-only caller](scripts/run_full_day_forecast.py) checks both snapshots and invokes the existing forecasting executor once with both previous-day persistence models. Phase 10 remains open.
+Published documentation-only Chunk 251 records one ordered delivery-day roster for the Consumer Load Forecast Agent and DAM Price Forecast Agent, separate complete history snapshots, and a common pre-delivery issue time in [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time). Published Chunk 252's [forecast-only caller](scripts/run_full_day_forecast.py) checks both snapshots and invokes the existing forecasting executor once with both previous-day persistence models.
+
+Documentation-only Chunk 253 is local/unpublished pending Architect review. The [operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) displays both forecasts for each validated UTC hour. Phase 10 remains open.
 
 ## Phase mapping (reference)
 

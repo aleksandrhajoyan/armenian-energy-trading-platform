@@ -1655,7 +1655,7 @@ Documentation-only Chunk 251 is published at `9193b59ec757a73a71236c7dcb4fb17129
 
 ## Chunk 252 offline full-day forecast validation
 
-Chunk 252 is local/unpublished pending Architect review. The [composed acceptance tests](tests/unit/api/test_full_day_forecast.py) call the real executor and persistence models to check both independently ordered rosters, issue time on all 48 points, each series' exact lag values, and the approved 16:00 and 23:00 values. They cover a repeated 22:00 in each series, each series' missing and ambiguous final lag, and each snapshot arriving at or after issue while all lag keys are valid. For the availability checks, a spy verifies zero executor calls.
+Chunk 252 was published at `f6dfd7bd64388b0a5fff649696978233d7a61a55` (tag `chunk-252`). The [composed acceptance tests](tests/unit/api/test_full_day_forecast.py) call the real executor and persistence models to check both independently ordered rosters, issue time on all 48 points, each series' exact lag values, and the approved 16:00 and 23:00 values. They cover a repeated 22:00 in each series, each series' missing and ambiguous final lag, and each snapshot arriving at or after issue while all lag keys are valid. For the availability checks, a spy verifies zero executor calls.
 
 | PowerShell validation | Result |
 | --- | --- |
@@ -1666,7 +1666,7 @@ Chunk 252 is local/unpublished pending Architect review. The [composed acceptanc
 | Ruff lint and format, strict mypy on `src` and both new files, `uv lock --check --offline` | Passed. Ruff reported 755 formatted files and mypy checked 265 source files. A Ruff launch blocked by the sandbox was rerun successfully. |
 | Git whitespace | Passed across all nine paths in an isolated index |
 
-PowerShell restored and verified the changed process settings in `finally`, including `PYTHONPATH`, Qdrant overrides, and the four live integration flags. Run the stock callable from the checkout root with the project environment.
+PowerShell restored and verified the changed process settings in `finally`, including `PYTHONPATH`, Qdrant overrides, and the four live integration flags. The original stock invocation ran from the checkout root with the project environment.
 
 ```powershell
 $forecastOriginalPythonPath = [Environment]::GetEnvironmentVariable('PYTHONPATH', 'Process')
@@ -1704,6 +1704,56 @@ DAM price points: 24
 Issue time: 2026-09-30T23:30:00+00:00
 Final load: 3.875 MW
 Final DAM price: 56.00 AMD/MWh
+```
+
+## Chunk 253 full-day forecast operator command
+
+Documentation-only Chunk 253 is local/unpublished pending Architect review. From the checkout root, run this PowerShell block to display the 24 synthetic load and DAM price pairs. The block validates both rosters, every issue timestamp, and the price currency before printing.
+
+```powershell
+$forecastOriginalPythonPath = [Environment]::GetEnvironmentVariable('PYTHONPATH', 'Process')
+try {
+    $env:PYTHONPATH = (Resolve-Path .\src).Path
+@'
+import asyncio
+from datetime import UTC, datetime
+
+from scripts.run_full_day_forecast import run_full_day_forecast
+
+result = asyncio.run(run_full_day_forecast())
+load = result.consumer_load_forecast
+price = result.dam_price_forecast
+expected_targets = tuple(datetime(2026, 10, 1, hour, tzinfo=UTC) for hour in range(24))
+expected_issue = datetime(2026, 9, 30, 23, 30, tzinfo=UTC)
+
+if tuple(point.target_timestamp for point in load) != expected_targets:
+    raise SystemExit("Unexpected load target roster.")
+if tuple(point.target_timestamp for point in price) != expected_targets:
+    raise SystemExit("Unexpected DAM price target roster.")
+if any(point.generated_at != expected_issue for point in (*load, *price)):
+    raise SystemExit("Unexpected forecast issue time.")
+if any(point.price.currency != "AMD" for point in price):
+    raise SystemExit("Unexpected DAM price currency. Expected AMD.")
+
+load_by_target = {point.target_timestamp: point for point in load}
+price_by_target = {point.target_timestamp: point.price for point in price}
+rows = tuple(
+    f"{target:%Y-%m-%d %H:%M} UTC | {load_by_target[target].value_mw} MW | "
+    f"{price_by_target[target].amount_per_mwh:.2f} {price_by_target[target].currency}/MWh"
+    for target in expected_targets
+)
+
+print("Synthetic full-day load and DAM price forecast")
+print(f"Issue time: {expected_issue:%Y-%m-%d %H:%M} UTC")
+print("\n".join(rows))
+'@ | & .\.venv\Scripts\python.exe -B -
+    if ($LASTEXITCODE -ne 0) { throw "Full-day forecast exited $LASTEXITCODE" }
+} finally {
+    [Environment]::SetEnvironmentVariable('PYTHONPATH', $forecastOriginalPythonPath, 'Process')
+    if ([Environment]::GetEnvironmentVariable('PYTHONPATH', 'Process') -cne $forecastOriginalPythonPath) {
+        throw 'Could not restore PYTHONPATH'
+    }
+}
 ```
 
 ## Planned pre-bid commercial evidence acceptance case
