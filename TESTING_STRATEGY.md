@@ -1648,10 +1648,63 @@ Full offline `pytest -q -rs -p no:cacheprovider` passed on both runs with 5,818 
 
 ## Chunk 251 future acceptance for full-day forecast coverage
 
-Chunk 251 is documentation-only and local/unpublished pending Architect review. These [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time) cases await implementation.
+Documentation-only Chunk 251 is published at `9193b59ec757a73a71236c7dcb4fb17129d73e83` (tag `chunk-251`). It specified these [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time) acceptance cases for a later implementation.
 
 1. **One invocation, two independently complete forecasts.** Use the authoritative ordered roster of hourly interval starts on 2026-10-01 UTC, from 00:00 through 23:00. From that one invocation, extract the ordered `target_timestamp` tuple from each returned series and compare each tuple independently with the authoritative roster. Every returned point in both forecasts must have `generated_at = 2026-09-30 23:30 UTC`. Each forecast includes 2026-10-01 23:00 UTC, which uses its own series' exact lag at 2026-09-30 23:00 UTC. Exact tuple equality rejects missing, extra, repeated, or out-of-order targets. Include a case in which a second 22:00 target replaces 23:00 on 2026-10-01 UTC. The count remains 24 and equality fails.
 2. **Separate lag coverage from availability.** For each of the 24 targets, verify exactly one record at `T - 24 hours` in the load snapshot and exactly one in the price snapshot. Verify the declared availability of the complete load snapshot at 2026-09-30 23:10 UTC and of the complete DAM-price snapshot at 2026-09-30 23:20 UTC. Exercise a missing required lag and a duplicate required lag separately for each series. Either condition disqualifies the affected series. Separately, keep all required records present and unambiguous while moving one complete snapshot's availability after 2026-09-30 23:30 UTC. Exercise this for each snapshot. Exact-lag coverage still holds, but the invocation cannot support the claim that both forecasts were available as specified at 23:30 UTC. The acceptance cases define the expected observations. CLI error formatting and model API choices remain open.
+
+## Chunk 252 offline full-day forecast validation
+
+Chunk 252 is local/unpublished pending Architect review. The [composed acceptance tests](tests/unit/api/test_full_day_forecast.py) call the real executor and persistence models to check both independently ordered rosters, issue time on all 48 points, each series' exact lag values, and the approved 16:00 and 23:00 values. They cover a repeated 22:00 in each series, each series' missing and ambiguous final lag, and each snapshot arriving at or after issue while all lag keys are valid. For the availability checks, a spy verifies zero executor calls.
+
+| PowerShell validation | Result |
+| --- | --- |
+| Initial stock acceptance test | Two setup attempts exited 4 because the source path was absent and then the sandbox denied the Pydantic DLL. With the source path and native imports available, the test failed as expected on the missing callable (exit 1) and passed after implementation (exit 0). |
+| Full-day acceptance, both persistence suites, forecasting composition and executor, proposal walkthrough | 11, 35, 37, and 31 passed, respectively |
+| Architecture suite | 1,999 passed |
+| Full offline pytest | 5,829 passed, 38 opt-in live integration cases skipped, one Starlette `BlockingPortal` deprecation warning |
+| Ruff lint and format, strict mypy on `src` and both new files, `uv lock --check --offline` | Passed. Ruff reported 755 formatted files and mypy checked 265 source files. A Ruff launch blocked by the sandbox was rerun successfully. |
+| Git whitespace | Passed across all nine paths in an isolated index |
+
+PowerShell restored and verified the changed process settings in `finally`, including `PYTHONPATH`, Qdrant overrides, and the four live integration flags. Run the stock callable from the checkout root with the project environment.
+
+```powershell
+$forecastOriginalPythonPath = [Environment]::GetEnvironmentVariable('PYTHONPATH', 'Process')
+try {
+    $env:PYTHONPATH = (Resolve-Path .\src).Path
+@'
+import asyncio
+
+from scripts.run_full_day_forecast import run_full_day_forecast
+
+result = asyncio.run(run_full_day_forecast())
+load = result.consumer_load_forecast
+price = result.dam_price_forecast
+final_price = price[-1].price
+print(f"Load points: {len(load)}")
+print(f"DAM price points: {len(price)}")
+print(f"Issue time: {load[-1].generated_at.isoformat()}")
+print(f"Final load: {load[-1].value_mw} MW")
+print(f"Final DAM price: {final_price.amount_per_mwh:.2f} {final_price.currency}/MWh")
+'@ | & .\.venv\Scripts\python.exe -
+    if ($LASTEXITCODE -ne 0) { throw "Stock forecast exited $LASTEXITCODE" }
+} finally {
+    [Environment]::SetEnvironmentVariable('PYTHONPATH', $forecastOriginalPythonPath, 'Process')
+    if ([Environment]::GetEnvironmentVariable('PYTHONPATH', 'Process') -cne $forecastOriginalPythonPath) {
+        throw 'Could not restore PYTHONPATH'
+    }
+}
+```
+
+Observed stock output.
+
+```text
+Load points: 24
+DAM price points: 24
+Issue time: 2026-09-30T23:30:00+00:00
+Final load: 3.875 MW
+Final DAM price: 56.00 AMD/MWh
+```
 
 ## Planned pre-bid commercial evidence acceptance case
 

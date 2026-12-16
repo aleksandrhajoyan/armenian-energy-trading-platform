@@ -111,6 +111,8 @@ Money and prices do **not** assume non-negativity. Electricity market rules are 
 
 History record timestamps are exact-lag lookup keys. The complete load snapshot is declared available at 2026-09-30 23:10 UTC and the complete DAM-price snapshot at 2026-09-30 23:20 UTC. These fixture declarations describe when the complete series is available to the caller. The history records have no receipt-time field, and matching `T - 24 hours` alone establishes only lookup eligibility.
 
+In the [offline Python interface](scripts/run_full_day_forecast.py), `build_full_day_forecast_fixture()` returns a `FullDayForecastFixture` containing the existing `ForecastingPlan` and the two snapshot availability times. For history hour `h` on September 30, stock load is `3.0 + (h - 16) / 8` MW and stock DAM price is `42.00 + 2.00 * (h - 16)` AMD/MWh using `Decimal` arithmetic. `await run_full_day_forecast()` uses the stock fixture. Passing `fixture=` supplies explicit inputs. The caller raises `InvalidRequestError` if either complete snapshot arrives at or after its request's `generated_at`. Otherwise it returns the executor's `ForecastingSuccess` with both ordered series. A missing or ambiguous lag reaches the executor's existing grouped agent-failure path.
+
 ## RiskAssessment
 
 - **Purpose:** Portfolio risk snapshot for a future Portfolio & Risk Agent. Not a calculator.

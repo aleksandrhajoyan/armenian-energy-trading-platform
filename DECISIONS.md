@@ -3782,7 +3782,7 @@ Running `ParallelIngestionWorkflowStep.run` first and then invoking the graph on
 
 ## ADR-251 — Synthetic full-day forecast roster and issue time
 
-**Status.** Alex approved these fixture conventions. Chunk 251 is documentation-only and local/unpublished pending Architect review. The [future acceptance cases](TESTING_STRATEGY.md#chunk-251-future-acceptance-for-full-day-forecast-coverage) await implementation.
+**Status.** Alex approved these fixture conventions. Documentation-only Chunk 251 is published at `9193b59ec757a73a71236c7dcb4fb17129d73e83` (tag `chunk-251`).
 
 **Delivery roster.** One invocation covers the synthetic delivery day `[2026-10-01 00:00, 2026-10-02 00:00)` UTC. The authoritative roster has 24 consecutive one-hour intervals in chronological order. Each timestamp labels the interval start, from 2026-10-01 00:00 UTC through 2026-10-01 23:00 UTC.
 
@@ -3798,3 +3798,5 @@ Both forecasts use `generated_at = 2026-09-30 23:30 UTC`. Both complete snapshot
 **Evidence boundary.** Snapshot availability is declared by the synthetic fixture. The existing history types and adapters support exact-lag lookup. Receipt time requires the separate fixture declaration. Actual market publication schedules, individual record arrival times, and numeric values for additional fixture records are outside this decision. See the [forecast fixture contract](DATA_CONTRACTS.md#synthetic-full-day-forecast-fixture).
 
 **Phase 10 scope.** Full-day forecast coverage is one [walkthrough acceptance criterion](ROADMAP.md#phase-10--end-to-end-workflow). Daily proposal output, aggregation, positions, and the scope or timing of an operator decision across intervals remain open. [ADR-250](#adr-250--opt-in-operator-decision-for-the-offline-walkthrough) still governs the published one-hour CLI. Its commercial proposal cutoff is 2026-10-01 10:30 UTC under [ADR-242](#adr-242--minimum-pricing--sales-result-for-one-synthetic-sale).
+
+**Implementation.** Chunk 252 is local/unpublished pending Architect review. The [forecast-only callable](scripts/run_full_day_forecast.py) checks the two declared snapshot times before inference and returns the existing `ForecastingSuccess` from one execution of both persistence models. The [offline validation](TESTING_STRATEGY.md#chunk-252-offline-full-day-forecast-validation) covers both returned series and the independent timing and lag failures.
