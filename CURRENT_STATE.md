@@ -42,7 +42,8 @@ Living snapshot. Update at the end of every chunk. Do not list features that do 
 - **Published Chunk 250:** The one-hour offline proposal walkthrough adds the opt-in operator decision under [ADR-250](DECISIONS.md#adr-250--opt-in-operator-decision-for-the-offline-walkthrough). A matching positive decision leads through the existing graph and fixture proposal path. Negative and absent decisions produce distinct explanations before ingestion. See the [CLI runs](TESTING_STRATEGY.md#chunk-250-decision-aware-offline-walkthrough).
 - **Published Chunk 251 (documentation-only):** [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time) records the full-day synthetic forecast roster, separate complete history snapshot availability, and a common issue time before delivery.
 - **Published Chunk 252:** The [forecast-only Python callable](scripts/run_full_day_forecast.py) checks both snapshots before issue and returns the two complete forecasts from one executor invocation. The [offline acceptance cases](TESTING_STRATEGY.md#chunk-252-offline-full-day-forecast-validation) exercise both real persistence models.
-- **Chunk 253 (documentation-only, local/unpublished pending Architect review):** The [operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) displays all 24 synthetic load and DAM price pairs. Phase 10 remains open.
+- **Published Chunk 253:** The [operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) displays all 24 synthetic load and DAM price pairs.
+- **Chunk 254 (documentation-only, local/unpublished pending Architect review):** The command appends a separately dated note from the one-hour walkthrough fixture under [ADR-254](DECISIONS.md#adr-254--display-the-one-hour-commercial-evidence-after-the-full-day-forecast). Phase 10 remains open.
 - **Published Chunk 216:** Chunk 216 adds same-instance, in-process reads to `InMemoryParallelIngestionWorkflowContext`. The offline test uses the real workflow step to record the canonical aggregate and reads it from the same adapter by exact workflow ID. Equal retries and rejected conflicts retain the first object. A missing success raises `ResourceNotFoundError`.
 - **Chunk 216 validation.** The focused group passed 66 tests, architecture passed 1,996, and full pytest passed 5,751 with 38 opt-in integration skips and one Starlette `BlockingPortal` deprecation warning. Ruff, strict typing, and the offline lock check passed.
 - **Published Chunk 215:** Application-owned `ParallelIngestionSuccessReadPort` defines workflow-keyed lookup of the canonical ingestion aggregate and fail-closed missing results. A test-only structural fake exercises the contract.
@@ -77,7 +78,8 @@ Living snapshot. Update at the end of every chunk. Do not list features that do 
 - **Previous published checkpoint:** Chunk 249 / `9ee0f9c6dbabcc1d64f155eba347da0007324bce` (tag `chunk-249`, subject `feat: delegate authorized offline ingestion to the workflow graph`, tree `a5b0758f1dde1a62d8da513e5cf8bdd8ea9ec8d2`, sole parent `456691578e8965d30566a0b2ea1aa046346b2ec6`).
 - **Previous published checkpoint:** Chunk 250 / `84db71e79f3d97624dc7ae26914225a0f98baee3` (tag `chunk-250`, subject `feat: add opt-in operator decision to the offline proposal walkthrough`, tree `8df4cb644fef03436acf733f05a805286978f5d3`, sole parent `9ee0f9c6dbabcc1d64f155eba347da0007324bce`).
 - **Previous published checkpoint:** Chunk 251 / `9193b59ec757a73a71236c7dcb4fb17129d73e83` (tag `chunk-251`, subject `docs: define synthetic full-day forecast roster and snapshot availability`, tree `d3e85f05915be390abe1b2da6b6d2a1806d4eb46`, sole parent `84db71e79f3d97624dc7ae26914225a0f98baee3`).
-- **Latest published checkpoint:** Chunk 252 / `f6dfd7bd64388b0a5fff649696978233d7a61a55` (tag `chunk-252`, subject `feat: run synthetic full-day load and DAM price forecasts offline`, tree `c65d545a079de508c3b239532e6752db111ffa93`, sole parent `9193b59ec757a73a71236c7dcb4fb17129d73e83`).
+- **Previous published checkpoint:** Chunk 252 / `f6dfd7bd64388b0a5fff649696978233d7a61a55` (tag `chunk-252`, subject `feat: run synthetic full-day load and DAM price forecasts offline`, tree `c65d545a079de508c3b239532e6752db111ffa93`, sole parent `9193b59ec757a73a71236c7dcb4fb17129d73e83`).
+- **Latest published checkpoint:** Chunk 253 / `0f2ba542f6fdd623c7f652b65664d11982ee763b` (tag `chunk-253`, subject `docs: show all 24 hourly synthetic load and DAM price forecasts`, tree `d71390be2fc9561e0a1478bb5d6107a3e870a0e1`, sole parent `f6dfd7bd64388b0a5fff649696978233d7a61a55`).
 
 ## Project Completion Targets / Planning Horizon
 
@@ -85,7 +87,7 @@ These figures are **estimates**, **planning targets**, and **subject to revision
 
 - **Estimated total project size:** 220–260 chunks (planning estimate; subject to revision)
 - **Central planning estimate:** ~240 chunks (planning estimate; subject to revision)
-- **Current repository position:** Chunk 252 is published. Documentation-only Chunk 253 is local/unpublished pending Architect review.
+- **Current repository position:** Chunk 253 is published. Documentation-only Chunk 254 is local/unpublished pending Architect review.
 - **Planning baseline established around Chunk 87:** ~133–173 chunks remaining; central estimate ~153 remaining (planning estimate; subject to revision)
 
 `chunk-240` is **not** a mandatory stopping point. The project ends when required engineering goals are actually complete.

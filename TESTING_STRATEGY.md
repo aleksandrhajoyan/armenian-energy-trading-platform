@@ -1708,7 +1708,9 @@ Final DAM price: 56.00 AMD/MWh
 
 ## Chunk 253 full-day forecast operator command
 
-Documentation-only Chunk 253 is local/unpublished pending Architect review. From the checkout root, run this PowerShell block to display the 24 synthetic load and DAM price pairs. The block validates both rosters, every issue timestamp, and the price currency before printing.
+Published documentation-only Chunk 253 introduced this PowerShell command for displaying all 24 synthetic load and DAM price pairs from the checkout root. The block validates both rosters, every issue timestamp, and the price currency before printing.
+
+Documentation-only Chunk 254 is local/unpublished pending Architect review. Under [ADR-254](DECISIONS.md#adr-254--display-the-one-hour-commercial-evidence-after-the-full-day-forecast), the command appends one fixed annotation as of 2026-10-01 10:30 UTC from the separate one-hour walkthrough fixture. The confirmed 2 MWh comes from the [prior-confirmed sale qualification](scripts/run_proposal_walkthrough.py#L540). The outstanding 2 MWh comes from the [outstanding position fixture](scripts/run_proposal_walkthrough.py#L216). The forecast retains its 2026-09-30 23:30 UTC issue time.
 
 ```powershell
 $forecastOriginalPythonPath = [Environment]::GetEnvironmentVariable('PYTHONPATH', 'Process')
@@ -1746,6 +1748,16 @@ rows = tuple(
 print("Synthetic full-day load and DAM price forecast")
 print(f"Issue time: {expected_issue:%Y-%m-%d %H:%M} UTC")
 print("\n".join(rows))
+print()
+print("Separate one-hour walkthrough fixture | commercial evidence as of 2026-10-01 10:30 UTC")
+print(
+    "Delivery 2026-10-01 16:00-17:00 UTC | confirmed sale: 2 MWh"
+    " | outstanding purchase requirement: 2 MWh"
+)
+print(
+    "Other 23 delivery intervals: no commercial positions supplied; "
+    "proposals were not evaluated for those intervals."
+)
 '@ | & .\.venv\Scripts\python.exe -B -
     if ($LASTEXITCODE -ne 0) { throw "Full-day forecast exited $LASTEXITCODE" }
 } finally {

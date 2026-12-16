@@ -3801,4 +3801,14 @@ Both forecasts use `generated_at = 2026-09-30 23:30 UTC`. Both complete snapshot
 
 **Implementation.** Published Chunk 252's [forecast-only callable](scripts/run_full_day_forecast.py) checks the two declared snapshot times before inference and returns the existing `ForecastingSuccess` from one execution of both persistence models. The [offline validation](TESTING_STRATEGY.md#chunk-252-offline-full-day-forecast-validation) covers both returned series and the independent timing and lag failures.
 
-Documentation-only Chunk 253 is local/unpublished pending Architect review. The [operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) displays the published fixture results.
+Published documentation-only Chunk 253 introduced the [operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) to display the published fixture results.
+
+---
+
+## ADR-254 — Display the one-hour commercial evidence after the full-day forecast
+
+**Status.** Alex approved the display convention. Documentation-only Chunk 254 is local/unpublished pending Architect review.
+
+**Decision.** After validating both series, the [operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) displays the 24 synthetic forecast pairs at their original 2026-09-30 23:30 UTC issue time. After the final row and one blank line, it prints one fixed annotation identifying the separate one-hour walkthrough fixture and its 2026-10-01 10:30 UTC commercial evidence cutoff. For 16:00–17:00 UTC, the [prior-confirmed sale qualification](scripts/run_proposal_walkthrough.py#L540) supplies 2 MWh confirmed and the [outstanding position fixture](scripts/run_proposal_walkthrough.py#L216) supplies the 2 MWh outstanding purchase requirement. The other 23 intervals have no supplied commercial positions and no proposal evaluation in these published scenarios.
+
+**Scope.** The approval covers presentation. Commercial qualification and operator authority continue to follow the published one-hour decisions.
