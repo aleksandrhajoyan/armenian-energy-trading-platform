@@ -3807,8 +3807,18 @@ Published documentation-only Chunk 253 introduced the [operator command](TESTING
 
 ## ADR-254 — Display the one-hour commercial evidence after the full-day forecast
 
-**Status.** Alex approved the display convention. Documentation-only Chunk 254 is local/unpublished pending Architect review.
+**Status.** Alex approved the display convention. Documentation-only Chunk 254 is published at `fc65f7f279c242e7d106fbd72a3c66a479206d79` (tag `chunk-254`).
 
 **Decision.** After validating both series, the [operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) displays the 24 synthetic forecast pairs at their original 2026-09-30 23:30 UTC issue time. After the final row and one blank line, it prints one fixed annotation identifying the separate one-hour walkthrough fixture and its 2026-10-01 10:30 UTC commercial evidence cutoff. For 16:00–17:00 UTC, the [prior-confirmed sale qualification](scripts/run_proposal_walkthrough.py#L540) supplies 2 MWh confirmed and the [outstanding position fixture](scripts/run_proposal_walkthrough.py#L216) supplies the 2 MWh outstanding purchase requirement. The other 23 intervals have no supplied commercial positions and no proposal evaluation in these published scenarios.
 
 **Scope.** The approval covers presentation. Commercial qualification and operator authority continue to follow the published one-hour decisions.
+
+---
+
+## ADR-255 — Close the fixture-driven DAM day walkthrough
+
+**Status.** Alex approved closure of the [fixture-driven DAM day walkthrough](ROADMAP.md#phase-10--end-to-end-workflow). Alex said “да, закрываем walkthrough” (“yes, close the walkthrough”). Documentation-only Chunk 255 is local/unpublished pending Architect review.
+
+**Accepted evidence.** [ADR-251](#adr-251--synthetic-full-day-forecast-roster-and-issue-time) defines the synthetic day. [Chunk 252 offline validation](TESTING_STRATEGY.md#chunk-252-offline-full-day-forecast-validation) covers both full-day forecast series from one invocation. The [Chunk 253–254 operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) prints 24 hourly forecast pairs at the original issue time and a fixed one-hour commercial note dated 2026-10-01 10:30 UTC. The separate [ADR-250 CLI](TESTING_STRATEGY.md#chunk-250-decision-aware-offline-walkthrough) evaluates the one-hour operator decision and produces hypothetical proposals on the positive path.
+
+**Open scope.** Daily proposal output, aggregation, positions, and the scope or timing of an operator decision across intervals remain open. Phase 10 stays open with the separate five-phase Chief Orchestrator Agent wiring milestone unchecked.

@@ -1710,7 +1710,7 @@ Final DAM price: 56.00 AMD/MWh
 
 Published documentation-only Chunk 253 introduced this PowerShell command for displaying all 24 synthetic load and DAM price pairs from the checkout root. The block validates both rosters, every issue timestamp, and the price currency before printing.
 
-Documentation-only Chunk 254 is local/unpublished pending Architect review. Under [ADR-254](DECISIONS.md#adr-254--display-the-one-hour-commercial-evidence-after-the-full-day-forecast), the command appends one fixed annotation as of 2026-10-01 10:30 UTC from the separate one-hour walkthrough fixture. The confirmed 2 MWh comes from the [prior-confirmed sale qualification](scripts/run_proposal_walkthrough.py#L540). The outstanding 2 MWh comes from the [outstanding position fixture](scripts/run_proposal_walkthrough.py#L216). The forecast retains its 2026-09-30 23:30 UTC issue time.
+Published documentation-only Chunk 254 extends the display. Under [ADR-254](DECISIONS.md#adr-254--display-the-one-hour-commercial-evidence-after-the-full-day-forecast), the command appends one fixed annotation as of 2026-10-01 10:30 UTC from the separate one-hour walkthrough fixture. The confirmed 2 MWh comes from the [prior-confirmed sale qualification](scripts/run_proposal_walkthrough.py#L540). The outstanding 2 MWh comes from the [outstanding position fixture](scripts/run_proposal_walkthrough.py#L216). The forecast retains its 2026-09-30 23:30 UTC issue time.
 
 ```powershell
 $forecastOriginalPythonPath = [Environment]::GetEnvironmentVariable('PYTHONPATH', 'Process')
@@ -1767,6 +1767,10 @@ print(
     }
 }
 ```
+
+## Chunk 255 walkthrough acceptance
+
+Documentation-only Chunk 255 is local/unpublished pending Architect review. Alex accepted closure under [ADR-255](DECISIONS.md#adr-255--close-the-fixture-driven-dam-day-walkthrough) on the strength of the [Chunk 252 offline forecast validation](#chunk-252-offline-full-day-forecast-validation), the [Chunk 253–254 operator display](#chunk-253-full-day-forecast-operator-command), and the [Chunk 250 CLI validation](#chunk-250-decision-aware-offline-walkthrough). The forecast display prints the fixed, separately dated commercial note. The one-hour CLI evaluates the operator decision and produces hypothetical proposals on the positive path.
 
 ## Planned pre-bid commercial evidence acceptance case
 
