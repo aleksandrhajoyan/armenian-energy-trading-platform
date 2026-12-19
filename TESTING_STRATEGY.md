@@ -1770,7 +1770,22 @@ print(
 
 ## Chunk 255 walkthrough acceptance
 
-Documentation-only Chunk 255 is local/unpublished pending Architect review. Alex accepted closure under [ADR-255](DECISIONS.md#adr-255--close-the-fixture-driven-dam-day-walkthrough) on the strength of the [Chunk 252 offline forecast validation](#chunk-252-offline-full-day-forecast-validation), the [Chunk 253–254 operator display](#chunk-253-full-day-forecast-operator-command), and the [Chunk 250 CLI validation](#chunk-250-decision-aware-offline-walkthrough). The forecast display prints the fixed, separately dated commercial note. The one-hour CLI evaluates the operator decision and produces hypothetical proposals on the positive path.
+Documentation-only Chunk 255 was published at `8f266f586b4d297903df9893d965406f977a3a72` (lightweight tag `chunk-255`). Alex accepted closure under [ADR-255](DECISIONS.md#adr-255--close-the-fixture-driven-dam-day-walkthrough) on the strength of the [Chunk 252 offline forecast validation](#chunk-252-offline-full-day-forecast-validation), the [Chunk 253–254 operator display](#chunk-253-full-day-forecast-operator-command), and the [Chunk 250 CLI validation](#chunk-250-decision-aware-offline-walkthrough). The forecast display prints the fixed, separately dated commercial note. The one-hour CLI evaluates the operator decision and produces hypothetical proposals on the positive path.
+
+## Chunk 256 future Chief Orchestrator acceptance
+
+Documentation-only Chunk 256 is local and unpublished pending Architect review. These criteria await implementation under [ADR-256](DECISIONS.md#adr-256--chief-orchestrator-owns-cross-phase-sequencing-through-application-level-coordination). Exercise the published phase boundaries without assuming a concrete coordinator API. Record calls at the graph, executor, reader and service boundaries so a repeated execution cannot be hidden by a value-equal context write.
+
+| Scenario | Observable result |
+| --- | --- |
+| Authorized progression | Supply qualifying commercial evidence, populated recorded regulatory constraints, and a matching positive operator decision for one workflow. Observe exactly one ingestion execution and one subsequent forecasting execution through their respective graph slices. Compare the complete returned snapshot with the input to the next applicable invocation or continuation. Observe zero duplicate phase executions. The existing proposal execution service reads the forecast exactly once by that workflow ID, reuses the same object for assessment and strategy, and the coordinator preserves the exact immutable proposal handoff. |
+| Absent, negative or foreign decision | Hold otherwise qualifying evidence fixed. The existing gate stops before ingestion. Observe zero ingestion, forecasting, risk assessment and proposal executions. |
+| Missing or ineligible evidence | Exercise commercial qualification at the original cutoff, missing or foreign commercial evidence, a recorded empty regulatory result, and a missing regulatory record or failure reading it. Preserve the published ordinary stops and exceptions. Missing results in the proposal continuation block its coordinator. A recorded empty regulatory tuple at the proposal boundary continues to follow ADR-228. |
+| Phase failure | A handled `INGESTION/FAILED` result prevents forecasting, assessment and proposals. A handled `FORECASTING/FAILED` result prevents assessment and proposals. Observe the existing propagation of ordinary exceptions and fail-closed behavior for unsupported groups or invalid outcomes. |
+| Identity and diagnostics | Compare workflow ID, portfolio ID, delivery date, correlation ID and accumulated diagnostics across applicable boundaries. Use distinguishable workflow records to verify exact-key reads. |
+| Settlement authority | Return the exact proposal handoff and observe zero market submission, clearing, billing and settlement calls in the absence of separately approved evidence and authority. |
+
+Existing regression evidence covers individual boundaries and the fixture caller. The [CONTRACT gate and graph delegation](#chunk-249-composed-offline-acceptance), [one-hour decision-aware CLI](#chunk-250-decision-aware-offline-walkthrough), [forecasting graph slice](tests/unit/api/test_forecasting_phase3_vertical_slice.py), and [proposal sequencing and failure tests](tests/unit/application/orchestration/test_risk_and_bid_proposal_execution.py) cover the components a future coordinator must reuse. The [full-day forecast validation](#chunk-252-offline-full-day-forecast-validation) remains separate from the one-hour commercial scenario.
 
 ## Planned pre-bid commercial evidence acceptance case
 
