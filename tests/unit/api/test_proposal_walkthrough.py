@@ -112,9 +112,14 @@ from energy_trading.application.orchestration.state import (
     WorkflowStatus,
 )
 from energy_trading.application.ports.dam_price_forecast_model import DAMPriceForecastModelRequest
+from energy_trading.application.ports.structured_ingestion import (
+    StructuredIngestionPort,
+    StructuredIngestionResult,
+)
 from energy_trading.application.ports.trading_strategy_bid import TradingStrategyBidRequest
 from energy_trading.application.pricing_and_sales import qualify_synthetic_sale
 from energy_trading.domain.models.forecasting import PriceForecastPoint
+from energy_trading.domain.models.ingestion import DiagnosticSeverity
 from energy_trading.domain.models.observations import (
     ConsumptionRecord,
     GenerationAvailabilityRecord,
@@ -129,6 +134,7 @@ from energy_trading.domain.models.pricing_and_sales import (
 from energy_trading.domain.models.regulatory import RegulatoryConstraint
 from energy_trading.domain.models.trading import BidSide, MarketBid, RiskAssessment
 from energy_trading.domain.value_objects.money import EnergyPrice, MoneyAmount
+from energy_trading.infrastructure.adapters.structured.csv.consumption import ConsumptionCsvAdapter
 from energy_trading.infrastructure.orchestration.forecasting_read_after_write_context import (
     InMemoryForecastingReadAfterWriteContext,
 )
@@ -2066,49 +2072,104 @@ def test_purchase_coverage_rendering_uses_both_endpoints_and_outstanding_energy(
     )
 
 
-async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observation() -> None:
-    from scripts import run_proposal_walkthrough as walkthrough
+def _write_consumption_csv(path: Path, rows: str) -> None:
+    path.write_text("consumer_id,timestamp,value_mw\n" + rows, encoding="utf-8", newline="\n")
 
-    request = walkthrough._fixture_load_request()
-    history = (
-        ConsumptionRecord(
-            consumer_id="fixture-consumer",
-            timestamp=datetime(2026, 10, 1, 9, tzinfo=UTC),
-            value_mw=5.0,
-        ),
-        ConsumptionRecord(
-            consumer_id="fixture-consumer",
-            timestamp=datetime(2026, 9, 30, 16, tzinfo=UTC),
-            value_mw=3.0,
-        ),
-        ConsumptionRecord(
-            consumer_id="fixture-consumer",
-            timestamp=datetime(2026, 10, 1, 11, tzinfo=UTC),
-            value_mw=99.0,
-        ),
-    )
-    changed_history = (
-        history[0],
-        ConsumptionRecord(
-            consumer_id=history[1].consumer_id, timestamp=history[1].timestamp, value_mw=7.0
-        ),
-        history[2],
-    )
-    requests = (
-        replace(request, history=history),
-        replace(request, history=changed_history),
-    )
-    with patch.object(walkthrough, "_fixture_load_request", side_effect=requests):
-        handoff_a = await walkthrough.run_proposal_walkthrough()
-        handoff_b = await walkthrough.run_proposal_walkthrough()
 
-    (point_a,) = handoff_a.forecasting_success.consumer_load_forecast
-    (point_b,) = handoff_b.forecasting_success.consumer_load_forecast
-    for point in (point_a, point_b):
+@pytest.mark.parametrize("mode", ["legacy", "positive"])
+async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observation(
+    tmp_path: Path, mode: Literal["legacy", "positive"], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assessment_values = []
+    real_ingest = ConsumptionCsvAdapter.ingest
+
+    async def acquire(
+        source: ConsumptionCsvAdapter,
+        *,
+        read: AsyncMock,
+        batches: list[StructuredIngestionResult[ConsumptionRecord]],
+    ) -> StructuredIngestionResult[ConsumptionRecord]:
+        read.assert_awaited_once()
+        return await _record_async_result(real_ingest, batches)(source)
+
+    for value in ("3.0", "7.0"):
+        path = tmp_path / f"{value}.csv"
+        _write_consumption_csv(
+            path,
+            "fixture-consumer,2026-10-01T08:00:00Z,5.0\n"
+            f"fixture-consumer,2026-09-30T16:00:00Z,{value}\n",
+        )
+        batches: list[StructuredIngestionResult[ConsumptionRecord]] = []
+        reads: list[ParallelIngestionSuccess] = []
+        coverage: list[walkthrough._PurchaseCoverageFinding | None] = []
+        with patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path), ExitStack() as spies:
+            read = _watch_async(
+                spies,
+                InMemoryParallelIngestionWorkflowContext,
+                "get_success",
+                forward=_record_async_result(
+                    InMemoryParallelIngestionWorkflowContext.get_success, reads
+                ),
+            )
+            ingest = _watch_async(
+                spies,
+                ConsumptionCsvAdapter,
+                "ingest",
+                forward=partial(acquire, read=read, batches=batches),
+            )
+            load = _watch_async(spies, PreviousDayPersistenceConsumerLoadForecastModel, "forecast")
+            dam = _watch_async(spies, PreviousDayPersistenceDAMPriceForecastModel, "forecast")
+            write = _watch_async(spies, InMemoryForecastingReadAfterWriteContext, "record_success")
+            forecast_read = _watch_async(
+                spies, InMemoryForecastingReadAfterWriteContext, "get_success"
+            )
+            assess = _watch_async(spies, PortfolioRiskAgent, "run")
+            strategy = _watch_async(spies, TradingStrategyAgent, "run")
+            handoff = await walkthrough._execute_walkthrough(
+                decision_outcome=None if mode == "legacy" else "positive",
+                strategy_position=walkthrough._synthetic_position(),
+                purchase_cap=_MATCHING_PURCHASE_CAP,
+                observe_purchase_coverage=coverage.append,
+            )
+        assert handoff is not None
+        forecast = handoff.forecasting_success
+        (point,) = forecast.consumer_load_forecast
+        assert point.value_mw == float(value)
+        assert point.forecast_run_id == "fixture-load-forecast"
         assert point.consumer_id == "fixture-consumer"
         assert point.generated_at == datetime(2026, 10, 1, 10, tzinfo=UTC)
         assert point.target_timestamp == datetime(2026, 10, 1, 16, tzinfo=UTC)
-    assert (point_a.value_mw, point_b.value_mw) == (3.0, 7.0)
+        ingest.assert_awaited_once()
+        (batch,) = batches
+        assert [record.value_mw for record in batch.records] == [5.0, float(value)]
+        (load_call,) = load.await_args_list
+        assert load_call.kwargs["request"].history is batch.records
+        first, second = reads
+        assert first is second
+        (dam_call,) = dam.await_args_list
+        assert dam_call.kwargs["request"].history is first.market_monitoring.records
+        (dam_point,) = forecast.dam_price_forecast
+        assert dam_point.price == EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD")
+        (recorded,) = write.await_args_list
+        assert recorded.kwargs["success"] is forecast
+        forecast_read.assert_awaited_once_with(recorded.args[0], workflow_id=handoff.workflow_id)
+        (assess_call,) = assess.await_args_list
+        (strategy_call,) = strategy.await_args_list
+        assert assess_call.args[1].forecasting_success is forecast
+        assert strategy_call.args[1].forecasting_success is forecast
+        assert strategy_call.args[1].risk_assessment is handoff.risk_assessment
+        assessment_values.append(handoff.risk_assessment)
+        (finding,) = coverage
+        walkthrough._print_handoff(handoff)
+        walkthrough._print_purchase_coverage(finding)
+        assert capsys.readouterr().out.splitlines() == [
+            "Offline fixture workflow fixture-proposal-workflow: 2 proposal(s)",
+            "Synthetic position margin: +6.00 AMD",
+            _FIXTURE_PROPOSAL_LINE,
+            _FIXTURE_BUY_LINE,
+            _FIXTURE_COVERAGE_LINE,
+        ]
+    assert assessment_values[0] == assessment_values[1]
 
 
 async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_observation(
@@ -2546,6 +2607,340 @@ def _watch_blocked_forecasting(spies: ExitStack) -> list[AsyncMock]:
     ]
 
 
+async def test_consumption_uses_default_csv_from_unrelated_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = Path(walkthrough.__file__).resolve()
+    monkeypatch.chdir(tmp_path)
+    run = cast(
+        Callable[[], Awaitable[RiskAndBidProposalHandoff]],
+        run_path(str(script))["run_proposal_walkthrough"],
+    )
+    batches: list[StructuredIngestionResult[ConsumptionRecord]] = []
+    with ExitStack() as spies:
+        ingest = _watch_async(
+            spies,
+            ConsumptionCsvAdapter,
+            "ingest",
+            forward=_record_async_result(ConsumptionCsvAdapter.ingest, batches),
+        )
+        handoff = await run()
+    ingest.assert_awaited_once()
+    (batch,) = batches
+    (record,) = batch.records
+    (point,) = handoff.forecasting_success.consumer_load_forecast
+    assert record.consumer_id == point.consumer_id == "fixture-consumer"
+    assert record.timestamp == datetime(2026, 9, 30, 16, tzinfo=UTC)
+    assert record.value_mw == point.value_mw == 3.0
+    assert not batch.diagnostics and not batch.dlq_records
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing",
+        "naive",
+        "at-issue",
+        "late",
+        "foreign-workflow",
+        "foreign-source",
+        "foreign-scope",
+        "unrelated-batch",
+        "equivalent-batch",
+        "equivalent-empty-batch",
+    ],
+)
+async def test_consumption_requires_matching_timely_snapshot(tmp_path: Path, case: str) -> None:
+    path = tmp_path / "synthetic.csv"
+    _write_consumption_csv(
+        path,
+        "" if case == "equivalent-empty-batch" else "fixture-consumer,2026-09-30T16:00:00Z,3.0\n",
+    )
+    factory = walkthrough._consumption_snapshot
+
+    def altered_snapshot(
+        *,
+        state: WorkflowState,
+        source: StructuredIngestionPort[ConsumptionRecord],
+        batch: StructuredIngestionResult[ConsumptionRecord],
+    ) -> walkthrough._SyntheticConsumptionSnapshot:
+        snapshot = factory(state=state, source=source, batch=batch)
+        if case == "foreign-workflow":
+            return replace(snapshot, state=replace(state, workflow_id="other-workflow"))
+        if case == "foreign-source":
+            return replace(
+                snapshot, source=ConsumptionCsvAdapter(path=path, source_name=source.source_name)
+            )
+        if case == "foreign-scope":
+            return replace(snapshot, consumer_id="other-consumer")
+        if case == "unrelated-batch":
+            return replace(snapshot, batch=replace(batch, records=()))
+        if case in ("equivalent-batch", "equivalent-empty-batch"):
+            replacement = replace(batch)
+            assert replacement == batch and replacement is not batch
+            assert replacement.records is batch.records
+            return replace(snapshot, batch=replacement)
+        times = {
+            "missing": None,
+            "naive": datetime(2026, 10, 1, 9),
+            "at-issue": datetime(2026, 10, 1, 10, tzinfo=UTC),
+            "late": datetime(2026, 10, 1, 10, 15, tzinfo=UTC),
+        }
+        return replace(snapshot, available_at=times[case])
+
+    with (
+        patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path),
+        patch.object(walkthrough, "_consumption_snapshot", side_effect=altered_snapshot),
+        ExitStack() as spies,
+    ):
+        ingest = _watch_async(spies, ConsumptionCsvAdapter, "ingest")
+        blocked = _watch_blocked_forecasting(spies)
+        with pytest.raises(
+            InvalidRequestError, match="matching consumption snapshot.*before issue"
+        ):
+            await walkthrough.run_proposal_walkthrough()
+    ingest.assert_awaited_once()
+    for call in blocked:
+        call.assert_not_called()
+
+
+async def test_consumption_rejects_snapshot_from_prior_invocation(tmp_path: Path) -> None:
+    path = tmp_path / "synthetic.csv"
+    _write_consumption_csv(path, "fixture-consumer,2026-09-30T16:00:00Z,3.0\n")
+    snapshots: list[walkthrough._SyntheticConsumptionSnapshot] = []
+    factory = walkthrough._consumption_snapshot
+
+    def keep_first(
+        *,
+        state: WorkflowState,
+        source: StructuredIngestionPort[ConsumptionRecord],
+        batch: StructuredIngestionResult[ConsumptionRecord],
+    ) -> walkthrough._SyntheticConsumptionSnapshot:
+        snapshots.append(factory(state=state, source=source, batch=batch))
+        return snapshots[0]
+
+    with (
+        patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path),
+        patch.object(walkthrough, "_consumption_snapshot", side_effect=keep_first),
+    ):
+        await walkthrough.run_proposal_walkthrough()
+        with ExitStack() as spies:
+            ingest = _watch_async(spies, ConsumptionCsvAdapter, "ingest")
+            blocked = _watch_blocked_forecasting(spies)
+            with pytest.raises(InvalidRequestError, match="matching consumption snapshot"):
+                await walkthrough.run_proposal_walkthrough()
+    ingest.assert_awaited_once()
+    first, second = snapshots
+    assert first.state == second.state and first.state is not second.state
+    assert first.batch == second.batch and first.batch is not second.batch
+    for call in blocked:
+        call.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        ("fixture-consumer,2026-10-01T09:00:00Z,5.0\n", None),
+        ("fixture-consumer,2026-10-01T09:00:01Z,5.0\n", "outside the snapshot scope"),
+        ("fixture-consumer,2026-10-01T11:00:00Z,99.0\n", "outside the snapshot scope"),
+        ("foreign-consumer,2026-09-30T16:00:00Z,5.0\n", "outside the snapshot scope"),
+        ("fixture-consumer,2026-09-30T16:00:00Z,5.0\n", "rejected source data"),
+        ("fixture-consumer,2026-09-30T17:00:00Z,invalid-cell\n", "rejected source data"),
+    ],
+)
+async def test_consumption_checks_observation_scope_and_partial_batch(
+    tmp_path: Path, row: str, expected: str | None
+) -> None:
+    path = tmp_path / "synthetic.csv"
+    _write_consumption_csv(path, "fixture-consumer,2026-09-30T16:00:00Z,3.0\n" + row)
+    with patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path), ExitStack() as spies:
+        ingest = _watch_async(spies, ConsumptionCsvAdapter, "ingest")
+        if expected is None:
+            handoff = await walkthrough.run_proposal_walkthrough()
+            (point,) = handoff.forecasting_success.consumer_load_forecast
+            assert point.value_mw == 3.0
+        else:
+            blocked = _watch_blocked_forecasting(spies)
+            with pytest.raises(InvalidRequestError, match=expected) as caught:
+                await walkthrough.run_proposal_walkthrough()
+            assert "invalid-cell" not in caught.value.message
+            assert str(path) not in caught.value.message
+            for call in blocked:
+                call.assert_not_called()
+    ingest.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "case", ["warning", "info", "error-without-dlq", "all-rejected", "missing-file"]
+)
+async def test_consumption_respects_batch_diagnostics(tmp_path: Path, case: str) -> None:
+    path = tmp_path / "synthetic.csv"
+    if case == "warning":
+        path.write_text(
+            "consumer_id,timestamp,value_mw,vendor_note\nfixture-consumer,2026-09-30T16:00:00Z,3.0,extra\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+    elif case != "missing-file":
+        value = "invalid-cell" if case == "all-rejected" else "3.0"
+        _write_consumption_csv(path, f"fixture-consumer,2026-09-30T16:00:00Z,{value}\n")
+    real_ingest = ConsumptionCsvAdapter.ingest
+    batches: list[StructuredIngestionResult[ConsumptionRecord]] = []
+
+    async def observe(
+        source: ConsumptionCsvAdapter,
+    ) -> StructuredIngestionResult[ConsumptionRecord]:
+        batch = await real_ingest(source)
+        if case in ("info", "error-without-dlq"):
+            severity = DiagnosticSeverity.INFO if case == "info" else DiagnosticSeverity.ERROR
+            batch = replace(batch, diagnostics=(diagnostic(severity=severity),))
+        batches.append(batch)
+        return batch
+
+    with patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path), ExitStack() as spies:
+        ingest = _watch_async(spies, ConsumptionCsvAdapter, "ingest", forward=observe)
+        if case in ("warning", "info"):
+            handoff = await walkthrough.run_proposal_walkthrough()
+            (point,) = handoff.forecasting_success.consumer_load_forecast
+            assert point.value_mw == 3.0
+        else:
+            blocked = _watch_blocked_forecasting(spies)
+            if case == "missing-file":
+                with pytest.raises(DependencyUnavailableError):
+                    await walkthrough.run_proposal_walkthrough()
+            else:
+                with pytest.raises(InvalidRequestError, match="rejected source data"):
+                    await walkthrough.run_proposal_walkthrough()
+            for call in blocked:
+                call.assert_not_called()
+    ingest.assert_awaited_once()
+    if case != "missing-file":
+        (batch,) = batches
+        if case == "all-rejected":
+            assert not batch.records and batch.dlq_records
+        else:
+            (expected_diagnostic,) = batch.diagnostics
+            assert expected_diagnostic.severity.value == (
+                "error" if case == "error-without-dlq" else case
+            )
+            assert batch.records and not batch.dlq_records
+
+
+@pytest.mark.parametrize("rows", ["", "fixture-consumer,2026-09-30T16:30:00Z,3.0\n"])
+async def test_consumption_clean_missing_lag_uses_attributed_model_failure(
+    tmp_path: Path, rows: str
+) -> None:
+    path = tmp_path / "synthetic.csv"
+    _write_consumption_csv(path, rows)
+    batches: list[StructuredIngestionResult[ConsumptionRecord]] = []
+    terminal: list[WorkflowState] = []
+    with patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path), ExitStack() as spies:
+        ingest = _watch_async(
+            spies,
+            ConsumptionCsvAdapter,
+            "ingest",
+            forward=_record_async_result(ConsumptionCsvAdapter.ingest, batches),
+        )
+        load = _watch_async(spies, PreviousDayPersistenceConsumerLoadForecastModel, "forecast")
+        handle = _watch_async(
+            spies,
+            ForecastingFailureRuntimeHandlingService,
+            "handle",
+            forward=_record_async_result(ForecastingFailureRuntimeHandlingService.handle, terminal),
+        )
+        write = _watch_async(spies, InMemoryForecastingReadAfterWriteContext, "record_success")
+        proposals = _watch_async(spies, RiskAndBidProposalExecutionService, "execute")
+        with pytest.raises(InvalidRequestError, match="Risk & Bid proposal continuation requires"):
+            await walkthrough._execute_walkthrough(
+                decision_outcome="positive",
+                strategy_position=None,
+                purchase_cap=None,
+                observe_purchase_coverage=None,
+            )
+    ingest.assert_awaited_once()
+    (batch,) = batches
+    assert not batch.diagnostics and not batch.dlq_records
+    (loaded,) = load.await_args_list
+    assert loaded.kwargs["request"].history is batch.records
+    (handled,) = handle.await_args_list
+    (leaf,) = extract_forecasting_agent_failures(handled.kwargs["failure_group"])
+    assert leaf.agent_name is AgentName.CONSUMER_LOAD_FORECAST
+    assert isinstance(leaf.__cause__, InvalidRequestError)
+    assert "exactly one history observation" in leaf.__cause__.message
+    (failed,) = terminal
+    assert (failed.phase, failed.status) == (WorkflowPhase.FORECASTING, WorkflowStatus.FAILED)
+    write.assert_not_called()
+    proposals.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "case", ["negative", "absent", "ingestion-failed", "unexpected-transition", "market-rejected"]
+)
+async def test_consumption_acquisition_requires_accepted_ingestion_and_market(
+    case: Literal[
+        "negative", "absent", "ingestion-failed", "unexpected-transition", "market-rejected"
+    ],
+) -> None:
+    factory = walkthrough._market_snapshot
+
+    def market_unavailable(
+        *, workflow_id: str, request: MarketMonitoringRequest
+    ) -> walkthrough._SyntheticMarketSnapshot:
+        return replace(factory(workflow_id=workflow_id, request=request), available_at=None)
+
+    with ExitStack() as spies:
+        ingest = spies.enter_context(patch.object(ConsumptionCsvAdapter, "ingest", autospec=True))
+        blocked = _watch_blocked_forecasting(spies)
+        if case == "negative" or case == "absent":
+            assert (
+                await walkthrough._execute_walkthrough(
+                    decision_outcome=case,
+                    strategy_position=None,
+                    purchase_cap=None,
+                    observe_purchase_coverage=None,
+                )
+                is None
+            )
+        else:
+            if case == "ingestion-failed":
+                spies.enter_context(
+                    patch.object(
+                        walkthrough._FixtureMarketPriceSource,
+                        "fetch",
+                        autospec=True,
+                        side_effect=InvalidRequestError("Fixture ingestion failed."),
+                    )
+                )
+            elif case == "unexpected-transition":
+                spies.enter_context(
+                    patch.object(
+                        CompiledStateGraph,
+                        "ainvoke",
+                        autospec=True,
+                        return_value=asdict(
+                            replace(
+                                walkthrough._initial_workflow_state(),
+                                phase=WorkflowPhase.INGESTION,
+                            )
+                        ),
+                    )
+                )
+            else:
+                spies.enter_context(
+                    patch.object(walkthrough, "_market_snapshot", side_effect=market_unavailable)
+                )
+            expected = (
+                "matching market snapshot"
+                if case == "market-rejected"
+                else ("Expected ingestion graph result forecasting/running")
+            )
+            with pytest.raises(InvalidRequestError, match=expected):
+                await walkthrough.run_proposal_walkthrough()
+    ingest.assert_not_called()
+    for call in blocked:
+        call.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "case",
     [
@@ -2796,10 +3191,19 @@ async def test_walkthrough_forecast_context_requires_fresh_preparation() -> None
         await context.resolve_plan(state=state)
     with pytest.raises(ResourceNotFoundError):
         await context.get_success(workflow_id=state.workflow_id)
-    plan = walkthrough._forecasting_plan(market_history=(_lagged_market_record("42.00"),))
+    history = (
+        ConsumptionRecord(
+            consumer_id="fixture-consumer",
+            timestamp=datetime(2026, 9, 30, 16, tzinfo=UTC),
+            value_mw=3.0,
+        ),
+    )
+    plan = walkthrough._forecasting_plan(
+        load_history=history, market_history=(_lagged_market_record("42.00"),)
+    )
     context.prepare(plan=plan)
     with pytest.raises(InvalidRequestError, match="already prepared"):
-        context.prepare(plan=walkthrough._forecasting_plan(market_history=()))
+        context.prepare(plan=walkthrough._forecasting_plan(load_history=history, market_history=()))
     with pytest.raises(ResourceNotFoundError):
         await context.resolve_plan(state=replace(state, workflow_id="foreign"))
     assert await context.resolve_plan(state=state) is plan

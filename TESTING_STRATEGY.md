@@ -1834,7 +1834,7 @@ Binary-safe captures matched published Chunk 258 byte for byte for stdout and st
 
 ## Chunk 260 offline market history integration
 
-Chunk 260 is implemented locally, unpublished and pending Architect review. Both one-hour routes use Market Monitoring as the exclusive source of DAM history. The tests observe the real source, five-agent executor, exact aggregate write and two workflow-keyed reads, DAM model request and output, a single forecast read, and identity through the proposal handoff. Only the source price changes in the causal comparison. Both routes produce a 42.00 AMD/MWh forecast and +6.00 AMD margin, then a 49.00 AMD/MWh forecast and -8.00 AMD margin. The ordered SELL and applicable 2.0 MW BUY at 44.00 AMD/MWh retain the 88.00 AMD hypothetical full-coverage cost.
+Chunk 260 was published at `a58cb0d865497e3199bb37310ad930f27268f6d6` (direct lightweight tag `chunk-260`). Both one-hour routes use Market Monitoring as the exclusive source of DAM history. The tests observe the real source, five-agent executor, exact aggregate write and two workflow-keyed reads, DAM model request and output, a single forecast read, and identity through the proposal handoff. Only the source price changes in the causal comparison. Both routes produce a 42.00 AMD/MWh forecast and +6.00 AMD margin, then a 49.00 AMD/MWh forecast and -8.00 AMD margin. The ordered SELL and applicable 2.0 MW BUY at 44.00 AMD/MWh retain the 88.00 AMD hypothetical full-coverage cost.
 
 Boundary cases exercise timely and invalid snapshot declarations, evidence from another workflow or invocation, equivalent replacement evidence, direct preparation and plan-resolution errors, wrong market or currency, empty and ambiguous lag history, negative prices, real attributed source and model failures, and authority stops. The proposal-stage missing-evidence case fails on the second ingestion read after successful forecasting.
 
@@ -1845,6 +1845,16 @@ PowerShell validation passed 24 focused cases, all 68 historical walkthrough cas
 The architecture suite passed 2,002. Full offline pytest passed 5,944 with 38 opt-in live integration skips and one existing Starlette `BlockingPortal` deprecation warning. Ruff lint and format passed, strict mypy passed across 266 files including both edited Python paths, and the offline lock check resolved 82 packages. Validation restored and verified the process settings and console encoding.
 
 The Chunk 259 and candidate CLI captures matched stdout and stderr byte for byte and returned identical exit codes across eight valid modes, three reversed flag orders and five invalid cases.
+
+## Chunk 261 offline consumption history integration
+
+Chunk 261 is implemented locally, unpublished and pending Architect review. The source-level test ran the legacy and decision-aware positive routes while varying real CSV input at the existing adapter boundary. Before the runtime change both routes produced `[3.0, 3.0]` instead of `[3.0, 7.0]` MW, so pytest returned 1 with two failed cases. Both passed after wiring the adapter. The final regression observes one CSV acquisition per invocation, exact canonical tuple forwarding, one recorded forecast success and identity through assessment, strategy and the handoff. The load-only change preserves the 42.00 AMD/MWh DAM forecast, +6.00 AMD fixture margin, ordered 5.0 MW SELL and applicable 2.0 MW BUY, and 88.00 AMD hypothetical full-coverage cost. The existing 42.00 and 49.00 AMD/MWh market source regression remains independent.
+
+The first historical walkthrough run after the runtime change had 92 passes and one failure because the private plan helper required explicit load history. The amended freshness test retains its original assertions. The final 33 focused cases and all 123 walkthrough cases passed. Tests cover script-relative acquisition, precise timing and invocation identity, normalization and diagnostic rejection, clean missing-lag attribution, and zero acquisition after authority or ingestion stops or rejected market evidence. The only other historical test changed was the exact-lag test replaced by the source-level regression.
+
+Structured ingestion and Consumption regressions passed 261 cases. Consumer Load request, agent and model regressions passed 418. The related workflow and proposal selection passed 1,888. The separate full-day suite passed 11. Five concurrency, cancellation, stop and grouped failure runs passed 22 cases each. Architecture passed all 2,002 cases. Final full offline pytest passed 5,975 with 38 live opt-in skips and one existing Starlette `BlockingPortal` deprecation warning.
+
+Ruff lint and format passed and strict mypy passed across 266 files after correcting two test annotations or assertions. The offline lock check resolved 82 packages. PowerShell restored and verified 16 process settings and console encoding. Stock CLI stdout bytes, stderr bytes and exit codes matched Chunk 260 across eight regular modes, three reversed flag orders and five invalid cases.
 
 ## Planned pre-bid commercial evidence acceptance case
 

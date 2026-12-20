@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import partial
+from pathlib import Path
 from typing import Literal
 
 from energy_trading.api.composition.forecasting_failure_runtime import (
@@ -113,6 +114,10 @@ from energy_trading.application.ports.document_vector_search import DocumentVect
 from energy_trading.application.ports.portfolio_risk_assessment import (
     PortfolioRiskAssessmentRequest,
 )
+from energy_trading.application.ports.structured_ingestion import (
+    StructuredIngestionPort,
+    StructuredIngestionResult,
+)
 from energy_trading.application.ports.trading_strategy_bid import TradingStrategyBidRequest
 from energy_trading.application.pricing_and_sales import qualify_synthetic_sale
 from energy_trading.domain.models import (
@@ -129,10 +134,12 @@ from energy_trading.domain.models import (
     RiskAssessment,
     WeatherRecord,
 )
+from energy_trading.domain.models.ingestion import DiagnosticSeverity
 from energy_trading.domain.models.pricing_and_sales import SyntheticSaleEvidence
 from energy_trading.domain.value_objects import EnergyPrice, MoneyAmount
 from energy_trading.domain.value_objects.quantities import EntityId
 from energy_trading.domain.value_objects.time import UtcDateTime
+from energy_trading.infrastructure.adapters.structured.csv.consumption import ConsumptionCsvAdapter
 from energy_trading.infrastructure.orchestration.forecasting_context import (
     InMemoryForecastingWorkflowContext,
 )
@@ -153,7 +160,10 @@ from energy_trading.ml.dam_price.previous_day_persistence import (
 )
 
 _OBSERVED_AT = datetime(2026, 10, 1, 9, tzinfo=UTC)
-_LOAD_OBSERVED_AT = datetime(2026, 9, 30, 16, tzinfo=UTC)
+_CONSUMER_ID = "fixture-consumer"
+_CONSUMPTION_HISTORY_PATH = Path(__file__).resolve().with_name("fixtures") / (
+    "proposal_consumption_history.csv"
+)
 _DAM_PRICE_OBSERVED_AT = datetime(2026, 9, 30, 16, tzinfo=UTC)
 _MARKET_HORIZON_START = datetime(2026, 9, 30, 15, tzinfo=UTC)
 _MARKET_HORIZON_END = datetime(2026, 9, 30, 17, tzinfo=UTC)
@@ -210,6 +220,30 @@ class _SyntheticMarketSnapshot:
     request: MarketMonitoringRequest
     records: tuple[MarketPriceRecord, ...]
     available_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _SyntheticConsumptionSnapshot:
+    state: WorkflowState
+    consumer_id: str
+    source: StructuredIngestionPort[ConsumptionRecord]
+    batch: StructuredIngestionResult[ConsumptionRecord]
+    available_at: datetime | None
+
+
+def _consumption_snapshot(
+    *,
+    state: WorkflowState,
+    source: StructuredIngestionPort[ConsumptionRecord],
+    batch: StructuredIngestionResult[ConsumptionRecord],
+) -> _SyntheticConsumptionSnapshot:
+    return _SyntheticConsumptionSnapshot(
+        state=state,
+        consumer_id=_CONSUMER_ID,
+        source=source,
+        batch=batch,
+        available_at=datetime(2026, 10, 1, 9, tzinfo=UTC),
+    )
 
 
 def _market_snapshot(
@@ -541,23 +575,19 @@ def _ingestion_plan() -> ParallelIngestionPlan:
     )
 
 
-def _fixture_load_request() -> ConsumerLoadForecastModelRequest:
-    return ConsumerLoadForecastModelRequest(
-        forecast_run_id="fixture-load-forecast",
-        generated_at=_GENERATED_AT,
-        consumer_id="fixture-consumer",
-        history=(
-            ConsumptionRecord(
-                consumer_id="fixture-consumer", timestamp=_LOAD_OBSERVED_AT, value_mw=3.0
-            ),
-        ),
-        target_timestamps=(_DELIVERY_AT,),
-    )
-
-
-def _forecasting_plan(*, market_history: tuple[MarketPriceRecord, ...]) -> ForecastingPlan:
+def _forecasting_plan(
+    *,
+    load_history: tuple[ConsumptionRecord, ...],
+    market_history: tuple[MarketPriceRecord, ...],
+) -> ForecastingPlan:
     return ForecastingPlan(
-        consumer_load_request=_fixture_load_request(),
+        consumer_load_request=ConsumerLoadForecastModelRequest(
+            forecast_run_id="fixture-load-forecast",
+            generated_at=_GENERATED_AT,
+            consumer_id=_CONSUMER_ID,
+            history=load_history,
+            target_timestamps=(_DELIVERY_AT,),
+        ),
         dam_price_request=DAMPriceForecastModelRequest(
             forecast_run_id="fixture-price-forecast",
             generated_at=_GENERATED_AT,
@@ -711,7 +741,42 @@ async def _execute_walkthrough(
             or available_at >= _GENERATED_AT
         ):
             raise InvalidRequestError("A matching market snapshot must be available before issue.")
-        forecast_context.prepare(plan=_forecasting_plan(market_history=history))
+
+        source: StructuredIngestionPort[ConsumptionRecord] = ConsumptionCsvAdapter(
+            path=_CONSUMPTION_HISTORY_PATH, source_name="fixture-consumption"
+        )
+        batch = await source.ingest()
+        if batch.dlq_records or any(
+            diagnostic.severity is DiagnosticSeverity.ERROR for diagnostic in batch.diagnostics
+        ):
+            raise InvalidRequestError("The consumption snapshot contains rejected source data.")
+
+        snapshot = _consumption_snapshot(state=forecasting_state, source=source, batch=batch)
+        consumption_available_at = snapshot.available_at
+        # Object associations also distinguish repeated workflow keys and empty batches.
+        if (
+            snapshot.state is not forecasting_state
+            or snapshot.consumer_id != _CONSUMER_ID
+            or snapshot.source is not source
+            or snapshot.batch is not batch
+            or consumption_available_at is None
+            or consumption_available_at.utcoffset() is None
+            or consumption_available_at >= _GENERATED_AT
+        ):
+            raise InvalidRequestError(
+                "A matching consumption snapshot must be available before issue."
+            )
+        if any(
+            record.consumer_id != _CONSUMER_ID or record.timestamp > consumption_available_at
+            for record in batch.records
+        ):
+            raise InvalidRequestError(
+                "The consumption observations are outside the snapshot scope."
+            )
+
+        forecast_context.prepare(
+            plan=_forecasting_plan(load_history=batch.records, market_history=history)
+        )
         return await run_forecasting_graph(graph, forecasting_state)
 
     await regulatory_node.run(state)
