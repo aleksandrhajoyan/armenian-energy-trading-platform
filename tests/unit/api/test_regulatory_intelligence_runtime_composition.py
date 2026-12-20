@@ -361,7 +361,9 @@ async def test_built_service_executes_through_real_application_composition() -> 
         embeddings=_FakeEmbeddings(
             response=SimpleNamespace(data=[SimpleNamespace(embedding=list(_SENTINEL_VECTOR))])
         ),
-        responses=_FakeResponses(response=SimpleNamespace(output_parsed=envelope)),
+        responses=_FakeResponses(
+            response=SimpleNamespace(status="completed", output_parsed=envelope)
+        ),
     )
     qdrant_client = _FakeQdrantClient(query_hits=[_search_hit(chunk)])
     service = _build(openai_client, qdrant_client)

@@ -2000,7 +2000,7 @@ The test-local SDK wrapper requests only `gpt-6-luna` with reasoning effort `non
 
 Success output contains the model, request count, completion, available token counts, canonical count, validated fictional date, bound and unit, evidence result, and cleanup result. Failures emit fixed categories. The harness suppresses SDK and transport logging during inference and keeps response bodies, authorization headers, secret inputs, and exception chains out of public diagnostics.
 
-The production adapter can currently convert a parseable response marked incomplete and can accept a mismatched `source_document_id` with a valid chunk citation. The harness rejects both before conversion. Production adapter hardening remains deferred. Mock transport verifies local serialization, parsing and validation. The later authorized live observation is recorded with the Chunk 269 diagnostics.
+At the published Chunk 268 checkpoint, the production adapter could convert a parseable response marked incomplete and could accept a mismatched `source_document_id` with a valid chunk citation. The harness rejected both before conversion. Mock transport verified local serialization, parsing and validation. Chunk 271 addresses completion handling. Source-document identity remains deferred. The later authorized live observations are recorded under Chunks 269 and 270.
 
 ### Future PowerShell invocation, separately authorized
 
@@ -2069,9 +2069,23 @@ Mock transport covers these diagnostics, including all nine simultaneous mismatc
 
 ## Chunk 270 source-derived fixture identifier
 
-Chunk 270 is local, unpublished, and pending Architect review. The test-local SDK wrapper preserves the original instructions, appends one paragraph asking for the rule identifier as written in the fictional source text, and leaves the source chunk and all specimen acceptance predicates intact. The additional instruction supplies no expected answer. The production adapter still takes the provider's nonblank `constraint_id` and defines no source-rule spelling, uniqueness, or determinism. Changed IDs can cause a same-workflow replay conflict in the process-local context. A bare evidence chunk ID can refer to chunks in multiple documents. These concerns remain deferred.
+Chunk 270 is published on `main` and `origin/main` at `11833d131ca252cc50a2cc0570181fe018fe1f0d` under direct lightweight tag `chunk-270`. Its tree is `e81dfae3d6cb098c92f7d80fca02e1c8a3552083`, its sole parent is `25a4fac325e03a627e46355069bf5f8ce2b1404d` (`chunk-269`), and its subject is `test: request source-derived rule identifiers in OpenAI verification`. The test-local SDK wrapper preserved the production instructions and appended one paragraph asking for the rule identifier as written in the fictional source text. The source chunk and specimen acceptance predicates retained their existing rules.
 
-The SDK mock checks the exact request and source input, accepted normalized spellings, and rejection with sanitized diagnostics before canonical conversion for wrong, ambiguous, suffixed, generic, and non-ASCII dash IDs. Live verification remains outstanding. A future successful run would demonstrate conformance under the added fixture instruction. Generic production identity determinism remains outside what that run can establish.
+The SDK mock checks the exact request and source input, accepted normalized spellings, and rejection with sanitized diagnostics before canonical conversion for wrong, ambiguous, suffixed, generic, and non-ASCII dash IDs.
+
+### Third reported live observation on published Chunk 270
+
+Alex reported one separately authorized request using `gpt-6-luna` and the additional test-local identifier instruction. The response completed, exact evidence validation passed, and all nine fixture semantic predicates passed. Canonical conversion returned one `RegulatoryConstraint` effective `2030-01-01` with a maximum of `7.0 MW`. Usage was 521 input tokens, 111 output tokens, and 632 total tokens. Client cleanup closed successfully. Pytest reported `1 passed in 4.66s` with exit code `0`.
+
+This observation establishes successful live fixture verification through canonical conversion. Generic production identity determinism, semantic extraction completeness, correctness of real Armenian electricity-market rules, complete production RAG operation, live validation of Chunk 271, and trading or execution readiness remain unverified.
+
+## Chunk 271 regulatory inference completion and error translation
+
+Chunk 271 is local, unpublished, and pending Architect review. The adapter requires an explicitly completed response and explicitly completed output messages before accepting parsed output. It preserves refusal rejection and translates a Pydantic `ValidationError` from `responses.parse` to the existing sanitized `DependencyUnavailableError`. SDK-backed tests exercise synthetic response and message statuses, malformed structured text, refusal, and valid empty and populated envelopes. A separate object double covers missing response attributes.
+
+The existing offline harness initially failed one assertion after the translation because its classifier saw an application dependency error. The Architect-approved harness classifier recognizes a directly chained Pydantic validation error and preserves the existing `invalid_structured_output` fixture diagnostic after the adapter started translating SDK parse failures. The malformed message-status regression asserts the SDK serialization warning inside the generating test. Source-document identity validation, ambiguous evidence IDs across documents, production constraint identifier stability and its replay implications, and the first-envelope policy for multiple completed structured outputs remain deferred.
+
+On the published adapter, all 21 focused cases failed for the intended behavioral reasons. The corrected selection passed all 21, and the complete adapter module passed 44 cases. The original harness row passed after the classifier amendment, and all 109 offline harness cases passed. The exact live node skipped without opt-in. Nine mock HTTP and workflow comparisons preserved completed success and showed HTTP 503 with no fresh workflow record for incomplete or parse-invalid responses. The complete architecture suite passed 2,006 cases. The full offline run passed 6,391 cases with 39 expected skips and the existing Starlette deprecation warning.
 
 ## Planned pre-bid commercial evidence acceptance case
 

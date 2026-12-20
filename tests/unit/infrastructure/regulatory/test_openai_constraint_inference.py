@@ -1,18 +1,21 @@
 """Offline unit tests for the OpenAI regulatory-constraint inference adapter.
 
-No live OpenAI network call, API key, or real ``AsyncOpenAI`` client is used.
+SDK-backed tests use in-memory HTTP transport and a synthetic key.
 """
 
 from __future__ import annotations
 
 import inspect
+import json
 from dataclasses import dataclass, field
 from datetime import date
 from types import SimpleNamespace
 from typing import Any, cast
 
+import httpx2
 import pytest
-from openai import APIConnectionError, OpenAIError
+from openai import APIConnectionError, AsyncOpenAI, OpenAIError
+from pydantic import ValidationError
 
 from energy_trading.application.errors import DependencyUnavailableError
 from energy_trading.application.ports.document_extraction import ExtractedDocumentChunk
@@ -113,7 +116,7 @@ def _parsed_response(
     *,
     output: object | None = None,
 ) -> object:
-    namespace = SimpleNamespace(output_parsed=envelope)
+    namespace = SimpleNamespace(status="completed", output_parsed=envelope)
     if output is not None:
         namespace.output = output
     return namespace
@@ -309,14 +312,13 @@ async def test_multiple_valid_candidates_preserve_order() -> None:
 
 
 async def test_empty_provider_constraint_collection_returns_empty_tuple() -> None:
-    client = _FakeOpenAIClient()
-    client.responses.response = _parsed_response(_envelope())
-    adapter = _adapter(client)
+    message = _sdk_message(_sdk_output_text(), status="completed")
+    requests: list[httpx2.Request] = []
 
-    result = await adapter.infer(chunks=(_chunk(),))
+    result = await _infer_with_sdk(_sdk_response(message, status="completed"), requests)
 
     assert result == ()
-    assert client.responses.parse_calls
+    assert len(requests) == 1
 
 
 async def test_evidence_references_to_supplied_chunks_succeed() -> None:
@@ -388,7 +390,7 @@ async def test_invalid_canonical_window_fails_closed() -> None:
 
 async def test_missing_parsed_output_fails_closed() -> None:
     client = _FakeOpenAIClient()
-    client.responses.response = SimpleNamespace()
+    client.responses.response = SimpleNamespace(status="completed")
     adapter = _adapter(client)
 
     with pytest.raises(DependencyUnavailableError, match=_UNAVAILABLE_MESSAGE) as caught:
@@ -401,7 +403,7 @@ async def test_missing_parsed_output_fails_closed() -> None:
 
 async def test_unusable_parsed_output_fails_closed() -> None:
     client = _FakeOpenAIClient()
-    client.responses.response = SimpleNamespace(output_parsed="not-an-envelope")
+    client.responses.response = SimpleNamespace(status="completed", output_parsed="not-an-envelope")
     adapter = _adapter(client)
 
     with pytest.raises(DependencyUnavailableError, match=_UNAVAILABLE_MESSAGE) as caught:
@@ -415,10 +417,12 @@ async def test_unusable_parsed_output_fails_closed() -> None:
 async def test_provider_refusal_fails_closed() -> None:
     client = _FakeOpenAIClient()
     client.responses.response = SimpleNamespace(
+        status="completed",
         output_parsed=None,
         output=[
             SimpleNamespace(
                 type="message",
+                status="completed",
                 content=[SimpleNamespace(type="refusal", refusal=_PROVIDER_LEAK)],
             )
         ],
@@ -481,3 +485,223 @@ async def test_returned_values_are_not_provider_objects() -> None:
     assert type(result[0]) is not _ProviderConstraintCandidate
     assert type(result[0]) is not _ProviderInferenceEnvelope
     assert not isinstance(result[0], SimpleNamespace)
+
+
+def _sdk_output_text(*candidates: _ProviderConstraintCandidate) -> dict[str, object]:
+    return {
+        "type": "output_text",
+        "text": _envelope(candidates).model_dump_json(),
+        "annotations": [],
+    }
+
+
+def _sdk_message(
+    *parts: dict[str, object], message_id: str = "msg_synthetic", **fields: object
+) -> dict[str, object]:
+    return {
+        "type": "message",
+        "id": message_id,
+        "role": "assistant",
+        "content": list(parts),
+        **fields,
+    }
+
+
+def _sdk_response(*output: dict[str, object], **fields: object) -> dict[str, object]:
+    return {
+        "id": "resp_synthetic",
+        "object": "response",
+        "created_at": 0,
+        "model": _MODEL,
+        "output": list(output),
+        "parallel_tool_calls": False,
+        "tool_choice": "none",
+        "tools": [],
+        "usage": {
+            "input_tokens": 10,
+            "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+            "output_tokens": 5,
+            "output_tokens_details": {"reasoning_tokens": 0},
+            "total_tokens": 15,
+        },
+        **fields,
+    }
+
+
+async def _infer_with_sdk(
+    payload: dict[str, object], requests: list[httpx2.Request]
+) -> tuple[RegulatoryConstraint, ...]:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        assert request.method == "POST"
+        assert str(request.url) == "https://regulatory.test/v1/responses"
+        return httpx2.Response(200, json=payload)
+
+    async with (
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond), trust_env=False) as http,
+        AsyncOpenAI(
+            api_key="synthetic-offline-key",
+            base_url="https://regulatory.test/v1",
+            max_retries=0,
+            http_client=http,
+        ) as client,
+    ):
+        adapter = OpenAIRegulatoryConstraintInferenceAdapter(client=client, model=_MODEL)
+        return await adapter.infer(chunks=(_chunk(),))
+
+
+async def _assert_sdk_response_unavailable(
+    payload: dict[str, object],
+) -> DependencyUnavailableError:
+    requests: list[httpx2.Request] = []
+    with pytest.raises(DependencyUnavailableError) as caught:
+        await _infer_with_sdk(payload, requests)
+
+    assert len(requests) == 1
+    assert caught.value.code == "dependency_unavailable"
+    assert str(caught.value) == _UNAVAILABLE_MESSAGE
+    assert caught.value.message == _UNAVAILABLE_MESSAGE
+    assert _PROVIDER_LEAK not in caught.value.message
+    assert _CHUNK_TEXT_SENTINEL not in caught.value.message
+    return caught.value
+
+
+@pytest.mark.parametrize(
+    ("fields", "populated"),
+    [
+        pytest.param({"status": "incomplete"}, True, id="incomplete-populated"),
+        pytest.param({"status": "incomplete"}, False, id="incomplete-empty"),
+        pytest.param(
+            {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}},
+            True,
+            id="max-output-tokens",
+        ),
+        pytest.param(
+            {"status": "incomplete", "incomplete_details": {"reason": "content_filter"}},
+            True,
+            id="content-filter",
+        ),
+        pytest.param(
+            {"status": "failed", "error": {"code": "server_error", "message": _PROVIDER_LEAK}},
+            True,
+            id="failed",
+        ),
+        pytest.param({"status": "cancelled"}, True, id="cancelled"),
+        pytest.param({"status": "queued"}, True, id="queued"),
+        pytest.param({"status": "in_progress"}, True, id="in-progress"),
+        pytest.param({}, True, id="missing"),
+        pytest.param({"status": None}, True, id="null"),
+        pytest.param({"status": "unexpected"}, True, id="unexpected"),
+    ],
+)
+async def test_sdk_rejects_non_completed_response_status(
+    fields: dict[str, object], populated: bool
+) -> None:
+    candidates = (_candidate(),) if populated else ()
+    message = _sdk_message(_sdk_output_text(*candidates), status="completed")
+    await _assert_sdk_response_unavailable(_sdk_response(message, **fields))
+
+
+@pytest.mark.parametrize(
+    ("fields", "completed_first"),
+    [
+        pytest.param({"status": "incomplete"}, False, id="incomplete"),
+        pytest.param({"status": "in_progress"}, False, id="in-progress"),
+        pytest.param({}, False, id="missing"),
+        pytest.param({"status": None}, False, id="null"),
+        pytest.param({"status": "incomplete"}, True, id="later-incomplete-message"),
+    ],
+)
+async def test_sdk_rejects_non_completed_message_status(
+    fields: dict[str, object], completed_first: bool
+) -> None:
+    text = _sdk_output_text(_candidate())
+    messages = [_sdk_message(text, message_id="msg_non_completed", **fields)]
+    if completed_first:
+        messages.insert(0, _sdk_message(text, status="completed"))
+
+    await _assert_sdk_response_unavailable(_sdk_response(*messages, status="completed"))
+
+
+async def test_sdk_rejects_non_completed_message_status_with_unexpected_value() -> None:
+    message = _sdk_message(_sdk_output_text(_candidate()), status="unexpected")
+
+    # The SDK serializes its leniently constructed message before returning it.
+    with pytest.warns(
+        UserWarning,
+        match=r"(?s)^Pydantic serializer warnings:.*field_name='status', input_value='unexpected'",
+    ):
+        await _assert_sdk_response_unavailable(_sdk_response(message, status="completed"))
+
+
+@pytest.mark.parametrize(
+    ("invalid_text", "valid_first", "response_status"),
+    [
+        pytest.param(
+            '{"constraints":[{"description":"' + _PROVIDER_LEAK,
+            False,
+            "incomplete",
+            id="truncated",
+        ),
+        pytest.param(
+            json.dumps({"unexpected": _PROVIDER_LEAK}), False, "completed", id="invalid-shape"
+        ),
+        pytest.param(_PROVIDER_LEAK, True, "completed", id="malformed-later-text"),
+    ],
+)
+async def test_sdk_translates_parse_validation_error(
+    invalid_text: str, valid_first: bool, response_status: str
+) -> None:
+    parts: list[dict[str, object]] = [
+        {"type": "output_text", "text": invalid_text, "annotations": []}
+    ]
+    if valid_first:
+        parts.insert(0, _sdk_output_text(_candidate()))
+    message = _sdk_message(*parts, status=response_status)
+
+    error = await _assert_sdk_response_unavailable(_sdk_response(message, status=response_status))
+
+    assert isinstance(error.__cause__, ValidationError)
+
+
+async def test_sdk_completed_reasoning_and_message_return_constraints() -> None:
+    reasoning: dict[str, object] = {
+        "type": "reasoning",
+        "id": "rs_synthetic",
+        "status": "completed",
+        "summary": [],
+    }
+    reasoning_without_status: dict[str, object] = {
+        "type": "reasoning",
+        "id": "rs_optional",
+        "summary": [],
+    }
+    message = _sdk_message(_sdk_output_text(_candidate()), status="completed")
+    requests: list[httpx2.Request] = []
+
+    result = await _infer_with_sdk(
+        _sdk_response(reasoning, reasoning_without_status, message, status="completed"), requests
+    )
+
+    assert [constraint.constraint_id for constraint in result] == ["synthetic-limit-1"]
+    assert len(requests) == 1
+
+
+async def test_sdk_mixed_refusal_and_valid_text_fails_closed() -> None:
+    message = _sdk_message(
+        _sdk_output_text(_candidate()),
+        {"type": "refusal", "refusal": _PROVIDER_LEAK},
+        status="completed",
+    )
+
+    await _assert_sdk_response_unavailable(_sdk_response(message, status="completed"))
+
+
+async def test_object_double_without_response_status_fails_closed() -> None:
+    client = _FakeOpenAIClient()
+    client.responses.response = SimpleNamespace(output_parsed=_envelope((_candidate(),)))
+
+    with pytest.raises(DependencyUnavailableError) as caught:
+        await _adapter(client).infer(chunks=(_chunk(),))
+
+    assert caught.value.message == _UNAVAILABLE_MESSAGE

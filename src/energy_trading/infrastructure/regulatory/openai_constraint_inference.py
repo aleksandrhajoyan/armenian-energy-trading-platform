@@ -91,7 +91,7 @@ class OpenAIRegulatoryConstraintInferenceAdapter:
                 instructions=_INFERENCE_INSTRUCTIONS,
                 text_format=_ProviderInferenceEnvelope,
             )
-        except OpenAIError as exc:
+        except (OpenAIError, ValidationError) as exc:
             raise DependencyUnavailableError(_MSG_UNAVAILABLE) from exc
         return _to_constraints(response, chunks=chunks)
 
@@ -113,8 +113,7 @@ def _to_constraints(
     *,
     chunks: tuple[ExtractedDocumentChunk, ...],
 ) -> tuple[RegulatoryConstraint, ...]:
-    if _has_refusal(response):
-        raise DependencyUnavailableError(_MSG_UNAVAILABLE)
+    _require_completed_response(response)
     envelope = _require_envelope(response)
     known_chunk_ids = frozenset(chunk.chunk_id for chunk in chunks)
     converted: list[RegulatoryConstraint] = []
@@ -162,15 +161,21 @@ def _to_canonical(candidate: _ProviderConstraintCandidate) -> RegulatoryConstrai
         raise DependencyUnavailableError(_MSG_UNAVAILABLE) from exc
 
 
-def _has_refusal(response: object) -> bool:
+def _require_completed_response(response: object) -> None:
+    if getattr(response, "status", None) != "completed":
+        raise DependencyUnavailableError(_MSG_UNAVAILABLE)
+
     output = getattr(response, "output", None)
     if not isinstance(output, Sequence) or isinstance(output, (str, bytes, bytearray)):
-        return False
+        return
     for item in output:
+        if getattr(item, "type", None) == "message" and (
+            getattr(item, "status", None) != "completed"
+        ):
+            raise DependencyUnavailableError(_MSG_UNAVAILABLE)
         content = getattr(item, "content", None)
         if not isinstance(content, Sequence) or isinstance(content, (str, bytes, bytearray)):
             continue
         for part in content:
             if getattr(part, "type", None) == "refusal":
-                return True
-    return False
+                raise DependencyUnavailableError(_MSG_UNAVAILABLE)

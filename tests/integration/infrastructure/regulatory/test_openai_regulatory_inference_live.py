@@ -361,7 +361,9 @@ def _failure_category(exc: Exception) -> str:
         return str(exc)
     if isinstance(exc, TimeoutError):
         return "overall_deadline"
-    if isinstance(exc, ValidationError):
+    if isinstance(exc, ValidationError) or (
+        isinstance(exc, DependencyUnavailableError) and isinstance(exc.__cause__, ValidationError)
+    ):
         return "invalid_structured_output"
     if isinstance(exc, DependencyUnavailableError) and isinstance(exc.__cause__, OpenAIError):
         exc = exc.__cause__

@@ -731,7 +731,9 @@ async def test_managed_runtime_composes_real_chunk_73_71_67_stack(
         embeddings=_FakeEmbeddings(
             response=SimpleNamespace(data=[SimpleNamespace(embedding=list(_SENTINEL_VECTOR))])
         ),
-        responses=_FakeResponses(response=SimpleNamespace(output_parsed=envelope)),
+        responses=_FakeResponses(
+            response=SimpleNamespace(status="completed", output_parsed=envelope)
+        ),
     )
     qdrant_client = _FakeQdrantClient(
         close_order=close_order,
