@@ -4,8 +4,9 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import ROUND_DOWN, Decimal, Inexact, InvalidOperation, getcontext, localcontext
+from fractions import Fraction
 from functools import partial
 from pathlib import Path
 from runpy import run_path
@@ -118,7 +119,7 @@ from energy_trading.application.ports.structured_ingestion import (
 )
 from energy_trading.application.ports.trading_strategy_bid import TradingStrategyBidRequest
 from energy_trading.application.pricing_and_sales import qualify_synthetic_sale
-from energy_trading.domain.models.forecasting import PriceForecastPoint
+from energy_trading.domain.models.forecasting import LoadForecastPoint, PriceForecastPoint
 from energy_trading.domain.models.ingestion import DiagnosticSeverity
 from energy_trading.domain.models.observations import (
     ConsumptionRecord,
@@ -170,6 +171,353 @@ _MATCHING_PURCHASE_CAP = _SyntheticPurchaseCap(
     first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
     price=EnergyPrice(amount_per_mwh=Decimal("44.00"), currency="AMD"),
 )
+_MATCHING_RELATIONSHIP = walkthrough._SyntheticConsumerSaleRelationship(
+    workflow_id="fixture-proposal-workflow",
+    portfolio_id="fixture-portfolio",
+    seller_id="fixture-seller",
+    consumer_id="fixture-consumer",
+    obligation_id="fixture-sale-obligation",
+    market_id="fixture-market",
+    delivery_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+    delivery_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+    first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
+    interval_average_active_power=True,
+)
+
+
+@pytest.mark.parametrize("mode", ["legacy", "positive"])
+async def test_reconciliation_opt_in_reports_missing_relationship_after_success(mode: str) -> None:
+    async def run(
+        observer: Callable[[walkthrough._DemandReconciliationFinding | None], None] | None,
+    ) -> RiskAndBidProposalHandoff | None:
+        if mode == "legacy":
+            return await walkthrough.run_proposal_walkthrough(observe_reconciliation=observer)
+        return await walkthrough._execute_walkthrough(
+            decision_outcome="positive",
+            strategy_position=None,
+            purchase_cap=None,
+            observe_purchase_coverage=None,
+            observe_reconciliation=observer,
+        )
+
+    default_handoff = await run(None)
+    assert default_handoff is not None
+    assert default_handoff.forecasting_success.consumer_load_forecast[0].value_mw == 3.0
+
+    findings: list[walkthrough._DemandReconciliationFinding | None] = []
+    requested_handoff = await run(findings.append)
+
+    assert requested_handoff == default_handoff
+    assert findings == [None]
+
+
+@pytest.mark.parametrize(
+    ("power", "energy", "variance"),
+    [
+        (0.0, "0", "-2"),
+        (-0.0, "0", "-2"),
+        (0.1, "0.1", "-1.9"),
+        (1.0, "1", "-1"),
+        (1.9999999999999998, "1.9999999999999998", "-2E-16"),
+        (2.0, "2", "0"),
+        (2.0000000000000004, "2.0000000000000004", "4E-16"),
+        (3.0, "3", "1"),
+        (7.0, "7", "5"),
+    ],
+)
+def test_reconciliation_exact_numerical_matrix(power: float, energy: str, variance: str) -> None:
+    actual_energy, actual_variance = walkthrough._calculate_demand_variance(
+        average_power_mw=power,
+        delivery_start=_MATCHING_RELATIONSHIP.delivery_start,
+        delivery_end=_MATCHING_RELATIONSHIP.delivery_end,
+        committed_sale_mwh=Decimal("2"),
+    )
+    assert isinstance(actual_energy, Decimal) and actual_energy == Decimal(energy)
+    assert isinstance(actual_variance, Decimal) and actual_variance == Decimal(variance)
+    for value in (actual_energy, actual_variance):
+        if value.is_zero():
+            assert value.as_tuple() == Decimal(0).as_tuple()
+
+
+@pytest.mark.parametrize(
+    "power", [float.fromhex("0x0.0000000000001p-1022"), float.fromhex("0x1.fffffffffffffp+1023")]
+)
+def test_reconciliation_extremes_are_independent_of_caller_context(power: float) -> None:
+    with localcontext() as caller:
+        caller.prec = 3
+        caller.Emin = -1
+        caller.Emax = 1
+        caller.rounding = ROUND_DOWN
+        caller.clamp = 1
+        for signal in caller.traps:
+            caller.traps[signal] = False
+        caller.traps[Inexact] = True
+        caller.flags[InvalidOperation] = True
+        before = repr(caller)
+
+        energy, variance = walkthrough._calculate_demand_variance(
+            average_power_mw=power,
+            delivery_start=_MATCHING_RELATIONSHIP.delivery_start,
+            delivery_end=_MATCHING_RELATIONSHIP.delivery_end,
+            committed_sale_mwh=Decimal("2"),
+        )
+
+        assert getcontext() is caller
+        assert repr(caller) == before
+        expected = Fraction(str(power))
+        assert Fraction(energy) == expected
+        assert Fraction(variance) == expected - 2
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"workflow_id": "other"}, id="workflow"),
+        pytest.param({"portfolio_id": "other"}, id="portfolio"),
+        pytest.param({"seller_id": "other"}, id="seller"),
+        pytest.param({"consumer_id": "other"}, id="consumer"),
+        pytest.param({"obligation_id": "other"}, id="obligation"),
+        pytest.param({"market_id": "other"}, id="market"),
+        pytest.param({"interval_average_active_power": False}, id="unsupported-interpretation"),
+        pytest.param({"interval_average_active_power": None}, id="missing-interpretation"),
+        pytest.param({"first_available_at": None}, id="missing-availability"),
+        pytest.param(
+            {"first_available_at": datetime(2026, 10, 1, 10, 30)}, id="naive-availability"
+        ),
+        pytest.param(
+            {"first_available_at": datetime(2026, 10, 1, 10, 30, 0, 1, tzinfo=UTC)},
+            id="after-original-cutoff",
+        ),
+        pytest.param({"delivery_start": datetime(2026, 10, 1, 16)}, id="naive-start"),
+        pytest.param({"delivery_end": datetime(2026, 10, 1, 17)}, id="naive-end"),
+        pytest.param({"delivery_start": datetime(2026, 10, 1, 15, tzinfo=UTC)}, id="wrong-start"),
+        pytest.param({"delivery_end": datetime(2026, 10, 1, 18, tzinfo=UTC)}, id="wrong-end"),
+        pytest.param({"delivery_end": datetime(2026, 10, 1, 16, tzinfo=UTC)}, id="zero-duration"),
+        pytest.param({"delivery_end": datetime(2026, 10, 1, 15, tzinfo=UTC)}, id="reversed"),
+        pytest.param({"delivery_end": datetime(2026, 10, 1, 16, 30, tzinfo=UTC)}, id="half-hour"),
+        pytest.param(
+            {"delivery_end": datetime(2026, 10, 1, 17, 0, 0, 1, tzinfo=UTC)}, id="hour-plus-us"
+        ),
+        pytest.param(
+            {"delivery_end": datetime(2026, 10, 1, 16, 59, 59, 999999, tzinfo=UTC)},
+            id="hour-minus-us",
+        ),
+        pytest.param(
+            {
+                "delivery_start": datetime(2026, 10, 1, 17, tzinfo=UTC),
+                "delivery_end": datetime(2026, 10, 1, 18, tzinfo=UTC),
+            },
+            id="different-exact-hour",
+        ),
+    ],
+)
+async def test_reconciliation_rejects_ineligible_relationship(changes: dict[str, object]) -> None:
+    findings: list[walkthrough._DemandReconciliationFinding | None] = []
+    fields = asdict(_MATCHING_RELATIONSHIP)
+    fields.update(changes)
+    await walkthrough.run_proposal_walkthrough(
+        relationships=(walkthrough._SyntheticConsumerSaleRelationship(**fields),),
+        observe_reconciliation=findings.append,
+    )
+    assert findings == [None]
+
+
+@pytest.mark.parametrize("conflicts", [False, True])
+async def test_reconciliation_rejects_ambiguous_or_conflicting_relationships(
+    conflicts: bool,
+) -> None:
+    relationship = _MATCHING_RELATIONSHIP
+    other = replace(relationship, seller_id="other") if conflicts else relationship
+    findings: list[walkthrough._DemandReconciliationFinding | None] = []
+    await walkthrough.run_proposal_walkthrough(
+        relationships=(relationship, other), observe_reconciliation=findings.append
+    )
+    assert findings == [None]
+
+
+async def test_reconciliation_accepts_aware_offsets_and_reports_determined_zero(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "zero-variance.csv"
+    _write_consumption_csv(path, "fixture-consumer,2026-09-30T16:00:00Z,2.0\n")
+    offset = timezone(timedelta(hours=4))
+    relationship = replace(
+        _MATCHING_RELATIONSHIP,
+        delivery_start=datetime(2026, 10, 1, 20, tzinfo=offset),
+        delivery_end=datetime(2026, 10, 1, 21, tzinfo=offset),
+        first_available_at=datetime(2026, 10, 1, 14, 15, tzinfo=offset),
+    )
+    findings: list[walkthrough._DemandReconciliationFinding | None] = []
+    with patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path):
+        handoff = await walkthrough.run_proposal_walkthrough(
+            strategy_position=walkthrough._synthetic_position(),
+            purchase_cap=_MATCHING_PURCHASE_CAP,
+            relationships=(relationship,),
+            observe_reconciliation=findings.append,
+        )
+    (finding,) = findings
+    assert finding is not None
+    assert finding.forecast_energy_mwh == Decimal("2")
+    assert finding.signed_variance_mwh.as_tuple() == Decimal(0).as_tuple()
+    assert tuple(bid.quantity_mw for bid in handoff.bid_proposals) == (5.0, 2.0)
+
+
+@pytest.mark.parametrize(
+    "case", ["missing", "consumer", "target", "duplicate", "late", "at-cutoff"]
+)
+async def test_reconciliation_requires_one_timely_matching_recorded_forecast(case: str) -> None:
+    handoff = await walkthrough.run_proposal_walkthrough()
+    forecast = handoff.forecasting_success
+    (point,) = forecast.consumer_load_forecast
+    cutoff = datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+    points = {
+        "missing": (),
+        "consumer": (point.model_copy(update={"consumer_id": "other"}),),
+        "target": (
+            point.model_copy(
+                update={"target_timestamp": point.target_timestamp + timedelta(hours=1)}
+            ),
+        ),
+        "duplicate": (point, point),
+        "late": (point.model_copy(update={"generated_at": cutoff + timedelta(microseconds=1)}),),
+        "at-cutoff": (point.model_copy(update={"generated_at": cutoff}),),
+    }[case]
+    supplied = replace(
+        handoff, forecasting_success=replace(forecast, consumer_load_forecast=points)
+    )
+    position = walkthrough._synthetic_position()
+    finding = walkthrough._reconcile_consumer_demand(
+        handoff=supplied,
+        position=position,
+        sale=walkthrough._qualify_fixture_sale(position),
+        relationships=(_MATCHING_RELATIONSHIP,),
+    )
+    if case == "at-cutoff":
+        assert finding is not None and finding.forecast is points[0]
+    else:
+        assert finding is None
+
+
+@pytest.mark.parametrize(
+    "case", ["late-confirmation", "same-auction", "wrong-commitment", "wrong-end"]
+)
+async def test_legacy_reconciliation_reuses_original_sale_qualification(case: str) -> None:
+    findings: list[walkthrough._DemandReconciliationFinding | None] = []
+
+    def qualify(
+        *, evidence: SyntheticSaleEvidence, proposal_cutoff: datetime
+    ) -> PricingAndSalesResult | None:
+        assert proposal_cutoff == datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+        edits: dict[str, dict[str, object]] = {
+            "late-confirmation": {"first_available_at": proposal_cutoff + timedelta(minutes=1)},
+            "same-auction": {"source_kind": "same_auction_clearing"},
+            "wrong-commitment": {"committed_mwh": 1.0},
+            "wrong-end": {"delivery_end": evidence.delivery_end + timedelta(hours=1)},
+        }
+        altered = SyntheticSaleEvidence.model_validate(evidence.model_dump() | edits[case])
+        return qualify_synthetic_sale(evidence=altered, proposal_cutoff=proposal_cutoff)
+
+    with patch.object(walkthrough, "qualify_synthetic_sale", side_effect=qualify) as qualification:
+        handoff = await walkthrough.run_proposal_walkthrough(
+            relationships=(_MATCHING_RELATIONSHIP,), observe_reconciliation=findings.append
+        )
+    qualification.assert_called_once()
+    assert findings == [None]
+    assert [bid.side for bid in handoff.bid_proposals] == [BidSide.SELL]
+
+
+@pytest.mark.parametrize("value", [-1.0, float("nan"), float("inf"), -float("inf")])
+def test_reconciliation_leaves_invalid_load_to_canonical_validation(value: float) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="value_mw"):
+        LoadForecastPoint(
+            forecast_run_id="test-load",
+            consumer_id=_MATCHING_RELATIONSHIP.consumer_id,
+            generated_at=datetime(2026, 10, 1, 10, tzinfo=UTC),
+            target_timestamp=_MATCHING_RELATIONSHIP.delivery_start,
+            value_mw=value,
+        )
+
+
+async def test_reconciliation_does_no_work_without_an_observer() -> None:
+    with (
+        patch.object(walkthrough, "_reconcile_consumer_demand") as reconcile,
+        patch.object(walkthrough, "qualify_synthetic_sale") as qualify,
+    ):
+        handoff = await walkthrough.run_proposal_walkthrough(
+            relationships=(_MATCHING_RELATIONSHIP,)
+        )
+    reconcile.assert_not_called()
+    qualify.assert_not_called()
+    assert handoff.risk_assessment.expected_margin == MoneyAmount(
+        amount=Decimal("6.00"), currency="AMD"
+    )
+
+
+async def test_reconciliation_does_not_reuse_relationships_or_forecasts_across_runs() -> None:
+    findings: list[walkthrough._DemandReconciliationFinding | None] = []
+    first = await walkthrough.run_proposal_walkthrough(
+        relationships=(_MATCHING_RELATIONSHIP,), observe_reconciliation=findings.append
+    )
+    second = await walkthrough.run_proposal_walkthrough(observe_reconciliation=findings.append)
+    third = await walkthrough.run_proposal_walkthrough(
+        relationships=(_MATCHING_RELATIONSHIP,), observe_reconciliation=findings.append
+    )
+    first_finding, missing, third_finding = findings
+    assert missing is None
+    assert first_finding is not None and third_finding is not None
+    assert first_finding.forecast is first.forecasting_success.consumer_load_forecast[0]
+    assert third_finding.forecast is third.forecasting_success.consumer_load_forecast[0]
+    assert second.forecasting_success is not first.forecasting_success
+    assert third.forecasting_success is not first.forecasting_success
+
+
+@pytest.mark.parametrize("mode", ["legacy", "positive"])
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_reconciliation_preserves_proposal_error_or_cancellation(
+    mode: str, cancelled: bool
+) -> None:
+    error = (
+        asyncio.CancelledError()
+        if cancelled
+        else ResourceNotFoundError("Fixture forecast read failed.")
+    )
+    with (
+        patch.object(
+            InMemoryForecastingReadAfterWriteContext,
+            "get_success",
+            autospec=True,
+            side_effect=error,
+        ) as read,
+        patch.object(walkthrough, "_reconcile_consumer_demand") as reconcile,
+        pytest.raises(type(error)) as caught,
+    ):
+        await walkthrough._execute_walkthrough(
+            decision_outcome=None if mode == "legacy" else "positive",
+            strategy_position=None,
+            purchase_cap=None,
+            observe_purchase_coverage=None,
+            relationships=(_MATCHING_RELATIONSHIP,),
+            observe_reconciliation=lambda _: None,
+        )
+    assert caught.value is error
+    read.assert_awaited_once()
+    reconcile.assert_not_called()
+
+
+async def test_reconciliation_propagates_arithmetic_failure_without_notification() -> None:
+    error = Inexact("Fixture arithmetic failed.")
+    findings: list[walkthrough._DemandReconciliationFinding | None] = []
+    with (
+        patch.object(walkthrough, "_calculate_demand_variance", side_effect=error),
+        pytest.raises(Inexact) as caught,
+    ):
+        await walkthrough.run_proposal_walkthrough(
+            relationships=(_MATCHING_RELATIONSHIP,), observe_reconciliation=findings.append
+        )
+    assert caught.value is error
+    assert findings == []
 
 
 def _lagged_market_record(
@@ -2092,7 +2440,26 @@ async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observatio
         read.assert_awaited_once()
         return await _record_async_result(real_ingest, batches)(source)
 
-    for value in ("3.0", "7.0"):
+    def observe(
+        finding: walkthrough._DemandReconciliationFinding | None,
+        *,
+        handoffs: list[RiskAndBidProposalHandoff],
+        reconciliations: list[walkthrough._DemandReconciliationFinding | None],
+    ) -> None:
+        assert len(handoffs) == 1
+        reconciliations.append(finding)
+
+    def qualify(
+        *,
+        evidence: SyntheticSaleEvidence,
+        proposal_cutoff: datetime,
+        sales: list[PricingAndSalesResult | None],
+    ) -> PricingAndSalesResult | None:
+        sale = qualify_synthetic_sale(evidence=evidence, proposal_cutoff=proposal_cutoff)
+        sales.append(sale)
+        return sale
+
+    for value, variance in (("3.0", "1"), ("7.0", "5")):
         path = tmp_path / f"{value}.csv"
         _write_consumption_csv(
             path,
@@ -2102,7 +2469,22 @@ async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observatio
         batches: list[StructuredIngestionResult[ConsumptionRecord]] = []
         reads: list[ParallelIngestionSuccess] = []
         coverage: list[walkthrough._PurchaseCoverageFinding | None] = []
+        reconciliations: list[walkthrough._DemandReconciliationFinding | None] = []
+        handoffs: list[RiskAndBidProposalHandoff] = []
+        sales: list[PricingAndSalesResult | None] = []
         with patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path), ExitStack() as spies:
+            spies.enter_context(
+                patch.object(
+                    walkthrough, "qualify_synthetic_sale", side_effect=partial(qualify, sales=sales)
+                )
+            )
+            ingestion = _watch_async(spies, ConcurrentParallelIngestionExecutor, "execute")
+            proposal = _watch_async(
+                spies,
+                RiskAndBidProposalExecutionService,
+                "execute",
+                forward=_record_async_result(RiskAndBidProposalExecutionService.execute, handoffs),
+            )
             read = _watch_async(
                 spies,
                 InMemoryParallelIngestionWorkflowContext,
@@ -2130,10 +2512,26 @@ async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observatio
                 strategy_position=walkthrough._synthetic_position(),
                 purchase_cap=_MATCHING_PURCHASE_CAP,
                 observe_purchase_coverage=coverage.append,
+                relationships=(_MATCHING_RELATIONSHIP,),
+                observe_reconciliation=partial(
+                    observe, handoffs=handoffs, reconciliations=reconciliations
+                ),
             )
         assert handoff is not None
+        (original_handoff,) = handoffs
+        assert handoff is original_handoff
+        ingestion.assert_awaited_once()
+        proposal.assert_awaited_once()
         forecast = handoff.forecasting_success
         (point,) = forecast.consumer_load_forecast
+        (sale,) = sales
+        (reconciled,) = reconciliations
+        assert reconciled is not None
+        assert reconciled.sale is sale
+        assert reconciled.sale.committed_mwh == 2.0
+        assert reconciled.forecast is point
+        assert reconciled.forecast_energy_mwh == Decimal(value)
+        assert reconciled.signed_variance_mwh == Decimal(variance)
         assert point.value_mw == float(value)
         assert point.forecast_run_id == "fixture-load-forecast"
         assert point.consumer_id == "fixture-consumer"
@@ -2459,6 +2857,7 @@ async def test_recorded_market_source_drives_dam_forecast(
         assessments: list[RiskAssessment] = []
         proposals: list[tuple[MarketBid, ...]] = []
         coverage: list[walkthrough._PurchaseCoverageFinding | None] = []
+        reconciliations: list[walkthrough._DemandReconciliationFinding | None] = []
         with _fixture_market_histories(records), ExitStack() as spies:
             source = _watch_async(
                 spies,
@@ -2527,6 +2926,8 @@ async def test_recorded_market_source_drives_dam_forecast(
                 strategy_position=walkthrough._synthetic_position(),
                 purchase_cap=_MATCHING_PURCHASE_CAP,
                 observe_purchase_coverage=coverage.append,
+                relationships=(_MATCHING_RELATIONSHIP,),
+                observe_reconciliation=reconciliations.append,
             )
 
         assert handoff is not None
@@ -2570,6 +2971,10 @@ async def test_recorded_market_source_drives_dam_forecast(
         assert point.target_timestamp == datetime(2026, 10, 1, 16, tzinfo=UTC)
         (load,) = forecast.consumer_load_forecast
         assert load.value_mw == 3.0
+        (reconciled,) = reconciliations
+        assert reconciled is not None and reconciled.forecast is load
+        assert reconciled.forecast_energy_mwh == Decimal("3")
+        assert reconciled.signed_variance_mwh == Decimal("1")
         (assessment,) = assessments
         (assess_call,) = assess.await_args_list
         (strategy_call,) = strategy.await_args_list
@@ -2657,6 +3062,7 @@ async def test_consumption_requires_matching_timely_snapshot(tmp_path: Path, cas
         "" if case == "equivalent-empty-batch" else "fixture-consumer,2026-09-30T16:00:00Z,3.0\n",
     )
     factory = walkthrough._consumption_snapshot
+    reconciliations: list[walkthrough._DemandReconciliationFinding | None] = []
 
     def altered_snapshot(
         *,
@@ -2698,7 +3104,11 @@ async def test_consumption_requires_matching_timely_snapshot(tmp_path: Path, cas
         with pytest.raises(
             InvalidRequestError, match="matching consumption snapshot.*before issue"
         ):
-            await walkthrough.run_proposal_walkthrough()
+            await walkthrough.run_proposal_walkthrough(
+                relationships=(_MATCHING_RELATIONSHIP,),
+                observe_reconciliation=reconciliations.append,
+            )
+    assert reconciliations == []
     ingest.assert_awaited_once()
     for call in blocked:
         call.assert_not_called()
@@ -2834,6 +3244,7 @@ async def test_consumption_clean_missing_lag_uses_attributed_model_failure(
     _write_consumption_csv(path, rows)
     batches: list[StructuredIngestionResult[ConsumptionRecord]] = []
     terminal: list[WorkflowState] = []
+    reconciliations: list[walkthrough._DemandReconciliationFinding | None] = []
     with patch.object(walkthrough, "_CONSUMPTION_HISTORY_PATH", path), ExitStack() as spies:
         ingest = _watch_async(
             spies,
@@ -2856,7 +3267,10 @@ async def test_consumption_clean_missing_lag_uses_attributed_model_failure(
                 strategy_position=None,
                 purchase_cap=None,
                 observe_purchase_coverage=None,
+                relationships=(_MATCHING_RELATIONSHIP,),
+                observe_reconciliation=reconciliations.append,
             )
+    assert reconciliations == []
     ingest.assert_awaited_once()
     (batch,) = batches
     assert not batch.diagnostics and not batch.dlq_records
@@ -2882,6 +3296,7 @@ async def test_consumption_acquisition_requires_accepted_ingestion_and_market(
     ],
 ) -> None:
     factory = walkthrough._market_snapshot
+    reconciliations: list[walkthrough._DemandReconciliationFinding | None] = []
 
     def market_unavailable(
         *, workflow_id: str, request: MarketMonitoringRequest
@@ -2898,6 +3313,8 @@ async def test_consumption_acquisition_requires_accepted_ingestion_and_market(
                     strategy_position=None,
                     purchase_cap=None,
                     observe_purchase_coverage=None,
+                    relationships=(_MATCHING_RELATIONSHIP,),
+                    observe_reconciliation=reconciliations.append,
                 )
                 is None
             )
@@ -2935,7 +3352,11 @@ async def test_consumption_acquisition_requires_accepted_ingestion_and_market(
                 else ("Expected ingestion graph result forecasting/running")
             )
             with pytest.raises(InvalidRequestError, match=expected):
-                await walkthrough.run_proposal_walkthrough()
+                await walkthrough.run_proposal_walkthrough(
+                    relationships=(_MATCHING_RELATIONSHIP,),
+                    observe_reconciliation=reconciliations.append,
+                )
+    assert reconciliations == []
     ingest.assert_not_called()
     for call in blocked:
         call.assert_not_called()

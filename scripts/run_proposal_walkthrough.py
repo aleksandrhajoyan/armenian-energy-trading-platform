@@ -5,7 +5,21 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import (
+    ROUND_HALF_EVEN,
+    Clamped,
+    Context,
+    Decimal,
+    DivisionByZero,
+    FloatOperation,
+    Inexact,
+    InvalidOperation,
+    Overflow,
+    Rounded,
+    Subnormal,
+    Underflow,
+    localcontext,
+)
 from functools import partial
 from pathlib import Path
 from typing import Literal
@@ -134,8 +148,12 @@ from energy_trading.domain.models import (
     RiskAssessment,
     WeatherRecord,
 )
+from energy_trading.domain.models.forecasting import LoadForecastPoint
 from energy_trading.domain.models.ingestion import DiagnosticSeverity
-from energy_trading.domain.models.pricing_and_sales import SyntheticSaleEvidence
+from energy_trading.domain.models.pricing_and_sales import (
+    PricingAndSalesResult,
+    SyntheticSaleEvidence,
+)
 from energy_trading.domain.value_objects import EnergyPrice, MoneyAmount
 from energy_trading.domain.value_objects.quantities import EntityId
 from energy_trading.domain.value_objects.time import UtcDateTime
@@ -386,6 +404,154 @@ def _synthetic_position() -> _SyntheticPosition:
     )
 
 
+def _qualify_fixture_sale(position: _SyntheticPosition) -> PricingAndSalesResult | None:
+    return qualify_synthetic_sale(
+        evidence=SyntheticSaleEvidence(
+            workflow_id=position.workflow_id,
+            seller_id=position.seller_id,
+            direction="SELL",
+            committed_mwh=float(position.committed_mwh),
+            delivery_start=position.interval_start,
+            delivery_end=position.interval_end,
+            source_reference=position.obligation_id,
+            first_available_at=position.first_available_at,
+            source_kind="prior_confirmation",
+        ),
+        proposal_cutoff=_PROPOSAL_CUTOFF,
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _SyntheticConsumerSaleRelationship:
+    workflow_id: str
+    portfolio_id: str
+    seller_id: str
+    consumer_id: str
+    obligation_id: str
+    market_id: str
+    delivery_start: datetime
+    delivery_end: datetime
+    first_available_at: datetime | None
+    interval_average_active_power: bool | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _DemandReconciliationFinding:
+    sale: PricingAndSalesResult
+    forecast: LoadForecastPoint
+    forecast_energy_mwh: Decimal
+    signed_variance_mwh: Decimal
+
+
+def _calculate_demand_variance(
+    *,
+    average_power_mw: float,
+    delivery_start: datetime,
+    delivery_end: datetime,
+    committed_sale_mwh: Decimal,
+) -> tuple[Decimal, Decimal]:
+    """Return forecast energy and signed variance in MWh for the eligible fixture hour."""
+    context = Context(
+        prec=350,
+        rounding=ROUND_HALF_EVEN,
+        Emin=-999,
+        Emax=999,
+        capitals=1,
+        clamp=0,
+        flags=[],
+        traps=[
+            Clamped,
+            DivisionByZero,
+            FloatOperation,
+            Inexact,
+            InvalidOperation,
+            Overflow,
+            Rounded,
+            Subnormal,
+            Underflow,
+        ],
+    )
+    with localcontext(context):
+        duration_hours = _delivery_interval_hours(delivery_start, delivery_end)
+        forecast_energy_mwh = Decimal(str(average_power_mw)) * duration_hours
+        signed_variance_mwh = forecast_energy_mwh - committed_sale_mwh
+    return (
+        Decimal(0) if forecast_energy_mwh.is_zero() else forecast_energy_mwh,
+        Decimal(0) if signed_variance_mwh.is_zero() else signed_variance_mwh,
+    )
+
+
+def _reconcile_consumer_demand(
+    *,
+    handoff: RiskAndBidProposalHandoff,
+    position: _SyntheticPosition,
+    sale: PricingAndSalesResult | None,
+    relationships: tuple[_SyntheticConsumerSaleRelationship, ...],
+) -> _DemandReconciliationFinding | None:
+    if sale is None or len(relationships) != 1:
+        return None
+    relationship = relationships[0]
+    available_at = relationship.first_available_at
+    if (
+        relationship.interval_average_active_power is not True
+        or available_at is None
+        or available_at.utcoffset() is None
+        or available_at.astimezone(UTC) > _PROPOSAL_CUTOFF
+        or sale.first_available_at > _PROPOSAL_CUTOFF
+        or relationship.delivery_start.utcoffset() is None
+        or relationship.delivery_end.utcoffset() is None
+    ):
+        return None
+
+    workflow_portfolio = (relationship.workflow_id, relationship.portfolio_id)
+    seller_obligation = (relationship.seller_id, relationship.obligation_id)
+    if (
+        workflow_portfolio != (handoff.workflow_id, handoff.portfolio_id)
+        or workflow_portfolio != (position.workflow_id, position.seller_portfolio_id)
+        or relationship.workflow_id != sale.workflow_id
+        or seller_obligation != (sale.seller_id, sale.source_reference)
+        or seller_obligation != (position.seller_id, position.obligation_id)
+        or relationship.consumer_id != _CONSUMER_ID
+        or relationship.market_id != position.market_id
+        or position.market_id != "fixture-market"
+    ):
+        return None
+
+    start = relationship.delivery_start.astimezone(UTC)
+    end = relationship.delivery_end.astimezone(UTC)
+    if (
+        start != _DELIVERY_AT
+        or end - start != timedelta(hours=1)
+        or (start, end) != (sale.delivery_start, sale.delivery_end)
+        or (start, end) != (position.interval_start, position.interval_end)
+    ):
+        return None
+
+    commitment_mwh = Decimal(str(sale.committed_mwh))
+    if commitment_mwh != 2 or commitment_mwh != position.committed_mwh:
+        return None
+    matches = tuple(
+        point
+        for point in handoff.forecasting_success.consumer_load_forecast
+        if point.consumer_id == relationship.consumer_id and point.target_timestamp == start
+    )
+    if len(matches) != 1 or matches[0].generated_at > _PROPOSAL_CUTOFF:
+        return None
+    forecast = matches[0]
+    forecast_energy_mwh, signed_variance_mwh = _calculate_demand_variance(
+        average_power_mw=forecast.value_mw,
+        delivery_start=start,
+        delivery_end=end,
+        committed_sale_mwh=commitment_mwh,
+    )
+    return _DemandReconciliationFinding(
+        sale=sale,
+        forecast=forecast,
+        forecast_energy_mwh=forecast_energy_mwh,
+        signed_variance_mwh=signed_variance_mwh,
+    )
+
+
 def _matching_dam_point(
     *,
     position: _SyntheticPosition,
@@ -627,13 +793,17 @@ async def run_proposal_walkthrough(
     strategy_position: _SyntheticPosition | None = None,
     purchase_cap: _SyntheticPurchaseCap | None = None,
     observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None = None,
+    relationships: tuple[_SyntheticConsumerSaleRelationship, ...] = (),
+    observe_reconciliation: Callable[[_DemandReconciliationFinding | None], None] | None = None,
 ) -> RiskAndBidProposalHandoff:
-    """Return the fixture handoff and optionally report the strategy's coverage finding."""
+    """Return the fixture handoff and report any requested coverage or reconciliation."""
     handoff = await _execute_walkthrough(
         decision_outcome=None,
         strategy_position=strategy_position,
         purchase_cap=purchase_cap,
         observe_purchase_coverage=observe_purchase_coverage,
+        relationships=relationships,
+        observe_reconciliation=observe_reconciliation,
     )
     assert handoff is not None  # The explicit ADR-230 route cannot return a decision stop.
     return handoff
@@ -669,6 +839,8 @@ async def _execute_walkthrough(
     strategy_position: _SyntheticPosition | None,
     purchase_cap: _SyntheticPurchaseCap | None,
     observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None,
+    relationships: tuple[_SyntheticConsumerSaleRelationship, ...] = (),
+    observe_reconciliation: Callable[[_DemandReconciliationFinding | None], None] | None = None,
 ) -> RiskAndBidProposalHandoff | None:
     state = _initial_workflow_state()
     workflow_id = state.workflow_id
@@ -781,20 +953,7 @@ async def _execute_walkthrough(
 
     await regulatory_node.run(state)
     if decision_outcome is not None:
-        commercial_result = qualify_synthetic_sale(
-            evidence=SyntheticSaleEvidence(
-                workflow_id=position.workflow_id,
-                seller_id=position.seller_id,
-                direction="SELL",
-                committed_mwh=float(position.committed_mwh),
-                delivery_start=position.interval_start,
-                delivery_end=position.interval_end,
-                source_reference=position.obligation_id,
-                first_available_at=position.first_available_at,
-                source_kind="prior_confirmation",
-            ),
-            proposal_cutoff=_PROPOSAL_CUTOFF,
-        )
+        commercial_result = _qualify_fixture_sale(position)
         decision = (
             None
             if decision_outcome == "absent"
@@ -821,6 +980,15 @@ async def _execute_walkthrough(
         final = result.state
         if result.proposal_handoff is not None:
             if (final.phase, final.status) == (WorkflowPhase.RISK_AND_BID, WorkflowStatus.RUNNING):
+                if observe_reconciliation is not None:
+                    observe_reconciliation(
+                        _reconcile_consumer_demand(
+                            handoff=result.proposal_handoff,
+                            position=position,
+                            sale=commercial_result,
+                            relationships=relationships,
+                        )
+                    )
                 return result.proposal_handoff
             raise InvalidRequestError("Unexpected Chief Orchestrator result.")
         if final is state:
@@ -865,12 +1033,22 @@ async def _execute_walkthrough(
         purchase_cap=purchase_cap,
         observe_purchase_coverage=observe_purchase_coverage,
     )
-    return await continue_to_proposals(
+    handoff = await continue_to_proposals(
         returned_state,
         ingestion_reader=ingestion_context,
         regulatory_reader=regulatory_context,
         coordinator=coordinator,
     )
+    if observe_reconciliation is not None:
+        observe_reconciliation(
+            _reconcile_consumer_demand(
+                handoff=handoff,
+                position=position,
+                sale=_qualify_fixture_sale(position),
+                relationships=relationships,
+            )
+        )
+    return handoff
 
 
 def _print_handoff(handoff: RiskAndBidProposalHandoff) -> None:

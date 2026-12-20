@@ -1858,7 +1858,7 @@ Ruff lint and format passed and strict mypy passed across 266 files after correc
 
 ## Chunk 262 future one-hour reconciliation acceptance
 
-Documentation-only Chunk 262 is local, unpublished and pending Architect review. It records the decision in [ADR-259](DECISIONS.md#adr-259--synthetic-consumer-demand-and-contract-reconciliation). The following are **unexecuted acceptance requirements** for a future implementation. Numerical cases depend on separately approved interval and conversion rules. They describe a comparison only.
+Published documentation-only Chunk 262 (`c9826a4350a9708ee9afca131a975c2c86a6310a` (direct lightweight tag `chunk-262`)) records [ADR-259](DECISIONS.md#adr-259--synthetic-consumer-demand-and-contract-reconciliation). The following table preserves its original acceptance requirements. [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation) supplies the numerical rules exercised in the [Chunk 263 validation](TESTING_STRATEGY.md#chunk-263-offline-demand-reconciliation).
 
 Use explicit caller-supplied evidence identifying workflow `fixture-proposal-workflow`, portfolio `fixture-portfolio`, supplier `fixture-seller`, consumer `fixture-consumer`, and confirmed obligation `fixture-sale-obligation` for 2026-10-01 16:00 UTC to 2026-10-01 17:00 UTC. The scenario uses `fixture-market`. Change only the field or condition under test while retaining the rest of the fixture.
 
@@ -1878,6 +1878,20 @@ Use explicit caller-supplied evidence identifying workflow `fixture-proposal-wor
 | Forecast applicability or numerical interpretation unresolved | Comparison undetermined, distinct from zero. No load-derived quantity changes the fixture's existing margin, coverage or proposals. |
 
 **Historical baseline.** Stock consumption forecasts 3.0 MW and the alternate CSV regression forecasts 7.0 MW. The same confirmed sale is 2 MWh at 45.00 AMD/MWh and has 2 MWh outstanding. With the 42.00 AMD/MWh DAM forecast, margin is +6.00 AMD. At 49.00 AMD/MWh it is −8.00 AMD. The independent SELL is 5.0 MW at 46.00 AMD/MWh. With matching position evidence and the applicable 44.00 AMD/MWh cap in the approved price cases, the 2.0 MW BUY follows that SELL and hypothetical full coverage costs 88.00 AMD. A qualifying position with a missing or inapplicable cap still has 2 MWh of coverage need, an undetermined limit and cost, and a SELL-only proposal tuple. Load-only variation preserves commercial outputs for legacy and decision-aware positive routes. The separate full-day forecast keeps its [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time) and [ADR-255](DECISIONS.md#adr-255--close-the-fixture-driven-dam-day-walkthrough) scope.
+
+## Chunk 263 offline demand reconciliation
+
+Chunk 263 is local, unpublished and pending Architect review. The opt-in comparison implements [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation) in the one-hour script.
+
+The test-first run reached the real stock CSV-backed handoff on both routes. Both new cases then failed at the opt-in call because the `observe_reconciliation` keyword did not exist (exit 1, two failures, 123 deselected). This was an interface gap. Both cases passed after implementation.
+
+The Chunk 262 acceptance cases now have executable coverage for matching relationship evidence, identity or endpoint mismatches, absent and contradictory evidence, exact original-cutoff timing and replay, same-auction clearing, unsupported interpretation or duration, and missing, duplicate or late forecasts. Numerical tests cover zero and signed zero, fractional MW, both adjacent floats around 2 MW, and values above and below the commitment. The minimum positive subnormal and maximum finite binary64 value match an independent Fraction oracle under a modified caller Decimal context. The caller context and flags are preserved. Pre-issue source checks, authority stops and attributed failures remain exercised with comparison requested.
+
+On both successful routes, changing only the real CSV lag value from 3 to 7 MW gave forecast energies of 3 and 7 MWh and signed variances of +1 and +5 MWh. Each invocation acquired the CSV once and retained one forecast read, recorded forecast identity and the exact handoff. Changing DAM from 42.00 to 49.00 AMD/MWh independently moved margin from +6.00 to −8.00 AMD with the comparison and coverage unchanged. Applicable coverage remained 2 MWh at an 88.00 AMD hypothetical cost. The comparison reports no new procurement or execution authority.
+
+Validation passed all 181 walkthrough cases, covering the 123 historical cases and 58 additions. The focused numerical, eligibility and causal selections passed 15, 43 and 4 cases. Structured ingestion passed 241, consumer and DAM forecasting 1,173, sale qualification 4, related workflow and proposals 1,303, and the separate full-day forecast 11. Five concurrency, cancellation, authority and grouped failure runs passed 34 cases each. Architecture passed 2,002. The full offline suite passed 6,033, with 38 disabled live integration cases and one existing Starlette deprecation warning.
+
+Ruff lint and format, strict mypy across 266 files, the 82-package offline lock verification, documentation links and Git whitespace checks passed. Stock CLI stdout, stderr and exit codes matched Chunk 262 byte-for-byte across eight regular modes, three reversed flag orders and five invalid cases. The PowerShell validation wrapper restored and verified all 16 process settings and console encoding.
 
 ## Planned pre-bid commercial evidence acceptance case
 
