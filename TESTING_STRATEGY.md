@@ -1848,13 +1848,36 @@ The Chunk 259 and candidate CLI captures matched stdout and stderr byte for byte
 
 ## Chunk 261 offline consumption history integration
 
-Chunk 261 is implemented locally, unpublished and pending Architect review. The source-level test ran the legacy and decision-aware positive routes while varying real CSV input at the existing adapter boundary. Before the runtime change both routes produced `[3.0, 3.0]` instead of `[3.0, 7.0]` MW, so pytest returned 1 with two failed cases. Both passed after wiring the adapter. The final regression observes one CSV acquisition per invocation, exact canonical tuple forwarding, one recorded forecast success and identity through assessment, strategy and the handoff. The load-only change preserves the 42.00 AMD/MWh DAM forecast, +6.00 AMD fixture margin, ordered 5.0 MW SELL and applicable 2.0 MW BUY, and 88.00 AMD hypothetical full-coverage cost. The existing 42.00 and 49.00 AMD/MWh market source regression remains independent.
+Chunk 261 was published at `b132a85bf9c1362f25efb57ffdf087797fcb4934` (direct lightweight tag `chunk-261`). The source-level test ran the legacy and decision-aware positive routes while varying real CSV input at the existing adapter boundary. Before the runtime change both routes produced `[3.0, 3.0]` instead of `[3.0, 7.0]` MW, so pytest returned 1 with two failed cases. Both passed after wiring the adapter. The final regression observes one CSV acquisition per invocation, exact canonical tuple forwarding, one recorded forecast success and identity through assessment, strategy and the handoff. The load-only change preserves the 42.00 AMD/MWh DAM forecast, +6.00 AMD fixture margin, ordered 5.0 MW SELL and applicable 2.0 MW BUY, and 88.00 AMD hypothetical full-coverage cost. The existing 42.00 and 49.00 AMD/MWh market source regression remains independent.
 
 The first historical walkthrough run after the runtime change had 92 passes and one failure because the private plan helper required explicit load history. The amended freshness test retains its original assertions. The final 33 focused cases and all 123 walkthrough cases passed. Tests cover script-relative acquisition, precise timing and invocation identity, normalization and diagnostic rejection, clean missing-lag attribution, and zero acquisition after authority or ingestion stops or rejected market evidence. The only other historical test changed was the exact-lag test replaced by the source-level regression.
 
 Structured ingestion and Consumption regressions passed 261 cases. Consumer Load request, agent and model regressions passed 418. The related workflow and proposal selection passed 1,888. The separate full-day suite passed 11. Five concurrency, cancellation, stop and grouped failure runs passed 22 cases each. Architecture passed all 2,002 cases. Final full offline pytest passed 5,975 with 38 live opt-in skips and one existing Starlette `BlockingPortal` deprecation warning.
 
 Ruff lint and format passed and strict mypy passed across 266 files after correcting two test annotations or assertions. The offline lock check resolved 82 packages. PowerShell restored and verified 16 process settings and console encoding. Stock CLI stdout bytes, stderr bytes and exit codes matched Chunk 260 across eight regular modes, three reversed flag orders and five invalid cases.
+
+## Chunk 262 future one-hour reconciliation acceptance
+
+Documentation-only Chunk 262 is local, unpublished and pending Architect review. It records the decision in [ADR-259](DECISIONS.md#adr-259--synthetic-consumer-demand-and-contract-reconciliation). The following are **unexecuted acceptance requirements** for a future implementation. Numerical cases depend on separately approved interval and conversion rules. They describe a comparison only.
+
+Use explicit caller-supplied evidence identifying workflow `fixture-proposal-workflow`, portfolio `fixture-portfolio`, supplier `fixture-seller`, consumer `fixture-consumer`, and confirmed obligation `fixture-sale-obligation` for 2026-10-01 16:00 UTC to 2026-10-01 17:00 UTC. The scenario uses `fixture-market`. Change only the field or condition under test while retaining the rest of the fixture.
+
+| Scenario | Required future outcome |
+| --- | --- |
+| Matching relationship evidence first available before the commercial cutoff | Establish comparison scope for the consumer's total expected demand and the fixed 2 MWh sale for the exact hour. Keep the 2 MWh uncovered purchase requirement attached to that sale. |
+| Missing relationship evidence | Comparison undetermined even when the forecast and confirmed sale are present. Shared workflow, times, graph execution, currency or matching quantities supply no substitute association. |
+| Wrong consumer, portfolio, seller, obligation reference or workflow | Change each independently. Each mismatch leaves the comparison undetermined. |
+| Wrong delivery start or end | Change each endpoint independently. Either mismatch leaves the comparison undetermined, even if the other endpoint agrees. |
+| Ambiguous or conflicting relationship records | Reject ambiguous attribution or conflicting evidence. The comparison is undetermined. |
+| First availability after the 10:30 UTC commercial cutoff, or missing or naive availability | Comparison undetermined. Keep the original cutoff on replay. |
+| First availability at exactly 10:30 UTC | Accept timely matching evidence for proposal preparation. Evidence after 10:00 UTC through 10:30 UTC was unavailable to the earlier forecast. Preserve both 09:00 UTC forecast-input snapshot declarations and strict pre-issue checks. |
+| Same-auction clearing presented as prior confirmation | Preserve ADR-232 ineligibility for the original proposal cutoff, including during replay. |
+| Approved comparable demand above 2 MWh | Positive variance. Given the conditional one-hour average-power assumption, 3 or 7 MW corresponds to +1 or +5 MWh for comparison. No added procurement obligation or bid follows. |
+| Approved comparable demand equal to 2 MWh | Zero variance. The confirmed sale and outstanding purchase requirement retain their established meanings. |
+| Approved comparable demand below 2 MWh | Negative variance. The fixed sale volume still applies. There is no inferred surplus, reduction of the sale, or SELL authority. |
+| Forecast applicability or numerical interpretation unresolved | Comparison undetermined, distinct from zero. No load-derived quantity changes the fixture's existing margin, coverage or proposals. |
+
+**Historical baseline.** Stock consumption forecasts 3.0 MW and the alternate CSV regression forecasts 7.0 MW. The same confirmed sale is 2 MWh at 45.00 AMD/MWh and has 2 MWh outstanding. With the 42.00 AMD/MWh DAM forecast, margin is +6.00 AMD. At 49.00 AMD/MWh it is −8.00 AMD. The independent SELL is 5.0 MW at 46.00 AMD/MWh. With matching position evidence and the applicable 44.00 AMD/MWh cap in the approved price cases, the 2.0 MW BUY follows that SELL and hypothetical full coverage costs 88.00 AMD. A qualifying position with a missing or inapplicable cap still has 2 MWh of coverage need, an undetermined limit and cost, and a SELL-only proposal tuple. Load-only variation preserves commercial outputs for legacy and decision-aware positive routes. The separate full-day forecast keeps its [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time) and [ADR-255](DECISIONS.md#adr-255--close-the-fixture-driven-dam-day-walkthrough) scope.
 
 ## Planned pre-bid commercial evidence acceptance case
 
