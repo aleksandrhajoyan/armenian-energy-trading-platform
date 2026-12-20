@@ -63,6 +63,10 @@ External tools listed below are **capability classes**, not vendor products. Con
 - **Chunk 240 (published at `fd092be29307e5e2321e5a2898a0b6f7dda4400b`, tag `chunk-240`):** The standalone Trading Strategy fixture returns the existing SELL followed by a distinct hypothetical BUY for the approved capped position at either 42.00 or 49.00 AMD/MWh. Other inputs still return the SELL, with coverage findings determined by the existing evidence checks.
 - **Chunk 241 (documentation-only, published at `234e15776b71e4111b700283651f179020dfc20a`, tag `chunk-241`):** Alex approved [ADR-241](DECISIONS.md#adr-241--omit-the-offline-coverage-buy-without-an-applicable-purchase-ceiling). For the qualifying offline position with no applicable ceiling, the strategy omits the coverage BUY, keeps the independent SELL, and reports a present 2 MWh over one hour finding with an undetermined ceiling, hypothetical BUY limit, and full-coverage cost.
 
+## Phase 2 offline ingestion
+
+Chunk 259 composes all five Phase 2 agents and the published concurrent executor in both one-hour offline walkthrough entries. Its five script-local source ports return two populated results (hydro and generation availability) and three successful empty results (weather, news, and market monitoring). The executor owns concurrency and result aggregation. The existing graph owns phase progression and delegates supported failure groups. Production source acquisition remains deferred. See the [Chunk 259 ingestion validation](TESTING_STRATEGY.md#chunk-259-offline-five-agent-ingestion).
+
 ## 3. Weather & Renewable Forecast Agent
 
 - **Kind:** Deterministic service (optional future ML in `ml/`, never LLM-calculated weather)
@@ -73,7 +77,7 @@ External tools listed below are **capability classes**, not vendor products. Con
 - **Dependencies:** ACL structured adapters; persistence. Parallel with other Phase 2 agents.
 - **Failure behavior:** Source outage → orchestrator fallback (last good forecast, persistence, or skip with degraded-feature flag). Malformed points → DLQ, not interpolated fiction unless a documented cleaning rule applies.
 - **Implemented now:** typed application request/result (`WeatherAndRenewableForecastRequest`, `WeatherAndRenewableForecastResult`); concrete application agent (`WeatherAndRenewableForecastAgent`); canonical `WeatherRecord` source port (`WeatherRecordSourcePort`).
-- **Still deferred:** external provider; ACL adapter; persistence; n8n; graph wiring; retry/fallback; degraded behavior; ML. Conceptual failure behavior above is specification, not implemented runtime.
+- **Still deferred:** external provider; ACL adapter; persistence; n8n; production wiring; retry/fallback; degraded behavior; ML. Conceptual failure behavior above is specification, not implemented runtime.
 
 ## 4. Hydro Resources Agent
 
@@ -85,7 +89,7 @@ External tools listed below are **capability classes**, not vendor products. Con
 - **Dependencies:** ACL; Generation Availability Agent may consume hydro MW but must not scrape hydro files itself.
 - **Failure behavior:** Unnormalizable hydro files → DLQ. Do not assume reservoir operating policy that has not been verified.
 - **Implemented now:** typed application request/result (`HydroResourcesRequest`, `HydroResourcesResult`); concrete application agent (`HydroResourcesAgent`); canonical `HydroRecord` source port (`HydroRecordSourcePort`).
-- **Still deferred:** external source/provider; ACL adapter; persistence; n8n; graph wiring; retry/fallback execution; degraded behavior; hydrological calculation; Generation Availability coupling. Conceptual failure behavior above is specification, not implemented runtime.
+- **Still deferred:** external source/provider; ACL adapter; persistence; n8n; production wiring; retry/fallback execution; degraded behavior; hydrological calculation; Generation Availability coupling. Conceptual failure behavior above is specification, not implemented runtime.
 
 ## 5. Generation Availability Agent
 
@@ -97,7 +101,7 @@ External tools listed below are **capability classes**, not vendor products. Con
 - **Dependencies:** Hydro Resources Agent (when hydro is in the portfolio); ACL. Not an LLM.
 - **Failure behavior:** Partial fleet coverage is explicit (missing units listed in diagnostics), not silently treated as zero or full availability unless a documented rule says so.
 - **Implemented now:** typed application request/result (`GenerationAvailabilityRequest`, `GenerationAvailabilityResult`); concrete application agent (`GenerationAvailabilityAgent`); canonical `GenerationAvailabilityRecord` source port (`GenerationAvailabilityRecordSourcePort`).
-- **Still deferred:** external source/provider; ACL adapter; persistence; n8n; graph wiring; retry/fallback execution; degraded behavior; Hydro coupling; fleet completeness policy; capacity derivation; regulatory-capacity application. Conceptual failure behavior above is specification, not implemented runtime.
+- **Still deferred:** external source/provider; ACL adapter; persistence; n8n; production wiring; retry/fallback execution; degraded behavior; Hydro coupling; fleet completeness policy; capacity derivation; regulatory-capacity application. Conceptual failure behavior above is specification, not implemented runtime.
 
 ## 6. News Intelligence Agent
 
@@ -109,7 +113,7 @@ External tools listed below are **capability classes**, not vendor products. Con
 - **Dependencies:** ACL unstructured/structured adapters; orchestrator. Must not write `PriceForecastPoint` or `LoadForecastPoint`.
 - **Failure behavior:** Source or LLM failure → empty event set + diagnostics. Do not hallucinate outage MW or prices. Poison/malformed HTML → DLQ.
 - **Implemented now:** typed application request/result (`NewsIntelligenceRequest`, `NewsIntelligenceResult`); concrete application agent (`NewsIntelligenceAgent`); canonical `NewsEvent` source port (`NewsEventSourcePort`).
-- **Still deferred:** provider/source acquisition; ACL adapter; scraping/RSS/API; persistence; n8n; graph wiring; retry/fallback; LLM; sentiment/relevance inference; summarization; embedding/vector indexing. Conceptual failure behavior above is specification, not implemented runtime.
+- **Still deferred:** provider/source acquisition; ACL adapter; scraping/RSS/API; persistence; n8n; production wiring; retry/fallback; LLM; sentiment/relevance inference; summarization; embedding/vector indexing. Conceptual failure behavior above is specification, not implemented runtime.
 
 ## 7. Market Monitoring Agent
 
@@ -121,7 +125,7 @@ External tools listed below are **capability classes**, not vendor products. Con
 - **Dependencies:** ACL. Does not clear the market and does not forecast prices.
 - **Failure behavior:** Missing hours / duplicate timestamps handled by time-series cleaning rules or DLQ (`TESTING_STRATEGY.md`). Never silently fill prices.
 - **Implemented now:** typed application request/result (`MarketMonitoringRequest`, `MarketMonitoringResult`); concrete application agent (`MarketMonitoringAgent`); canonical `MarketPriceRecord` source port (`MarketPriceRecordSourcePort`). Canonical `EnergyPrice` currency and optional `volume_mwh` pass through unchanged.
-- **Still deferred:** official/operator source; ACL adapter; CSV/Excel/API acquisition; persistence; n8n; graph wiring; retry/fallback execution; market-status objects; time-series cleaning execution; gap/duplicate rules; DAM-specific rules; currency conversion; price forecasting; market clearing. Conceptual failure behavior above is specification, not implemented runtime. The agent does not clear the market and does not forecast prices.
+- **Still deferred:** official/operator source; ACL adapter; CSV/Excel/API acquisition; persistence; n8n; production wiring; retry/fallback execution; market-status objects; time-series cleaning execution; gap/duplicate rules; DAM-specific rules; currency conversion; price forecasting; market clearing. Conceptual failure behavior above is specification, not implemented runtime. The agent does not clear the market and does not forecast prices.
 
 ## 8. Consumer Load Forecast Agent
 
@@ -231,7 +235,7 @@ Published documentation-only Chunk 251 records one ordered delivery-day roster f
 
 Published documentation-only Chunk 253 introduced the [operator command](TESTING_STRATEGY.md#chunk-253-full-day-forecast-operator-command) to display both forecasts for each validated UTC hour. Published documentation-only Chunk 254 appends a fixed annotation from the separate one-hour walkthrough fixture under [ADR-254](DECISIONS.md#adr-254--display-the-one-hour-commercial-evidence-after-the-full-day-forecast). The separate [ADR-250 CLI](TESTING_STRATEGY.md#chunk-250-decision-aware-offline-walkthrough) evaluates the operator decision for one fixture hour and produces hypothetical proposals on the positive path.
 
-Documentation-only Chunk 255 was published at `8f266f586b4d297903df9893d965406f977a3a72` (lightweight tag `chunk-255`). Alex accepted the fixture-driven walkthrough under [ADR-255](DECISIONS.md#adr-255--close-the-fixture-driven-dam-day-walkthrough). Phase 10 and its five-phase Chief Orchestrator Agent wiring milestone remain open. Documentation-only Chunk 256 was published at `9a1944677e47693111a05908a45045f471de9212` (lightweight tag `chunk-256`). Chunk 257 was published at `e8765179b99f1520e53347314ac45fdfff8a5417` (direct lightweight tag `chunk-257`). Chunk 258 is local and unpublished pending Architect review. See the [Chunk 258 walkthrough validation](TESTING_STRATEGY.md#chunk-258-decision-aware-chief-orchestrator-adoption).
+Documentation-only Chunk 255 was published at `8f266f586b4d297903df9893d965406f977a3a72` (lightweight tag `chunk-255`). Alex accepted the fixture-driven walkthrough under [ADR-255](DECISIONS.md#adr-255--close-the-fixture-driven-dam-day-walkthrough). Phase 10 and its five-phase Chief Orchestrator Agent wiring milestone remain open. Documentation-only Chunk 256 was published at `9a1944677e47693111a05908a45045f471de9212` (lightweight tag `chunk-256`). Chunk 257 was published at `e8765179b99f1520e53347314ac45fdfff8a5417` (direct lightweight tag `chunk-257`). Chunk 258 was published at `f712e96c7abbf1a2b25c933b48f48a3cd8472c25` (direct lightweight tag `chunk-258`). Chunk 259 is local and unpublished pending Architect review. See the [Chunk 258 walkthrough validation](TESTING_STRATEGY.md#chunk-258-decision-aware-chief-orchestrator-adoption).
 
 ## Phase mapping (reference)
 

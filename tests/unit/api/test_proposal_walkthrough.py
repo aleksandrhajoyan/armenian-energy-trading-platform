@@ -3,17 +3,18 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import ExitStack
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from runpy import run_path
-from typing import Literal
+from typing import Literal, cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from langgraph.graph.state import CompiledStateGraph
+from scripts import run_proposal_walkthrough as walkthrough
 from scripts.run_proposal_walkthrough import _SyntheticPurchaseCap
 
 from energy_trading.application.agents import chief_orchestrator
@@ -23,13 +24,21 @@ from energy_trading.application.agents.chief_orchestrator import (
     ChiefOrchestratorRequest,
     ChiefOrchestratorResult,
 )
+from energy_trading.application.agents.generation_availability import GenerationAvailabilityAgent
+from energy_trading.application.agents.hydro_resources import HydroResourcesAgent
+from energy_trading.application.agents.market_monitoring import MarketMonitoringAgent
+from energy_trading.application.agents.news_intelligence import NewsIntelligenceAgent
 from energy_trading.application.agents.portfolio_risk import PortfolioRiskAgent
 from energy_trading.application.agents.trading_strategy import TradingStrategyAgent
+from energy_trading.application.agents.weather_and_renewable_forecast import (
+    WeatherAndRenewableForecastAgent,
+)
 from energy_trading.application.errors import (
     DependencyUnavailableError,
     InvalidRequestError,
     ResourceNotFoundError,
 )
+from energy_trading.application.orchestration import graph as workflow_graph
 from energy_trading.application.orchestration.contract_completion import (
     ContractCompletionDecision,
     continue_to_ingestion,
@@ -46,11 +55,30 @@ from energy_trading.application.orchestration.graph import (
     run_forecasting_graph,
     run_ingestion_graph,
 )
+from energy_trading.application.orchestration.parallel_ingestion import (
+    ParallelIngestionPlan,
+    ParallelIngestionSuccess,
+)
 from energy_trading.application.orchestration.parallel_ingestion_agent_failure import (
     ParallelIngestionAgentFailure,
 )
+from energy_trading.application.orchestration.parallel_ingestion_exception_group import (
+    extract_parallel_ingestion_agent_failures,
+)
+from energy_trading.application.orchestration.parallel_ingestion_executor import (
+    ConcurrentParallelIngestionExecutor,
+)
+from energy_trading.application.orchestration.parallel_ingestion_failure_runtime_handling import (
+    ParallelIngestionFailureRuntimeHandlingService,
+)
 from energy_trading.application.orchestration.parallel_ingestion_success_read import (
     ParallelIngestionSuccessReadPort,
+)
+from energy_trading.application.orchestration.parallel_ingestion_transition import (
+    advance_after_parallel_ingestion,
+)
+from energy_trading.application.orchestration.parallel_ingestion_workflow import (
+    ParallelIngestionWorkflowStep,
 )
 from energy_trading.application.orchestration.regulatory_intelligence_result_read import (
     RegulatoryIntelligenceResultReadPort,
@@ -79,6 +107,7 @@ from energy_trading.domain.models.forecasting import PriceForecastPoint
 from energy_trading.domain.models.observations import (
     ConsumptionRecord,
     GenerationAvailabilityRecord,
+    GenerationStatus,
     HydroRecord,
     MarketPriceRecord,
 )
@@ -121,6 +150,30 @@ _MATCHING_PURCHASE_CAP = _SyntheticPurchaseCap(
     first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
     price=EnergyPrice(amount_per_mwh=Decimal("44.00"), currency="AMD"),
 )
+
+
+@pytest.mark.parametrize("mode", ["positive", "legacy"])
+async def test_walkthrough_uses_the_published_ingestion_executor(mode: str) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    with patch.object(
+        ConcurrentParallelIngestionExecutor,
+        "execute",
+        autospec=True,
+        side_effect=ConcurrentParallelIngestionExecutor.execute,
+    ) as execute:
+        if mode == "positive":
+            handoff = await walkthrough._execute_walkthrough(
+                decision_outcome="positive",
+                strategy_position=None,
+                purchase_cap=None,
+                observe_purchase_coverage=None,
+            )
+        else:
+            handoff = await walkthrough.run_proposal_walkthrough()
+
+    assert handoff is not None
+    execute.assert_awaited_once()
 
 
 def test_walkthrough_cli_displays_the_default_handoff(capsys: pytest.CaptureFixture[str]) -> None:
@@ -172,6 +225,373 @@ def _record_async_result[**P, T](
         return result
 
     return record
+
+
+@dataclass(frozen=True, slots=True)
+class _IngestionBranch:
+    name: AgentName
+    field: str
+    agent: type[
+        WeatherAndRenewableForecastAgent
+        | HydroResourcesAgent
+        | GenerationAvailabilityAgent
+        | NewsIntelligenceAgent
+        | MarketMonitoringAgent
+    ]
+    source: type[
+        walkthrough._FixtureWeatherSource
+        | walkthrough._FixtureHydroSource
+        | walkthrough._FixtureGenerationAvailabilitySource
+        | walkthrough._FixtureNewsSource
+        | walkthrough._FixtureMarketPriceSource
+    ]
+    scope: tuple[str, str] | None = None
+
+
+_INGESTION_BRANCHES = (
+    _IngestionBranch(
+        AgentName.WEATHER_AND_RENEWABLE_FORECAST,
+        "weather_and_renewable_forecast",
+        WeatherAndRenewableForecastAgent,
+        walkthrough._FixtureWeatherSource,
+        ("location_id", "fixture-location"),
+    ),
+    _IngestionBranch(
+        AgentName.HYDRO_RESOURCES,
+        "hydro_resources",
+        HydroResourcesAgent,
+        walkthrough._FixtureHydroSource,
+        ("resource_id", "fixture-hydro"),
+    ),
+    _IngestionBranch(
+        AgentName.GENERATION_AVAILABILITY,
+        "generation_availability",
+        GenerationAvailabilityAgent,
+        walkthrough._FixtureGenerationAvailabilitySource,
+        ("asset_id", "fixture-asset"),
+    ),
+    _IngestionBranch(
+        AgentName.NEWS_INTELLIGENCE,
+        "news_intelligence",
+        NewsIntelligenceAgent,
+        walkthrough._FixtureNewsSource,
+    ),
+    _IngestionBranch(
+        AgentName.MARKET_MONITORING,
+        "market_monitoring",
+        MarketMonitoringAgent,
+        walkthrough._FixtureMarketPriceSource,
+        ("market_id", "fixture-market"),
+    ),
+)
+
+
+def _watch_async[**P, T](
+    spies: ExitStack,
+    owner: type[object],
+    method: str,
+    *,
+    forward: Callable[P, Awaitable[T]] | None = None,
+) -> AsyncMock:
+    return cast(
+        AsyncMock,
+        spies.enter_context(
+            patch.object(
+                owner, method, autospec=True, side_effect=forward or getattr(owner, method)
+            )
+        ),
+    )
+
+
+def _watch_ingestion_branches(spies: ExitStack) -> list[AsyncMock]:
+    return [
+        _watch_async(spies, owner, method)
+        for branch in _INGESTION_BRANCHES
+        for owner, method in ((branch.agent, "run"), (branch.source, "fetch"))
+    ]
+
+
+class _GatedIngestionSources:
+    def __init__(self) -> None:
+        self.arrived = {branch.name: asyncio.Event() for branch in _INGESTION_BRANCHES}
+        self.releases = {name: asyncio.Event() for name in self.arrived}
+        self.completed: set[AgentName] = set()
+        self.cancelled: set[AgentName] = set()
+
+    def gate(
+        self,
+        name: AgentName,
+        fetch: Callable[..., Awaitable[tuple[object, ...]]],
+        *,
+        error: Exception | None = None,
+        cancellation_error: Exception | None = None,
+    ) -> Callable[..., Awaitable[tuple[object, ...]]]:
+        async def gated(*args: object, **kwargs: object) -> tuple[object, ...]:
+            self.arrived[name].set()
+            try:
+                await self.releases[name].wait()
+            except asyncio.CancelledError:
+                self.cancelled.add(name)
+                if cancellation_error is not None:
+                    raise cancellation_error from None
+                raise
+            if error is not None:
+                raise error
+            records = await fetch(*args, **kwargs)
+            self.completed.add(name)
+            return records
+
+        return gated
+
+    async def run[T](self, operation: Awaitable[T], *, release: AgentName | None = None) -> T:
+        async def wait_for_all_arrivals() -> None:
+            for event in self.arrived.values():
+                await event.wait()
+
+        task = asyncio.ensure_future(operation)
+        try:
+            await asyncio.wait_for(wait_for_all_arrivals(), timeout=10)
+            assert not task.done()
+            assert not self.completed
+            if release is None:
+                for event in self.releases.values():
+                    event.set()
+            else:
+                self.releases[release].set()
+            return await asyncio.wait_for(task, timeout=10)
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.parametrize("mode", ["positive", "legacy"])
+async def test_walkthrough_runs_and_records_all_five_ingestion_branches(mode: str) -> None:
+    gates = _GatedIngestionSources()
+    prepared = replace(walkthrough._initial_workflow_state(), diagnostics=(diagnostic(),))
+    step_results: list[WorkflowState] = []
+    resolved_plans: list[ParallelIngestionPlan] = []
+    aggregate_results: list[ParallelIngestionSuccess] = []
+    recorded_reads: list[ParallelIngestionSuccess] = []
+    assessments: list[RiskAssessment] = []
+    handoffs: list[RiskAndBidProposalHandoff] = []
+    source_returns: dict[AgentName, list[tuple[object, ...]]] = {}
+    agent_returns: dict[AgentName, list[object]] = {}
+    fetches: dict[AgentName, AsyncMock] = {}
+    agents: dict[AgentName, AsyncMock] = {}
+
+    with ExitStack() as spies:
+        spies.enter_context(
+            patch.object(walkthrough, "_initial_workflow_state", return_value=prepared)
+        )
+        for branch in _INGESTION_BRANCHES:
+            records = source_returns.setdefault(branch.name, [])
+            results = agent_returns.setdefault(branch.name, [])
+            fetch = gates.gate(branch.name, branch.source.fetch)
+            fetches[branch.name] = _watch_async(
+                spies, branch.source, "fetch", forward=_record_async_result(fetch, records)
+            )
+            run: Callable[..., Awaitable[object]] = branch.agent.run
+            agents[branch.name] = _watch_async(
+                spies,
+                branch.agent,
+                "run",
+                forward=_record_async_result(run, results),
+            )
+        compiled = spies.enter_context(
+            patch.object(walkthrough, "build_workflow_graph", wraps=build_workflow_graph)
+        )
+        invoke = _watch_async(spies, CompiledStateGraph, "ainvoke")
+        chief = _watch_async(spies, ChiefOrchestratorAgent, "run")
+        regulatory = _watch_async(spies, RegulatoryIntelligenceWorkflowNodeAdapter, "run")
+        regulatory_write = _watch_async(
+            spies, InMemoryRegulatoryIntelligenceWorkflowContext, "record_result"
+        )
+        regulatory_read = _watch_async(
+            spies, InMemoryRegulatoryIntelligenceWorkflowContext, "get_result"
+        )
+        step = _watch_async(
+            spies,
+            ParallelIngestionWorkflowStep,
+            "run",
+            forward=_record_async_result(ParallelIngestionWorkflowStep.run, step_results),
+        )
+        resolve = _watch_async(
+            spies,
+            InMemoryParallelIngestionWorkflowContext,
+            "resolve_plan",
+            forward=_record_async_result(
+                InMemoryParallelIngestionWorkflowContext.resolve_plan, resolved_plans
+            ),
+        )
+        execute = _watch_async(
+            spies,
+            ConcurrentParallelIngestionExecutor,
+            "execute",
+            forward=_record_async_result(
+                ConcurrentParallelIngestionExecutor.execute, aggregate_results
+            ),
+        )
+        write = _watch_async(spies, InMemoryParallelIngestionWorkflowContext, "record_success")
+        read = _watch_async(
+            spies,
+            InMemoryParallelIngestionWorkflowContext,
+            "get_success",
+            forward=_record_async_result(
+                InMemoryParallelIngestionWorkflowContext.get_success, recorded_reads
+            ),
+        )
+        transition = spies.enter_context(
+            patch.object(
+                workflow_graph,
+                "advance_after_parallel_ingestion",
+                wraps=advance_after_parallel_ingestion,
+            )
+        )
+        forecast = _watch_async(spies, ParallelForecastingExecutionService, "execute")
+        forecast_read = _watch_async(spies, InMemoryForecastingReadAfterWriteContext, "get_success")
+        assess = _watch_async(
+            spies,
+            PortfolioRiskAgent,
+            "run",
+            forward=_record_async_result(PortfolioRiskAgent.run, assessments),
+        )
+        propose = _watch_async(spies, TradingStrategyAgent, "run")
+        _watch_async(
+            spies,
+            RiskAndBidProposalExecutionService,
+            "execute",
+            forward=_record_async_result(RiskAndBidProposalExecutionService.execute, handoffs),
+        )
+        if mode == "positive":
+            result = await gates.run(
+                walkthrough._execute_walkthrough(
+                    decision_outcome="positive",
+                    strategy_position=None,
+                    purchase_cap=None,
+                    observe_purchase_coverage=None,
+                )
+            )
+        else:
+            result = await gates.run(walkthrough.run_proposal_walkthrough())
+
+    assert result is not None
+    assert gates.completed == set(gates.arrived)
+    assert gates.cancelled == set()
+    compiled.assert_called_once()
+    regulatory.assert_awaited_once()
+    if mode == "positive":
+        chief.assert_awaited_once()
+    else:
+        chief.assert_not_awaited()
+    ingestion_call, forecasting_call = invoke.await_args_list
+    assert ingestion_call.args[0] is forecasting_call.args[0]
+    assert ingestion_call.args[1].phase is WorkflowPhase.INGESTION
+    assert forecasting_call.args[1].phase is WorkflowPhase.FORECASTING
+    assert forecasting_call.args[1].status is WorkflowStatus.RUNNING
+    (step_call,) = step.await_args_list
+    (step_result,) = step_results
+    assert step_result is step_call.args[1]
+    assert step_result == ingestion_call.args[1] == replace(prepared, phase=WorkflowPhase.INGESTION)
+    assert forecasting_call.args[1] == replace(prepared, phase=WorkflowPhase.FORECASTING)
+    assert forecasting_call.args[1].diagnostics[0] is prepared.diagnostics[0]
+    transition.assert_called_once_with(step_result)
+    (execute_call,) = execute.await_args_list
+    (plan,) = resolved_plans
+    assert execute_call.args[1] is plan
+    (resolve_call,) = resolve.await_args_list
+    workflow_id = result.workflow_id
+    context = resolve_call.args[0]
+    assert resolve_call.args[1] == workflow_id
+    (aggregate,) = aggregate_results
+    write.assert_awaited_once_with(context, workflow_id, aggregate)
+    (write_call,) = write.await_args_list
+    assert write_call.args[2] is aggregate
+    read.assert_awaited_once_with(context, workflow_id=workflow_id)
+    (read_aggregate,) = recorded_reads
+    assert read_aggregate is aggregate
+    for branch in _INGESTION_BRANCHES:
+        (agent_call,) = agents[branch.name].await_args_list
+        (fetch_call,) = fetches[branch.name].await_args_list
+        assert agent_call.args[1] is getattr(plan, branch.field)
+        expected: dict[str, object] = {
+            "horizon_start": datetime(2026, 10, 1, 9, tzinfo=UTC),
+            "horizon_end": datetime(2026, 10, 2, tzinfo=UTC),
+        }
+        if branch.scope is not None:
+            scope, value = branch.scope
+            expected[scope] = value
+        assert fetch_call.kwargs == expected
+        (returned_records,) = source_returns[branch.name]
+        (agent_result,) = agent_returns[branch.name]
+        branch_result = getattr(aggregate, branch.field)
+        assert branch_result.records is returned_records
+        assert branch_result is agent_result
+
+    assert aggregate.weather_and_renewable_forecast.records == ()
+    assert aggregate.news_intelligence.records == ()
+    assert aggregate.market_monitoring.records == ()
+    assert aggregate.hydro_resources.records == (
+        HydroRecord(
+            resource_id="fixture-hydro",
+            timestamp=datetime(2026, 10, 1, 9, tzinfo=UTC),
+            available_generation_mw=4.0,
+        ),
+    )
+    assert aggregate.generation_availability.records == (
+        GenerationAvailabilityRecord(
+            asset_id="fixture-asset",
+            timestamp=datetime(2026, 10, 1, 9, tzinfo=UTC),
+            status=GenerationStatus.AVAILABLE,
+            available_capacity_mw=10.0,
+        ),
+    )
+    (forecast_call,) = forecast.await_args_list
+    forecast_plan = forecast_call.kwargs["plan"]
+    assert forecast_plan.consumer_load_request.history == (
+        ConsumptionRecord(
+            consumer_id="fixture-consumer",
+            timestamp=datetime(2026, 9, 30, 16, tzinfo=UTC),
+            value_mw=3.0,
+        ),
+    )
+    assert forecast_plan.dam_price_request.history == (
+        MarketPriceRecord(
+            market_id="fixture-market",
+            timestamp=datetime(2026, 9, 30, 16, tzinfo=UTC),
+            price=EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD"),
+        ),
+    )
+    for request in (forecast_plan.consumer_load_request, forecast_plan.dam_price_request):
+        assert request.generated_at == datetime(2026, 10, 1, 10, tzinfo=UTC)
+        assert request.target_timestamps == (datetime(2026, 10, 1, 16, tzinfo=UTC),)
+
+    (regulatory_call,) = regulatory_write.await_args_list
+    assert regulatory_call.kwargs["state"].workflow_id == workflow_id
+    regulatory_reads = regulatory_read.await_args_list
+    assert len(regulatory_reads) == (2 if mode == "positive" else 1)
+    for read_call in regulatory_reads:
+        assert read_call.args[0] is regulatory_call.args[0]
+        assert read_call.kwargs == {"workflow_id": workflow_id}
+    constraints = regulatory_call.kwargs["result"].constraints
+    (risk_call,) = assess.await_args_list
+    (strategy_call,) = propose.await_args_list
+    risk = risk_call.args[1]
+    strategy = strategy_call.args[1]
+    assert risk.hydro_resources is aggregate.hydro_resources.records
+    assert (
+        risk.generation_availability
+        is strategy.generation_availability
+        is aggregate.generation_availability.records
+    )
+    assert risk.regulatory_constraints is strategy.regulatory_constraints is constraints
+    (forecast_read_call,) = forecast_read.await_args_list
+    assert forecast_read_call.kwargs == {"workflow_id": workflow_id}
+    assert result.forecasting_success is risk.forecasting_success is strategy.forecasting_success
+    (assessment,) = assessments
+    assert result.risk_assessment is strategy.risk_assessment is assessment
+    (handoff,) = handoffs
+    assert result is handoff
 
 
 def test_decision_aware_cli_invokes_the_published_chief() -> None:
@@ -272,10 +692,10 @@ def test_decision_aware_cli_invokes_the_published_chief() -> None:
         )
         ingestion_execute = spies.enter_context(
             patch.object(
-                walkthrough._FixtureIngestion,
+                ConcurrentParallelIngestionExecutor,
                 "execute",
                 autospec=True,
-                side_effect=walkthrough._FixtureIngestion.execute,
+                side_effect=ConcurrentParallelIngestionExecutor.execute,
             )
         )
         forecast_execute = spies.enter_context(
@@ -490,10 +910,10 @@ def test_decision_aware_cli_positive_uses_the_authorized_graph_result(
             side_effect=InMemoryRegulatoryIntelligenceWorkflowContext.get_result,
         ) as regulatory_read,
         patch.object(
-            walkthrough._FixtureIngestion,
+            ConcurrentParallelIngestionExecutor,
             "execute",
             autospec=True,
-            side_effect=walkthrough._FixtureIngestion.execute,
+            side_effect=ConcurrentParallelIngestionExecutor.execute,
         ) as ingest,
         patch.object(
             ChiefOrchestratorAgent, "run", autospec=True, side_effect=ChiefOrchestratorAgent.run
@@ -561,6 +981,7 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
     if outcome is not None:
         args.append(outcome)
     with (
+        ExitStack() as branch_spies,
         patch("sys.argv", args),
         patch.object(
             chief_orchestrator,
@@ -569,7 +990,17 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
             wraps=continue_to_ingestion,
         ) as gate,
         patch.object(CompiledStateGraph, "ainvoke", autospec=True) as graph,
-        patch.object(walkthrough._FixtureIngestion, "execute", autospec=True) as ingest,
+        patch.object(
+            ConcurrentParallelIngestionExecutor,
+            "execute",
+            autospec=True,
+            side_effect=ConcurrentParallelIngestionExecutor.execute,
+        ) as ingest,
+        patch.object(
+            InMemoryParallelIngestionWorkflowContext, "record_success", autospec=True
+        ) as write,
+        patch.object(ParallelForecastingExecutionService, "execute", autospec=True) as forecast,
+        patch.object(RiskAndBidProposalExecutionService, "execute", autospec=True) as proposals,
         patch.object(PortfolioRiskAgent, "run", autospec=True) as assess,
         patch.object(TradingStrategyAgent, "run", autospec=True) as propose,
         patch.object(walkthrough._FixtureBidPort, "propose_bids", autospec=True) as bid_port,
@@ -579,6 +1010,7 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
         patch.object(walkthrough, "_print_handoff", autospec=True) as render,
         patch.object(walkthrough, "_print_purchase_coverage", autospec=True) as render_coverage,
     ):
+        branches = _watch_ingestion_branches(branch_spies)
         walkthrough._main()
 
     (gate_call,) = gate.await_args_list
@@ -597,6 +1029,11 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
         )
     graph.assert_not_called()
     ingest.assert_not_called()
+    for branch_call in branches:
+        branch_call.assert_not_called()
+    write.assert_not_called()
+    forecast.assert_not_called()
+    proposals.assert_not_called()
     assess.assert_not_called()
     propose.assert_not_called()
     bid_port.assert_not_called()
@@ -754,10 +1191,10 @@ def test_decision_aware_cli_translates_handled_graph_failures(
             side_effect=CompiledStateGraph.ainvoke,
         ) as invoke,
         patch.object(
-            walkthrough._FixtureIngestion,
+            ConcurrentParallelIngestionExecutor,
             "execute",
             autospec=True,
-            side_effect=group if in_ingestion else walkthrough._FixtureIngestion.execute,
+            side_effect=group if in_ingestion else ConcurrentParallelIngestionExecutor.execute,
         ) as ingest,
         patch.object(
             ParallelForecastingExecutionService,
@@ -867,7 +1304,9 @@ def test_decision_aware_cli_propagates_the_original_graph_error(
     error = DependencyUnavailableError("fixture ingestion unavailable")
     with (
         patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware", "positive"]),
-        patch.object(walkthrough._FixtureIngestion, "execute", autospec=True, side_effect=error),
+        patch.object(
+            ConcurrentParallelIngestionExecutor, "execute", autospec=True, side_effect=error
+        ),
         patch.object(
             CompiledStateGraph,
             "ainvoke",
@@ -884,6 +1323,195 @@ def test_decision_aware_cli_propagates_the_original_graph_error(
     assert raised.value is error
     invoke.assert_awaited_once()
     continuation.assert_not_awaited()
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    ("failed_branch", "cleanup_failure"),
+    [
+        *(pytest.param(branch.name, None, id=branch.field) for branch in _INGESTION_BRANCHES),
+        pytest.param(
+            AgentName.WEATHER_AND_RENEWABLE_FORECAST, AgentName.HYDRO_RESOURCES, id="multiple"
+        ),
+    ],
+)
+def test_decision_aware_cli_cancels_siblings_after_a_real_source_failure(
+    failed_branch: AgentName,
+    cleanup_failure: AgentName | None,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gates = _GatedIngestionSources()
+    original = DependencyUnavailableError("synthetic source failure")
+    cleanup_error = InvalidRequestError("synthetic error during sibling cancellation")
+    prepared = replace(walkthrough._initial_workflow_state(), diagnostics=(diagnostic(),))
+    terminal_states: list[WorkflowState] = []
+    chief_results: list[ChiefOrchestratorResult] = []
+    real_run = asyncio.run
+
+    def run_gated(operation: Awaitable[object]) -> object:
+        return real_run(gates.run(operation, release=failed_branch))
+
+    args = ["run_proposal_walkthrough.py", "--decision-aware", "positive", "--show-coverage"]
+    with ExitStack() as spies:
+        spies.enter_context(patch("sys.argv", args))
+        spies.enter_context(
+            patch.object(walkthrough, "_initial_workflow_state", return_value=prepared)
+        )
+        spies.enter_context(patch.object(asyncio, "run", side_effect=run_gated))
+        sources = [
+            _watch_async(
+                spies,
+                branch.source,
+                "fetch",
+                forward=gates.gate(
+                    branch.name,
+                    branch.source.fetch,
+                    error=original if branch.name is failed_branch else None,
+                    cancellation_error=cleanup_error if branch.name is cleanup_failure else None,
+                ),
+            )
+            for branch in _INGESTION_BRANCHES
+        ]
+        handle = _watch_async(
+            spies,
+            ParallelIngestionFailureRuntimeHandlingService,
+            "handle",
+            forward=_record_async_result(
+                ParallelIngestionFailureRuntimeHandlingService.handle, terminal_states
+            ),
+        )
+        _watch_async(
+            spies,
+            ChiefOrchestratorAgent,
+            "run",
+            forward=_record_async_result(ChiefOrchestratorAgent.run, chief_results),
+        )
+        graph = _watch_async(spies, CompiledStateGraph, "ainvoke")
+        resolve = _watch_async(spies, InMemoryParallelIngestionWorkflowContext, "resolve_plan")
+        no_downstream_calls = [
+            spies.enter_context(patch.object(owner, method, autospec=True))
+            for owner, method in (
+                (InMemoryParallelIngestionWorkflowContext, "record_success"),
+                (ParallelForecastingExecutionService, "execute"),
+                (RiskAndBidProposalExecutionService, "execute"),
+                (PortfolioRiskAgent, "run"),
+                (walkthrough._FixtureBidPort, "propose_bids"),
+                (walkthrough, "_print_handoff"),
+                (walkthrough, "_print_purchase_coverage"),
+            )
+        ]
+        with pytest.raises(InvalidRequestError) as raised:
+            walkthrough._main()
+
+    graph.assert_awaited_once()
+    for source in sources:
+        source.assert_awaited_once()
+    assert gates.cancelled == set(gates.arrived) - {failed_branch}
+    assert not gates.completed
+    (handler_call,) = handle.await_args_list
+    group = handler_call.kwargs["failure_group"]
+    assert isinstance(group, ExceptionGroup)
+    attributed = extract_parallel_ingestion_agent_failures(group)
+    expected: dict[AgentName, Exception] = {failed_branch: original}
+    if cleanup_failure is not None:
+        expected[cleanup_failure] = cleanup_error
+    assert len(group.exceptions) == len(attributed) == len(expected)
+    assert {failure.agent_name for failure in attributed} == set(expected)
+    for failure in attributed:
+        assert failure.__cause__ is expected[failure.agent_name]
+
+    if cleanup_failure is None:
+        (terminal,) = terminal_states
+        (chief_result,) = chief_results
+        assert (
+            chief_result.state
+            == terminal
+            == replace(
+                prepared,
+                phase=WorkflowPhase.INGESTION,
+                status=WorkflowStatus.FAILED,
+            )
+        )
+        assert (
+            terminal.diagnostics[0] is chief_result.state.diagnostics[0] is prepared.diagnostics[0]
+        )
+        assert chief_result.proposal_handoff is None
+        assert raised.value.message == (
+            "Expected ingestion graph result forecasting/running, got ingestion/failed."
+        )
+    else:
+        assert not terminal_states
+        assert not chief_results
+        assert raised.value.message == (
+            "Parallel-ingestion failure selection requires exactly one failure fact."
+        )
+    for call in no_downstream_calls:
+        call.assert_not_called()
+    (resolve_call,) = resolve.await_args_list
+    context: InMemoryParallelIngestionWorkflowContext = resolve_call.args[0]
+    with pytest.raises(ResourceNotFoundError):
+        real_run(context.get_success(workflow_id=prepared.workflow_id))
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    ("blocked", "message"),
+    [
+        ("foreign-decision", "CONTRACT stopped despite a positive operator decision."),
+        ("foreign-commercial", "CONTRACT stopped: fixture evidence is incomplete."),
+        ("missing-commercial", "CONTRACT stopped: fixture evidence is incomplete."),
+        ("empty-regulatory", "CONTRACT stopped: fixture evidence is incomplete."),
+    ],
+)
+def test_decision_aware_cli_blocks_all_ingestion_on_invalid_authority_or_evidence(
+    blocked: str,
+    message: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    args = ["run_proposal_walkthrough.py", "--decision-aware", "positive", "--show-coverage"]
+    with ExitStack() as spies:
+        spies.enter_context(patch("sys.argv", args))
+        if blocked == "foreign-decision":
+            spies.enter_context(
+                patch.object(
+                    walkthrough,
+                    "ContractCompletionDecision",
+                    return_value=ContractCompletionDecision(
+                        workflow_id="other", outcome="positive"
+                    ),
+                )
+            )
+        elif blocked == "foreign-commercial":
+            position = replace(walkthrough._synthetic_position(), workflow_id="other")
+            spies.enter_context(
+                patch.object(walkthrough, "_synthetic_position", return_value=position)
+            )
+        elif blocked == "missing-commercial":
+            spies.enter_context(
+                patch.object(walkthrough, "qualify_synthetic_sale", return_value=None)
+            )
+        else:
+            spies.enter_context(
+                patch.object(walkthrough._FixtureRegulatorySources, "infer", return_value=())
+            )
+        no_execution = _watch_ingestion_branches(spies)
+        no_execution.extend(
+            spies.enter_context(patch.object(owner, method, autospec=True))
+            for owner, method in (
+                (CompiledStateGraph, "ainvoke"),
+                (ConcurrentParallelIngestionExecutor, "execute"),
+                (InMemoryParallelIngestionWorkflowContext, "record_success"),
+                (ParallelForecastingExecutionService, "execute"),
+                (RiskAndBidProposalExecutionService, "execute"),
+                (walkthrough._FixtureBidPort, "propose_bids"),
+            )
+        )
+        with pytest.raises(InvalidRequestError) as raised:
+            walkthrough._main()
+
+    assert raised.value.message == message
+    for call in no_execution:
+        call.assert_not_called()
     assert capsys.readouterr().out == ""
 
 
@@ -1710,7 +2338,9 @@ async def test_walkthrough_stops_on_graph_returned_ingestion_failure() -> None:
         patch.object(
             CompiledStateGraph, "ainvoke", autospec=True, side_effect=observe_graph
         ) as invoke,
-        patch.object(walkthrough._FixtureIngestion, "execute", autospec=True, side_effect=group),
+        patch.object(
+            ConcurrentParallelIngestionExecutor, "execute", autospec=True, side_effect=group
+        ),
         patch.object(
             InMemoryParallelIngestionWorkflowContext,
             "record_success",

@@ -29,24 +29,24 @@ from energy_trading.application.agents.chief_orchestrator import (
     ChiefOrchestratorRequest,
 )
 from energy_trading.application.agents.generation_availability import (
+    GenerationAvailabilityAgent,
     GenerationAvailabilityRequest,
-    GenerationAvailabilityResult,
 )
 from energy_trading.application.agents.hydro_resources import (
+    HydroResourcesAgent,
     HydroResourcesRequest,
-    HydroResourcesResult,
 )
 from energy_trading.application.agents.market_monitoring import (
+    MarketMonitoringAgent,
     MarketMonitoringRequest,
-    MarketMonitoringResult,
 )
 from energy_trading.application.agents.news_intelligence import (
+    NewsIntelligenceAgent,
     NewsIntelligenceRequest,
-    NewsIntelligenceResult,
 )
 from energy_trading.application.agents.weather_and_renewable_forecast import (
+    WeatherAndRenewableForecastAgent,
     WeatherAndRenewableForecastRequest,
-    WeatherAndRenewableForecastResult,
 )
 from energy_trading.application.errors import InvalidRequestError
 from energy_trading.application.orchestration import (
@@ -59,7 +59,6 @@ from energy_trading.application.orchestration import (
     ParallelIngestionFailureHandlingService,
     ParallelIngestionFailureRuntimeHandlingService,
     ParallelIngestionPlan,
-    ParallelIngestionSuccess,
     ParallelIngestionWorkflowStep,
     RegulatoryIntelligenceWorkflowNodeAdapter,
     RegulatoryIntelligenceWorkflowRequest,
@@ -83,6 +82,9 @@ from energy_trading.application.orchestration.forecasting_initial_failure_policy
 from energy_trading.application.orchestration.graph import (
     run_forecasting_graph,
     run_ingestion_graph,
+)
+from energy_trading.application.orchestration.parallel_ingestion_executor import (
+    ConcurrentParallelIngestionExecutor,
 )
 from energy_trading.application.orchestration.risk_and_bid_proposal_continuation import (
     continue_to_proposals,
@@ -113,12 +115,16 @@ from energy_trading.domain.models import (
     HydroRecord,
     MarketBid,
     MarketPriceRecord,
+    NewsEvent,
     PriceForecastPoint,
     RegulatoryConstraint,
     RiskAssessment,
+    WeatherRecord,
 )
 from energy_trading.domain.models.pricing_and_sales import SyntheticSaleEvidence
 from energy_trading.domain.value_objects import EnergyPrice, MoneyAmount
+from energy_trading.domain.value_objects.quantities import EntityId
+from energy_trading.domain.value_objects.time import UtcDateTime
 from energy_trading.infrastructure.orchestration.forecasting_context import (
     InMemoryForecastingWorkflowContext,
 )
@@ -147,32 +153,52 @@ _DELIVERY_AT = datetime(2026, 10, 1, 16, tzinfo=UTC)
 _HORIZON_END = datetime(2026, 10, 2, tzinfo=UTC)
 
 
-class _FixtureIngestion:
-    async def execute(self, plan: ParallelIngestionPlan) -> ParallelIngestionSuccess:
-        return ParallelIngestionSuccess(
-            weather_and_renewable_forecast=WeatherAndRenewableForecastResult(records=()),
-            hydro_resources=HydroResourcesResult(
-                records=(
-                    HydroRecord(
-                        resource_id=plan.hydro_resources.resource_id,
-                        timestamp=_OBSERVED_AT,
-                        available_generation_mw=4.0,
-                    ),
-                )
+class _FixtureWeatherSource:
+    async def fetch(
+        self, *, location_id: EntityId, horizon_start: UtcDateTime, horizon_end: UtcDateTime
+    ) -> tuple[WeatherRecord, ...]:
+        return ()
+
+
+class _FixtureHydroSource:
+    async def fetch(
+        self, *, resource_id: EntityId, horizon_start: UtcDateTime, horizon_end: UtcDateTime
+    ) -> tuple[HydroRecord, ...]:
+        return (
+            HydroRecord(
+                resource_id=resource_id,
+                timestamp=_OBSERVED_AT,
+                available_generation_mw=4.0,
             ),
-            generation_availability=GenerationAvailabilityResult(
-                records=(
-                    GenerationAvailabilityRecord(
-                        asset_id=plan.generation_availability.asset_id,
-                        timestamp=_OBSERVED_AT,
-                        status=GenerationStatus.AVAILABLE,
-                        available_capacity_mw=10.0,
-                    ),
-                )
-            ),
-            news_intelligence=NewsIntelligenceResult(records=()),
-            market_monitoring=MarketMonitoringResult(records=()),
         )
+
+
+class _FixtureGenerationAvailabilitySource:
+    async def fetch(
+        self, *, asset_id: EntityId, horizon_start: UtcDateTime, horizon_end: UtcDateTime
+    ) -> tuple[GenerationAvailabilityRecord, ...]:
+        return (
+            GenerationAvailabilityRecord(
+                asset_id=asset_id,
+                timestamp=_OBSERVED_AT,
+                status=GenerationStatus.AVAILABLE,
+                available_capacity_mw=10.0,
+            ),
+        )
+
+
+class _FixtureNewsSource:
+    async def fetch(
+        self, *, horizon_start: UtcDateTime, horizon_end: UtcDateTime
+    ) -> tuple[NewsEvent, ...]:
+        return ()
+
+
+class _FixtureMarketPriceSource:
+    async def fetch(
+        self, *, market_id: EntityId, horizon_start: UtcDateTime, horizon_end: UtcDateTime
+    ) -> tuple[MarketPriceRecord, ...]:
+        return ()
 
 
 class _FixtureRegulatorySources:
@@ -535,7 +561,18 @@ async def _execute_walkthrough(
     )
 
     ingestion_step = ParallelIngestionWorkflowStep(
-        context=ingestion_context, executor=_FixtureIngestion()
+        context=ingestion_context,
+        executor=ConcurrentParallelIngestionExecutor(
+            weather_and_renewable_forecast=WeatherAndRenewableForecastAgent(
+                _FixtureWeatherSource()
+            ),
+            hydro_resources=HydroResourcesAgent(_FixtureHydroSource()),
+            generation_availability=GenerationAvailabilityAgent(
+                _FixtureGenerationAvailabilitySource()
+            ),
+            news_intelligence=NewsIntelligenceAgent(_FixtureNewsSource()),
+            market_monitoring=MarketMonitoringAgent(_FixtureMarketPriceSource()),
+        ),
     )
     regulatory_sources = _FixtureRegulatorySources()
     query_execution = build_regulatory_intelligence_query_execution(
