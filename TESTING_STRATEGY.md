@@ -2039,11 +2039,15 @@ Ruff lint and format passed across 766 files. Strict mypy passed on 267 source f
 
 ## Chunk 269 field-level OpenAI verification diagnostics
 
-Chunk 269 is local, unpublished and pending Architect review. It uses the published Chunk 268 acceptance rules for the fictional Cedar Market Rule CM-1 fixture. The approved model, one-request budget, exact evidence, existing grammar and allowlist, and canonical conversion checks retain their original behavior.
+Chunk 269 is published on `main` and `origin/main` at `25a4fac325e03a627e46355069bf5f8ce2b1404d` under direct lightweight tag `chunk-269`. Its tree is `8ac3f0aab64cca5a8cb6a5f57f6d08df9dae7f8e`, its sole parent is `fa3dabbed3ab4cfd95e8ae068a40d77bc9952309` (`chunk-268`), and its subject is `test: report field-level OpenAI regulatory inference mismatches`. It uses the published Chunk 268 acceptance rules for the fictional Cedar Market Rule CM-1 fixture. The approved model, one-request budget, exact evidence, existing grammar and allowlist, and canonical conversion checks retain their original behavior.
 
 ### Historical live observation on published Chunk 268
 
 Alex manually executed one separately authorized OpenAI Responses API invocation requesting `gpt-6-luna`. The SDK parsed a completed response with one candidate. The exact synthetic source document and cited evidence chunk passed their checks. The harness then failed with `unexpected_constraint` before canonical conversion. Pytest reported one failure in 5.00 seconds and exit code 1. The operator reported removal of temporary settings. The exact field values, mismatch count, returned model metadata, token usage and cost remain unknown. Full live acceptance remains outstanding.
+
+### Second reported live observation on published Chunk 269
+
+Alex reported one separately authorized request at the published Chunk 269 checkpoint. The requested model was `gpt-6-luna`. The response completed, exact evidence was validated, and eight of nine semantic predicates passed. The sole reported mismatch was `rule_identity_mismatch`. Usage was 484 input tokens, 117 output tokens, and 601 total. Canonical conversion was not reached, client cleanup reported `closed`, and pytest reported `unexpected_constraint` with exit code 1. The actual generated identifier remains unknown.
 
 ### Offline diagnostic contract
 
@@ -2061,7 +2065,13 @@ After the response, candidate count and exact evidence gates pass, the harness e
 
 The report contains only the approved requested model, observed request attempts, completion, semantic result, ordered mismatches, sanitized token counts, evidence result, canonical status and cleanup result. Usage is captured before semantic checks and reported independently as exact nonnegative integers or JSON `null`. Earlier gates keep their own failure categories and have no semantic mismatch list. Semantic rejection reports canonical conversion as `not_reached` and records whether client cleanup completed or failed. Pytest still fails without a traceback. The report excludes provider text, candidate values, secrets and exception chains.
 
-Mock transport covers these diagnostics, including all nine simultaneous mismatches, malformed usage, cleanup failure, the pytest failure boundary and the existing negative and positive wording cases. The colon description, long-form date description and `maximum_bid_power_limit` still fail under the published fixture rules. Chunk 269 initiated zero real OpenAI requests, credential-bearing provider calls and spending.
+Mock transport covers these diagnostics, including all nine simultaneous mismatches, malformed usage, cleanup failure, the pytest failure boundary and the existing negative and positive wording cases. The colon description, long-form date description and `maximum_bid_power_limit` still fail under the published fixture rules. Chunk 269 implementation and offline validation initiated zero real OpenAI requests, credential-bearing provider calls, or spending.
+
+## Chunk 270 source-derived fixture identifier
+
+Chunk 270 is local, unpublished, and pending Architect review. The test-local SDK wrapper preserves the original instructions, appends one paragraph asking for the rule identifier as written in the fictional source text, and leaves the source chunk and all specimen acceptance predicates intact. The additional instruction supplies no expected answer. The production adapter still takes the provider's nonblank `constraint_id` and defines no source-rule spelling, uniqueness, or determinism. Changed IDs can cause a same-workflow replay conflict in the process-local context. A bare evidence chunk ID can refer to chunks in multiple documents. These concerns remain deferred.
+
+The SDK mock checks the exact request and source input, accepted normalized spellings, and rejection with sanitized diagnostics before canonical conversion for wrong, ambiguous, suffixed, generic, and non-ASCII dash IDs. Live verification remains outstanding. A future successful run would demonstrate conformance under the added fixture instruction. Generic production identity determinism remains outside what that run can establish.
 
 ## Planned pre-bid commercial evidence acceptance case
 

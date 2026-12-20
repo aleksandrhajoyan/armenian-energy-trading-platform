@@ -26,6 +26,7 @@ from energy_trading.application.ports.document_extraction import ExtractedDocume
 from energy_trading.domain.models.regulatory import RegulatoryConstraint
 from energy_trading.infrastructure.openai.client import create_openai_client
 from energy_trading.infrastructure.regulatory.openai_constraint_inference import (
+    _INFERENCE_INSTRUCTIONS,
     OpenAIRegulatoryConstraintInferenceAdapter,
     _ProviderConstraintCandidate,
     _ProviderInferenceEnvelope,
@@ -86,6 +87,11 @@ _CHUNK = ExtractedDocumentChunk(
         "Rule CM-1 takes effect on 2030-01-01. "
         "The maximum accepted bid power is 7 MW."
     ),
+)
+_FIXTURE_INSTRUCTION = (
+    "For this single-constraint fixture, use the rule identifier exactly as written in the "
+    "supplied source text as constraint_id. Exclude the word Rule and do not add prefixes "
+    "or suffixes."
 )
 _SENTINEL = "synthetic-secret-chunk-268-do-not-report"
 _USAGE_SENTINEL = "synthetic-usage-sentinel-268-r1"
@@ -302,7 +308,7 @@ async def _perform(
                     response = await parse(
                         model=model,
                         input=input,
-                        instructions=instructions,
+                        instructions=f"{instructions}\n\n{_FIXTURE_INSTRUCTION}",
                         text_format=text_format,
                         reasoning={"effort": "none"},
                         max_output_tokens=512,
@@ -645,7 +651,19 @@ async def test_sdk_request_and_canonical_success(monkeypatch: pytest.MonkeyPatch
     assert body["store"] is False
     assert body["stream"] is False
     assert body["input"] == (
-        f"chunk_id: {_CHUNK_ID}\ndocument_id: {_DOCUMENT_ID}\nordinal: 0\ntext:\n{_CHUNK.text}"
+        "chunk_id: synthetic-cedar-market-rule-cm1-chunk-1\n"
+        "document_id: synthetic-cedar-market-rule-cm1\n"
+        "ordinal: 0\n"
+        "text:\n"
+        "Cedar Market is a fictional electricity market. "
+        "Rule CM-1 takes effect on 2030-01-01. "
+        "The maximum accepted bid power is 7 MW."
+    )
+    assert body["instructions"] == (
+        _INFERENCE_INSTRUCTIONS + "\n\n"
+        "For this single-constraint fixture, use the rule identifier exactly as written in the "
+        "supplied source text as constraint_id. Exclude the word Rule and do not add prefixes "
+        "or suffixes."
     )
     assert set(body) == {
         "model",
@@ -672,6 +690,7 @@ async def test_sdk_request_and_canonical_success(monkeypatch: pytest.MonkeyPatch
     assert set(candidate["required"]) == set(_candidate())
     assert candidate["properties"]["evidence_chunk_ids"]["minItems"] == 1
     assert isinstance(verified.constraint, RegulatoryConstraint)
+    assert verified.constraint.constraint_id == "CM-1"
     assert verified.constraint.maximum_value == 7
     assert verified.constraint.unit == "MW"
     assert verified.constraint.effective_from == date(2030, 1, 1)
@@ -981,6 +1000,13 @@ async def test_external_cancellation_closes_transport() -> None:
         ({"unit": "kW"}, "incorrect_unit"),
         ({"currency": "USD"}, "unexpected_currency"),
         ({"constraint_id": "CM-2"}, "rule_identity_mismatch"),
+        ({"constraint_id": "CM-10"}, "rule_identity_mismatch"),
+        ({"constraint_id": "CM-11"}, "rule_identity_mismatch"),
+        ({"constraint_id": "unrelated_rule_CM-1"}, "rule_identity_mismatch"),
+        ({"constraint_id": "CM-1_CM-2"}, "rule_identity_mismatch"),
+        ({"constraint_id": "CM-1-max-bid-power"}, "rule_identity_mismatch"),
+        ({"constraint_id": "constraint_1"}, "rule_identity_mismatch"),
+        ({"constraint_id": "CM\u20111"}, "rule_identity_mismatch"),
         ({"constraint_type": "minimum_bid_power"}, "constraint_type_mismatch"),
         ({"description": "There is no maximum bid of 7 MW."}, "description_mismatch"),
         ({"description": "Maximum accepted bid power: 7 MW."}, "description_mismatch"),
@@ -998,6 +1024,13 @@ async def test_external_cancellation_closes_transport() -> None:
         "unit",
         "currency",
         "identity",
+        "identity-cm-10",
+        "identity-cm-11",
+        "identity-unrelated-prefix",
+        "identity-conflicting-rules",
+        "identity-constraint-suffix",
+        "identity-generic-label",
+        "identity-unicode-dash",
         "type",
         "description",
         "colon-description",
