@@ -1895,7 +1895,7 @@ Ruff lint and format, strict mypy across 266 files, the 82-package offline lock 
 
 ## Chunk 264 opt-in demand reconciliation display
 
-Chunk 264 is local, unpublished and pending Architect review. Run the existing standalone one-hour script from the checkout with the installed offline interpreter.
+Chunk 264 is published at `e9944c2ae1acd8bbeb44160ab5a6a9728dafde2b` (direct lightweight tag `chunk-264`). Run the existing standalone one-hour script from the checkout with the installed offline interpreter.
 
 ```powershell
 python scripts/run_proposal_walkthrough.py --print-reconciliation
@@ -1920,6 +1920,59 @@ The first pytest run of `test_reconciliation_cli_legacy_sell_only` failed becaus
 The focused CLI and handled-failure selection passed 42 cases. The complete walkthrough passed 221, pricing and CONTRACT and Chief Orchestrator regressions passed 73, the related ingestion, forecasting and proposal selection passed 1,153, and the separate full-day suite passed 11. The repeated concurrency, cancellation, authority and failure selection passed 41 cases on each of five runs. Architecture passed 2,002 cases. Full offline pytest passed 6,073, skipped the 38 opt-in live integration cases, and reported the existing Starlette `BlockingPortal` deprecation warning.
 
 Ruff lint and format, strict mypy across 266 files and the offline lock check for 82 packages passed. PowerShell restored and verified all 19 process-local settings, including Qdrant settings and disabled integration opt-ins, and restored the console and pipeline encodings.
+
+## Chunk 265 future offline secured supply and allocation acceptance
+
+Documentation-only Chunk 265 is local, unpublished and pending Architect review. The following requirements describe future offline acceptance under [ADR-261](DECISIONS.md#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence). They are separate from the published Chunk 264 execution results above and from the historical commercial fixture. No executable acceptance cases are introduced here.
+
+Use the 2 MWh `fixture-sale-obligation` for `fixture-proposal-workflow`, `fixture-portfolio`, `fixture-seller`, `fixture-consumer` and `fixture-market`. Use the exact UTC delivery interval [2026-10-01 16:00, 2026-10-01 17:00) and the original inclusive 10:30 UTC commercial cutoff on that date. Unless a row varies an eligibility condition, use matching, timely assertions with supported entitlement, interval deliverability, identity and provenance. Declare completeness where the expected outcome requires it.
+
+### Quantity and evidence status
+
+| Case | Supply and allocation assertions | Expected outcome |
+| --- | --- | --- |
+| A | Unknown secured supply and unknown allocation | Coverage is undetermined. |
+| B | Qualifying explicit zero secured MWh and explicitly established zero allocation within a complete scope | Zero secured MWh is allocated to this obligation. |
+| C | 1 MWh secured and 1 MWh explicitly allocated | Partial supply coverage for the exact hour. |
+| D | 2 MWh secured and 2 MWh explicitly allocated | Complete supply coverage for the exact hour. |
+| E | 5 MWh secured and 2 MWh explicitly allocated | Complete coverage of this obligation. No automatic sale or procurement decision follows. |
+| F | 1 MWh secured and a 2 MWh allocation attempted | Invalid source over-allocation. |
+| G | Positive secured supply and explicitly confirmed zero allocation to this obligation | This obligation has zero allocated MWh while secured supply is positive. |
+
+### Eligibility, identity and conservation
+
+| Variation | Expected outcome |
+| --- | --- |
+| Missing supply assertion | Supply quantity is unknown. |
+| Supplied but ineligible evidence | The assertion fails eligibility. Its quantity cannot establish scoped zero. |
+| Missing allocation and unknown completeness | Allocation is undetermined, including when positive supply independently qualifies. |
+| Insufficient information about competing claims | No supported remaining allocatable quantity. Unknown claims cannot count as zero. |
+| Wrong supplier, portfolio or market, or allocation for a different obligation | No qualifying allocation to the target obligation. |
+| Wrong delivery start or end, including a partial overlap | No qualifying match for the exact fixture hour. |
+| Missing, naive or late first availability on either assertion | The affected assertion cannot qualify as timely. The other assertion cannot repair it. |
+| First availability exactly at the cutoff | Each otherwise-eligible assertion qualifies on timing. Both must be checked independently. |
+| Replay after the cutoff | Evaluate both assertions at the original cutoff. Evidence first available later remains late. |
+| Same-auction clearing offered as prior evidence for that auction, even with an asserted timely instant | Ineligible as prior evidence under ADR-232. |
+| Identical repeated supply assertion with the same source identity | Count the source once. |
+| Identical repeated allocation with the same allocation identity | Count the allocation once. |
+| Conflicting assertions under one supply or allocation identity | Disqualify the affected qualification pending resolution. |
+| Unresolved alias or physical overlap under different identifiers | The identifiers cannot justify aggregating potentially overlapping energy. |
+| One source shared by several obligations | Count each distinct eligible allocation once. Check both the source total and each target commitment within the complete relevant claim set. |
+| Source allocations sum exactly to secured MWh with sufficient target commitments | The source constraint is satisfied at equality. |
+| Distinct allocations exceed a source in aggregate | Reject the over-allocation without trimming claims or choosing a winner. |
+| Allocations from multiple sources exceed one obligation in aggregate | Reject the over-allocation even if each source has sufficient secured energy. |
+| Physical observation without entitlement | No qualifying secured supply. |
+| Entitlement without adequate delivery applicability or ability | No qualifying secured supply for the interval. |
+| Repeated workflow using the same source | No fresh entitlement or replenishment of that source's secured quantity. |
+| Proposed or submitted BUY as the only incoming purchase evidence | No confirmed incoming purchase is established. |
+
+For a complete synthetic claim set with sufficient target commitments, a 5 MWh source supplies 2 MWh to obligation A, 1 MWh to B and 1.5 MWh to C. The total allocated is 4.5 MWh and 0.5 MWh is unallocated. This illustrates conservation only and grants no authority to sell the unallocated energy.
+
+### Published baseline controls
+
+The future examples leave the published, independently stipulated 2 MWh uncovered purchase requirement intact. Verify the existing 2 MWh sale at 45.00 AMD/MWh, 90.00 AMD contractual revenue, +6.00 and −8.00 AMD expected margins for 42.00 and 49.00 AMD/MWh forecasts, and risk score 0.4. Preserve the independent 5.0 MW SELL at 46.00 AMD/MWh, conditional 2.0 MW BUY at 44.00 AMD/MWh and 88.00 AMD hypothetical full-coverage cost. Existing position matching, cap eligibility and proposal ordering still apply. Coverage output describes uncovered purchase need. The default 3 MWh demand, overlapping 2 MWh sale and +1 MWh variance retain their existing meaning.
+
+Retain the published CLI modes, output and operator stops, including `--print-reconciliation`, the strict pre-issue market and load snapshot rules, and the separate full-day workflow. Repeated ADR-259 relationship evidence still leaves demand reconciliation undetermined. The future supply duplicate rule applies to supply and allocation assertions only. The 4 MW Hydro and 10 MW Generation Availability observations establish no delivery-energy conversion or combined supply.
 
 ## Planned pre-bid commercial evidence acceptance case
 

@@ -447,6 +447,19 @@ Documentation-only Chunk 241 (published at `234e15776b71e4111b700283651f179020df
 
 An applicable 43.00 AMD/MWh cap produces a known 86.00 AMD full-coverage cost and a SELL-only tuple outside the ADR-240 examples. The applicable 44.00 AMD/MWh cap produces 88.00 AMD and the ordered `(SELL, BUY)` tuple in both ADR-240 cases. The coverage renderer can display an undetermined hypothetical cost while the assessment still reports +6.00 AMD at the stock 42.00 AMD/MWh forecast, using the forecast purchase cost of 84.00 AMD. These proposals are specific to the offline fixture.
 
+### Planned synthetic secured supply and allocation evidence
+
+Published Chunk 264 provides the existing one-hour demand comparison display under [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation). Documentation-only Chunk 265 is local, unpublished and pending Architect review. [ADR-261](DECISIONS.md#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence) approves the following planned semantics for future caller-supplied assertions. A shared canonical model and executable qualification remain deferred.
+
+| Assertion | Required associations |
+| --- | --- |
+| Secured supply | Stable source identity and provenance or confirmation reference, supplier, portfolio, market, commercial entitlement, delivery applicability and ability to deliver, confirmed MWh, exact delivery start and end, and aware first availability. Evidence that cites physical observations must establish the relationship to the relevant asset or resource. |
+| Allocation | Stable allocation identity, qualifying source reference, exact outgoing obligation reference, allocated MWh, matching supplier, portfolio, market and both endpoints, and its own aware first availability. |
+
+The source and allocation each qualify against the original inclusive 2026-10-01 10:30 UTC cutoff for the exact [16:00 UTC, 17:00 UTC) fixture hour that day. Compare aware times in UTC. Partial quantities may qualify for the whole hour. Partial intervals are deferred. Referencing an allocation attributes its source's energy once. Within the complete relevant claim set, distinct eligible allocations must sum to at most the secured MWh for each source and the committed MWh for each obligation. Count identical repeats under the same stable identity once and disqualify conflicting uses of an identity pending resolution. Unresolved overlap or unknown competing claims prevent unsupported aggregation or remaining-availability assertions.
+
+Keep unknown, explicit scoped zero, ineligible evidence and eligible positive supply distinguishable. Allocation has its own eligibility, so positive supply can coexist with explicit zero allocation to the sale. Missing allocation evidence with unknown completeness leaves the allocation undetermined. The approved examples leave the independently stipulated 2 MWh purchase requirement and CLI purchase-coverage observation in the [historical position](#synthetic-pre-bid-position) intact. [Future offline acceptance](TESTING_STRATEGY.md#chunk-265-future-offline-secured-supply-and-allocation-acceptance) describes the planned cases.
+
 ### Armenian wholesale market source evidence
 
 On 12 December 2026, the Architect checked both official ARLIS records. Both displayed consolidated revisions effective from 4 December 2026.
