@@ -1100,13 +1100,47 @@ def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
     )
 
 
+def _format_reconciliation_energy(value: Decimal, *, signed: bool = False) -> str:
+    if value.is_zero():
+        return "0"
+    notation = "f" if -6 <= value.adjusted() <= 20 else "E"
+    sign = "+" if signed else ""
+    coefficient, marker, exponent = format(value, sign + notation).partition("E")
+    if "." in coefficient:
+        coefficient = coefficient.rstrip("0").rstrip(".")
+    return coefficient + marker + exponent
+
+
+def _print_demand_reconciliation(finding: _DemandReconciliationFinding | None) -> None:
+    if finding is None:
+        print("Synthetic demand reconciliation: undetermined")
+        return
+
+    sale = finding.sale
+    start = sale.delivery_start.astimezone(UTC)
+    end = sale.delivery_end.astimezone(UTC)
+    forecast = _format_reconciliation_energy(finding.forecast_energy_mwh)
+    committed = _format_reconciliation_energy(Decimal(str(sale.committed_mwh)))
+    variance = _format_reconciliation_energy(finding.signed_variance_mwh, signed=True)
+    print(
+        f"Synthetic demand reconciliation: {finding.forecast.consumer_id}"
+        f" | confirmed sale {sale.source_reference}"
+        f" | {start:%Y-%m-%dT%H:%MZ} to {end:%Y-%m-%dT%H:%MZ}"
+        f" | forecast {forecast} MWh | committed {committed} MWh | variance {variance} MWh"
+    )
+
+
 def _main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, add_help=False)
     parser.add_argument("--show-coverage", action="store_true")
     parser.add_argument(
         "--decision-aware", nargs="?", choices=("positive", "negative"), default=argparse.SUPPRESS
     )
-    args = parser.parse_args()
+    args, residual = parser.parse_known_args()
+    # Keep the exact opt-in outside argparse's long-option abbreviations and usage.
+    if any(token != "--print-reconciliation" for token in residual):
+        parser.parse_args()
+    print_reconciliation = bool(residual)
     decision_outcome: Literal["positive", "negative", "absent"] | None = None
     if hasattr(args, "decision_aware"):
         parsed_decision: Literal["positive", "negative"] | None = args.decision_aware
@@ -1122,13 +1156,33 @@ def _main() -> None:
             price=EnergyPrice(amount_per_mwh=Decimal("44.00"), currency="AMD"),
         )
 
+    relationships: tuple[_SyntheticConsumerSaleRelationship, ...] = ()
+    if print_reconciliation:
+        relationships = (
+            _SyntheticConsumerSaleRelationship(
+                workflow_id="fixture-proposal-workflow",
+                portfolio_id="fixture-portfolio",
+                seller_id="fixture-seller",
+                consumer_id="fixture-consumer",
+                obligation_id="fixture-sale-obligation",
+                market_id="fixture-market",
+                delivery_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+                delivery_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+                first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
+                interval_average_active_power=True,
+            ),
+        )
+
     observations: list[_PurchaseCoverageFinding | None] = []
+    reconciliations: list[_DemandReconciliationFinding | None] = []
     handoff = asyncio.run(
         _execute_walkthrough(
             decision_outcome=decision_outcome,
             strategy_position=_synthetic_position() if args.show_coverage else None,
             purchase_cap=purchase_cap,
             observe_purchase_coverage=observations.append if args.show_coverage else None,
+            relationships=relationships,
+            observe_reconciliation=reconciliations.append if print_reconciliation else None,
         )
     )
     if handoff is None:
@@ -1137,6 +1191,8 @@ def _main() -> None:
         else:
             print("CONTRACT stopped: the operator decision is missing.")
         return
+    if print_reconciliation and len(reconciliations) != 1:
+        raise RuntimeError("Expected exactly one demand reconciliation observation")
     if decision_outcome is not None:
         print("CONTRACT decision: operator authorized ingestion.")
     _print_handoff(handoff)
@@ -1144,6 +1200,8 @@ def _main() -> None:
         if len(observations) != 1:
             raise RuntimeError("Expected exactly one purchase coverage observation")
         _print_purchase_coverage(observations[0])
+    if print_reconciliation:
+        _print_demand_reconciliation(reconciliations[0])
 
 
 if __name__ == "__main__":

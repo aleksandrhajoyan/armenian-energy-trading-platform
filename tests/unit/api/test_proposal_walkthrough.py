@@ -164,6 +164,14 @@ _FIXTURE_COVERAGE_LINE = (
     "2026-10-01 16:00–17:00 UTC | purchase ceiling 44.00 AMD/MWh"
     " | full coverage cost at hypothetical BUY limit 88.00 AMD"
 )
+_FIXTURE_RECONCILIATION_LABEL = (
+    "Synthetic demand reconciliation: fixture-consumer | confirmed sale fixture-sale-obligation"
+    " | 2026-10-01T16:00Z to 2026-10-01T17:00Z"
+)
+_FIXTURE_RECONCILIATION_LINE = (
+    f"{_FIXTURE_RECONCILIATION_LABEL} | forecast 3 MWh | committed 2 MWh | variance +1 MWh"
+)
+_RECONCILIATION_FLAG = "--print-reconciliation"
 _MATCHING_PURCHASE_CAP = _SyntheticPurchaseCap(
     obligation_id="fixture-sale-obligation",
     interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
@@ -608,6 +616,316 @@ def test_walkthrough_cli_displays_opt_in_coverage(capsys: pytest.CaptureFixture[
         f"{_FIXTURE_BUY_LINE}\n"
         f"{_FIXTURE_COVERAGE_LINE}\n"
     )
+
+
+def test_reconciliation_cli_legacy_sell_only(capsys: pytest.CaptureFixture[str]) -> None:
+    with patch("sys.argv", ["run_proposal_walkthrough.py", _RECONCILIATION_FLAG]):
+        walkthrough._main()
+
+    assert capsys.readouterr().out.splitlines() == [
+        "Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)",
+        "Synthetic position margin: +6.00 AMD",
+        _FIXTURE_PROPOSAL_LINE,
+        _FIXTURE_RECONCILIATION_LINE,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("args", "positive", "coverage"),
+    [
+        ([_RECONCILIATION_FLAG, "--show-coverage"], False, True),
+        (["--show-coverage", _RECONCILIATION_FLAG], False, True),
+        (["--decision-aware", "positive", _RECONCILIATION_FLAG], True, False),
+        ([_RECONCILIATION_FLAG, "--decision-aware=positive"], True, False),
+        (["--d=positive", "--s", _RECONCILIATION_FLAG, _RECONCILIATION_FLAG], True, True),
+        ([_RECONCILIATION_FLAG, "--show-coverage", "--decision-aware", "positive"], True, True),
+    ],
+)
+def test_reconciliation_cli_success_preserves_execution(
+    args: list[str], positive: bool, coverage: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    handoffs: list[RiskAndBidProposalHandoff] = []
+    with ExitStack() as spies:
+        spies.enter_context(patch("sys.argv", ["run_proposal_walkthrough.py", *args]))
+        execute = spies.enter_context(
+            patch.object(
+                walkthrough, "_execute_walkthrough", wraps=walkthrough._execute_walkthrough
+            )
+        )
+        proposal = _watch_async(
+            spies,
+            RiskAndBidProposalExecutionService,
+            "execute",
+            forward=_record_async_result(RiskAndBidProposalExecutionService.execute, handoffs),
+        )
+        ingest = _watch_async(spies, ConsumptionCsvAdapter, "ingest")
+        read = _watch_async(spies, InMemoryForecastingReadAfterWriteContext, "get_success")
+        qualify = spies.enter_context(
+            patch.object(walkthrough, "qualify_synthetic_sale", wraps=qualify_synthetic_sale)
+        )
+        calculate = spies.enter_context(
+            patch.object(
+                walkthrough,
+                "_calculate_demand_variance",
+                wraps=walkthrough._calculate_demand_variance,
+            )
+        )
+        render = spies.enter_context(
+            patch.object(walkthrough, "_print_handoff", wraps=walkthrough._print_handoff)
+        )
+        walkthrough._main()
+
+    execute.assert_awaited_once()
+    (call,) = execute.await_args_list
+    inputs = call.kwargs
+    assert inputs["relationships"] == (_MATCHING_RELATIONSHIP,)
+    assert (inputs["strategy_position"] is not None) is coverage
+    assert (inputs["purchase_cap"] is not None) is coverage
+    assert (inputs["observe_purchase_coverage"] is not None) is coverage
+    ingest.assert_awaited_once()
+    read.assert_awaited_once()
+    proposal.assert_awaited_once()
+    qualify.assert_called_once()
+    (qualification,) = qualify.call_args_list
+    assert qualification.kwargs["proposal_cutoff"] == datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+    calculate.assert_called_once()
+    (render_call,) = render.call_args_list
+    assert render_call.args[0] is handoffs[0]
+    expected = ["CONTRACT decision: operator authorized ingestion."] if positive else []
+    expected += [
+        f"Offline fixture workflow fixture-proposal-workflow: {2 if coverage else 1} proposal(s)",
+        "Synthetic position margin: +6.00 AMD",
+        _FIXTURE_PROPOSAL_LINE,
+    ]
+    if coverage:
+        expected.extend((_FIXTURE_BUY_LINE, _FIXTURE_COVERAGE_LINE))
+    assert capsys.readouterr().out.splitlines() == [*expected, _FIXTURE_RECONCILIATION_LINE]
+
+
+@pytest.mark.parametrize("args", [[], ["--d=positive", "--s"]])
+def test_reconciliation_cli_disabled(args: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", *args]),
+        patch.object(walkthrough, "_SyntheticConsumerSaleRelationship") as relationship,
+        patch.object(walkthrough, "_reconcile_consumer_demand") as reconcile,
+        patch.object(
+            walkthrough, "qualify_synthetic_sale", wraps=qualify_synthetic_sale
+        ) as qualify,
+    ):
+        walkthrough._main()
+
+    relationship.assert_not_called()
+    reconcile.assert_not_called()
+    assert qualify.call_count == bool(args)
+    assert "Synthetic demand reconciliation" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("decision", [["--decision-aware", "negative"], ["--decision-aware"]])
+@pytest.mark.parametrize("before", [True, False])
+def test_reconciliation_cli_stops_before_ingestion(
+    decision: list[str], before: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    display = [_RECONCILIATION_FLAG, "--show-coverage"]
+    args = display + decision if before else decision + display[::-1]
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", *args]),
+        patch.object(ConcurrentParallelIngestionExecutor, "execute") as ingestion,
+        patch.object(ConsumptionCsvAdapter, "ingest") as acquire,
+        patch.object(RiskAndBidProposalExecutionService, "execute") as proposal,
+        patch.object(walkthrough, "_reconcile_consumer_demand") as reconcile,
+    ):
+        walkthrough._main()
+
+    ingestion.assert_not_called()
+    acquire.assert_not_called()
+    proposal.assert_not_called()
+    reconcile.assert_not_called()
+    message = (
+        "the operator declined ingestion"
+        if len(decision) == 2
+        else "the operator decision is missing"
+    )
+    assert capsys.readouterr().out == f"CONTRACT stopped: {message}.\n"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--p"],
+        ["--print"],
+        ["--print-reconciliation=yes"],
+        [_RECONCILIATION_FLAG, "unexpected"],
+        [_RECONCILIATION_FLAG, "--unknown"],
+        [_RECONCILIATION_FLAG, "--p"],
+        ["--", _RECONCILIATION_FLAG],
+        ["--decision-aware", _RECONCILIATION_FLAG, "positive"],
+    ],
+)
+def test_reconciliation_cli_invalid_grammar(
+    args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", *args]),
+        patch.dict("os.environ", {"COLUMNS": "80"}),
+        patch.object(walkthrough, "_execute_walkthrough") as execute,
+        pytest.raises(SystemExit) as error,
+    ):
+        walkthrough._main()
+
+    assert error.value.code == 2
+    execute.assert_not_called()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith(
+        "usage: run_proposal_walkthrough.py [--show-coverage]\n"
+        "                                   [--decision-aware [{positive,negative}]]\n"
+    )
+    assert "error: unrecognized arguments:" in captured.err
+
+
+@pytest.mark.parametrize("notifications", [0, 1, 2])
+def test_reconciliation_cli_observer_cardinality(
+    notifications: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    handoff = asyncio.run(walkthrough.run_proposal_walkthrough())
+
+    async def execute(
+        *,
+        observe_reconciliation: Callable[[walkthrough._DemandReconciliationFinding | None], None],
+        **_unused: object,
+    ) -> RiskAndBidProposalHandoff:
+        for _ in range(notifications):
+            observe_reconciliation(None)
+        return handoff
+
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", _RECONCILIATION_FLAG]),
+        patch.object(walkthrough, "_execute_walkthrough", side_effect=execute),
+    ):
+        if notifications == 1:
+            walkthrough._main()
+        else:
+            with pytest.raises(
+                RuntimeError, match="Expected exactly one demand reconciliation observation"
+            ):
+                walkthrough._main()
+
+    output = capsys.readouterr().out.splitlines()
+    if notifications == 1:
+        assert output == [
+            "Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)",
+            "Synthetic position margin: +6.00 AMD",
+            _FIXTURE_PROPOSAL_LINE,
+            "Synthetic demand reconciliation: undetermined",
+        ]
+    else:
+        assert output == []
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ResourceNotFoundError("fixture forecast read failed"), asyncio.CancelledError()],
+)
+def test_reconciliation_cli_propagates_execution_failures(
+    error: BaseException, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", _RECONCILIATION_FLAG]),
+        patch.object(
+            InMemoryForecastingReadAfterWriteContext, "get_success", side_effect=error
+        ) as read,
+        patch.object(walkthrough, "_reconcile_consumer_demand") as reconcile,
+        pytest.raises(type(error)) as raised,
+    ):
+        walkthrough._main()
+
+    assert raised.value is error
+    read.assert_awaited_once()
+    reconcile.assert_not_called()
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    ("power", "expected"),
+    [
+        (0.0, ("0", "-2")),
+        (-0.0, ("0", "-2")),
+        (0.1, ("0.1", "-1.9")),
+        (1.0, ("1", "-1")),
+        (2.0, ("2", "0")),
+        (3.0, ("3", "+1")),
+        (7.0, ("7", "+5")),
+        (10.0, ("10", "+8")),
+        (1.9999999999999998, ("1.9999999999999998", "-2E-16")),
+        (2.0000000000000004, ("2.0000000000000004", "+4E-16")),
+        (float.fromhex("0x0.0000000000001p-1022"), None),
+        (float.fromhex("0x1.fffffffffffffp+1023"), None),
+    ],
+)
+def test_reconciliation_cli_renders_exact_observed_values(
+    power: float, expected: tuple[str, str] | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    start = datetime(2026, 10, 2, 9, tzinfo=timezone(timedelta(hours=4)))
+    end = start + timedelta(hours=1)
+    sale = PricingAndSalesResult(
+        workflow_id="render-workflow",
+        seller_id="render-seller",
+        direction="SELL",
+        committed_mwh=2.0,
+        delivery_start=start,
+        delivery_end=end,
+        source_reference="render-obligation",
+        first_available_at=start - timedelta(hours=6),
+    )
+    point = LoadForecastPoint(
+        forecast_run_id="render-run",
+        consumer_id="render-consumer",
+        generated_at=start - timedelta(hours=6),
+        target_timestamp=start,
+        value_mw=0.0,
+    )
+    energy, variance = walkthrough._calculate_demand_variance(
+        average_power_mw=power,
+        delivery_start=start,
+        delivery_end=end,
+        committed_sale_mwh=Decimal("2.0"),
+    )
+    finding = walkthrough._DemandReconciliationFinding(
+        sale=sale, forecast=point, forecast_energy_mwh=energy, signed_variance_mwh=variance
+    )
+    with localcontext() as caller:
+        caller.prec = 2
+        caller.Emin = -1
+        caller.Emax = 1
+        caller.rounding = ROUND_DOWN
+        caller.capitals = 0
+        caller.clamp = 1
+        for signal in caller.traps:
+            caller.traps[signal] = True
+        caller.flags[InvalidOperation] = True
+        before = repr(caller)
+        walkthrough._print_demand_reconciliation(finding)
+        assert getcontext() is caller and repr(caller) == before
+
+    heading, obligation, delivery, forecast_text, committed, variance_text = (
+        capsys.readouterr().out.strip().split(" | ")
+    )
+    assert heading == "Synthetic demand reconciliation: render-consumer"
+    assert obligation == "confirmed sale render-obligation"
+    assert delivery == "2026-10-02T05:00Z to 2026-10-02T06:00Z"
+    assert committed == "committed 2 MWh"
+    actual = (
+        forecast_text.removeprefix("forecast ").removesuffix(" MWh"),
+        variance_text.removeprefix("variance ").removesuffix(" MWh"),
+    )
+    if expected is None:
+        assert "E" in actual[0]
+        assert actual[1].startswith("+" if power > 2 else "-")
+        assert len(actual[1]) > 300
+        assert Fraction(Decimal(actual[0])) == Fraction(str(power))
+        assert Fraction(Decimal(actual[1])) == Fraction(str(power)) - 2
+    else:
+        assert actual == expected
 
 
 def _record_async_result[**P, T](
@@ -1594,8 +1912,12 @@ def test_decision_aware_cli_distinguishes_an_unexpected_positive_stop(
         ),
     ],
 )
+@pytest.mark.parametrize("reconciliation", [[], [_RECONCILIATION_FLAG]])
 def test_decision_aware_cli_translates_handled_graph_failures(
-    phase: WorkflowPhase, message: str, capsys: pytest.CaptureFixture[str]
+    phase: WorkflowPhase,
+    message: str,
+    reconciliation: list[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
@@ -1611,7 +1933,13 @@ def test_decision_aware_cli_translates_handled_graph_failures(
     with (
         patch(
             "sys.argv",
-            ["run_proposal_walkthrough.py", "--decision-aware", "positive", "--show-coverage"],
+            [
+                "run_proposal_walkthrough.py",
+                "--decision-aware",
+                "positive",
+                "--show-coverage",
+                *reconciliation,
+            ],
         ),
         patch.object(
             ChiefOrchestratorAgent,
@@ -1648,6 +1976,7 @@ def test_decision_aware_cli_translates_handled_graph_failures(
             "_print_purchase_coverage",
             wraps=walkthrough._print_purchase_coverage,
         ) as render_coverage,
+        patch.object(walkthrough, "_reconcile_consumer_demand") as reconcile,
         pytest.raises(InvalidRequestError) as raised,
     ):
         walkthrough._main()
@@ -1662,6 +1991,7 @@ def test_decision_aware_cli_translates_handled_graph_failures(
     continuation.assert_not_awaited()
     assess.assert_not_awaited()
     strategy.assert_not_awaited()
+    reconcile.assert_not_called()
     render.assert_not_called()
     render_coverage.assert_not_called()
     assert capsys.readouterr().out == ""
@@ -2567,6 +2897,11 @@ async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observatio
             _FIXTURE_BUY_LINE,
             _FIXTURE_COVERAGE_LINE,
         ]
+        walkthrough._print_demand_reconciliation(reconciled)
+        assert capsys.readouterr().out == (
+            f"{_FIXTURE_RECONCILIATION_LABEL} | forecast {value.removesuffix('.0')} MWh"
+            f" | committed 2 MWh | variance +{variance} MWh\n"
+        )
     assert assessment_values[0] == assessment_values[1]
 
 
@@ -2995,6 +3330,8 @@ async def test_recorded_market_source_drives_dam_forecast(
             _FIXTURE_BUY_LINE,
             _FIXTURE_COVERAGE_LINE,
         ]
+        walkthrough._print_demand_reconciliation(reconciled)
+        assert capsys.readouterr().out == f"{_FIXTURE_RECONCILIATION_LINE}\n"
 
 
 def _watch_blocked_forecasting(spies: ExitStack) -> list[AsyncMock]:

@@ -1881,7 +1881,7 @@ Use explicit caller-supplied evidence identifying workflow `fixture-proposal-wor
 
 ## Chunk 263 offline demand reconciliation
 
-Chunk 263 is local, unpublished and pending Architect review. The opt-in comparison implements [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation) in the one-hour script.
+Published Chunk 263 / `fd336598306df47859a026706736902f135ce862` (direct lightweight tag `chunk-263`, subject `feat: reconcile offline consumer demand with confirmed sale energy`, tree `f59bc0d8c2af359c383b07f79d340e2f8db8602d`, sole parent `c9826a4350a9708ee9afca131a975c2c86a6310a`). The opt-in comparison implements [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation) in the one-hour script.
 
 The test-first run reached the real stock CSV-backed handoff on both routes. Both new cases then failed at the opt-in call because the `observe_reconciliation` keyword did not exist (exit 1, two failures, 123 deselected). This was an interface gap. Both cases passed after implementation.
 
@@ -1892,6 +1892,34 @@ On both successful routes, changing only the real CSV lag value from 3 to 7 MW g
 Validation passed all 181 walkthrough cases, covering the 123 historical cases and 58 additions. The focused numerical, eligibility and causal selections passed 15, 43 and 4 cases. Structured ingestion passed 241, consumer and DAM forecasting 1,173, sale qualification 4, related workflow and proposals 1,303, and the separate full-day forecast 11. Five concurrency, cancellation, authority and grouped failure runs passed 34 cases each. Architecture passed 2,002. The full offline suite passed 6,033, with 38 disabled live integration cases and one existing Starlette deprecation warning.
 
 Ruff lint and format, strict mypy across 266 files, the 82-package offline lock verification, documentation links and Git whitespace checks passed. Stock CLI stdout, stderr and exit codes matched Chunk 262 byte-for-byte across eight regular modes, three reversed flag orders and five invalid cases. The PowerShell validation wrapper restored and verified all 16 process settings and console encoding.
+
+## Chunk 264 opt-in demand reconciliation display
+
+Chunk 264 is local, unpublished and pending Architect review. Run the existing standalone one-hour script from the checkout with the installed offline interpreter.
+
+```powershell
+python scripts/run_proposal_walkthrough.py --print-reconciliation
+python scripts/run_proposal_walkthrough.py --decision-aware=positive --show-coverage --print-reconciliation
+python scripts/run_proposal_walkthrough.py --print-reconciliation --decision-aware negative
+```
+
+The flag takes no value and requires its complete spelling. An invocation may repeat it with the same effect as one token. It can appear before or after a complete decision expression and in either order with coverage. The stock coverage and decision abbreviations, equals-form decisions, and invalid usage bytes retain their previous behavior. Bare `--decision-aware` remains an absent decision. Abbreviated forms of the new flag, attached values, stray arguments and the new token after `--` exit with a parser error.
+
+Stock reconciliation output follows the existing handoff and any requested coverage output.
+
+```text
+Synthetic demand reconciliation: fixture-consumer | confirmed sale fixture-sale-obligation | 2026-10-01T16:00Z to 2026-10-01T17:00Z | forecast 3 MWh | committed 2 MWh | variance +1 MWh
+```
+
+A valid undetermined observation prints `Synthetic demand reconciliation: undetermined`. Determined equality prints `variance 0 MWh`. Exact nonzero residuals include `-2E-16 MWh` and `+4E-16 MWh` for the adjacent binary64 forecasts around 2 MW. The renderer preserves all significant digits, including long coefficients at the extremes.
+
+The CLI supplies the invocation-local ADR-259 relationship for the fixture hour and explicitly declares interval-average active power. The evidence is first available at the original inclusive 10:30 UTC commercial cutoff. The observer consumes the existing ADR-260 finding after a successful handoff. A missing or duplicated notification fails explicitly before successful output. Ordinary stops and failures produce no comparison line. Reconciliation alone leaves the independent SELL as the sole proposal. The existing coverage flag still supplies the cap and the qualifying SELL then BUY output. Variance changes no commercial obligation and grants no trading, execution or settlement authority. The full-day walkthrough keeps its separate scope.
+
+The first pytest run of `test_reconciliation_cli_legacy_sell_only` failed because the unchanged parser rejected the opt-in with `SystemExit(2)`. The identical test passed after the change. Binary subprocess captures compared stdout, stderr and status across all 16 historical cases and four additional abbreviation and equals-form cases. All 20 matched. Separate subprocess captures verified 11 newly accepted combinations and eight rejected forms.
+
+The focused CLI and handled-failure selection passed 42 cases. The complete walkthrough passed 221, pricing and CONTRACT and Chief Orchestrator regressions passed 73, the related ingestion, forecasting and proposal selection passed 1,153, and the separate full-day suite passed 11. The repeated concurrency, cancellation, authority and failure selection passed 41 cases on each of five runs. Architecture passed 2,002 cases. Full offline pytest passed 6,073, skipped the 38 opt-in live integration cases, and reported the existing Starlette `BlockingPortal` deprecation warning.
+
+Ruff lint and format, strict mypy across 266 files and the offline lock check for 82 packages passed. PowerShell restored and verified all 19 process-local settings, including Qdrant settings and disabled integration opt-ins, and restored the console and pipeline encodings.
 
 ## Planned pre-bid commercial evidence acceptance case
 
