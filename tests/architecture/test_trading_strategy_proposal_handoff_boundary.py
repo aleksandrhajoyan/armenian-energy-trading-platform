@@ -12,6 +12,7 @@ from tests.architecture.import_inspection import (
     imported_names,
     is_forbidden,
 )
+from tests.architecture.test_chief_orchestrator_boundary import CONCRETE_AGENT_MODULES
 
 PRODUCTION_ROOT = SRC_ROOT / "energy_trading"
 APPLICATION_ROOT = PRODUCTION_ROOT / "application"
@@ -649,7 +650,7 @@ def test_service_does_not_add_a_concrete_agent() -> None:
         path.name for path in AGENTS_ROOT.glob("*.py") if path.name not in {"__init__.py"}
     )
     assert "trading_strategy_proposal_handoff.py" not in agent_modules
-    assert len([name for name in agent_modules if name != "base.py"]) == 10
+    assert [name for name in agent_modules if name != "base.py"] == CONCRETE_AGENT_MODULES
 
 
 def test_orchestration_package_does_not_export_the_service() -> None:

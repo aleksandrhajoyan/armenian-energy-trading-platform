@@ -342,6 +342,7 @@ def test_orchestration_package_does_not_introduce_concrete_agents() -> None:
     )
     assert production_agent_modules == [
         "base.py",
+        "chief_orchestrator.py",
         "consumer_load_forecast.py",
         "dam_price_forecast.py",
         "generation_availability.py",

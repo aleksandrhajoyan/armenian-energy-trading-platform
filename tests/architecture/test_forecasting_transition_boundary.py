@@ -452,7 +452,7 @@ def test_graph_delegates_to_published_transition_without_reimplementing_policy()
     (adapter,) = (
         node
         for node in parsed.body
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "run_ingestion_graph"
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "_invoke_workflow_graph"
     )
     adapter_body = {node for statement in adapter.body for node in ast.walk(statement)}
     assert constructor in adapter_body
@@ -464,6 +464,30 @@ def test_graph_delegates_to_published_transition_without_reimplementing_policy()
     assert constructor.args == []
     assert len(constructor.keywords) == 1
     assert constructor.keywords[0].arg is None
+    payload_assign, returned = adapter.body
+    assert isinstance(payload_assign, ast.Assign)
+    (payload,) = payload_assign.targets
+    assert isinstance(payload, ast.Name)
+    assert ast.unparse(payload_assign.value) == "await graph.ainvoke(state)"
+    assert isinstance(returned, ast.Return) and returned.value is constructor
+    assert ast.unparse(constructor.keywords[0].value) == payload.id
+
+    for name in ("run_ingestion_graph", "run_forecasting_graph"):
+        (public_adapter,) = [
+            node
+            for node in parsed.body
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == name
+        ]
+        (delegation,) = [
+            node
+            for node in ast.walk(public_adapter)
+            if isinstance(node, ast.Call) and _attr_name(node.func) == "_invoke_workflow_graph"
+        ]
+        final_statement = public_adapter.body[-1]
+        assert isinstance(final_statement, ast.Return)
+        assert isinstance(final_statement.value, ast.Await)
+        assert final_statement.value.value is delegation
+        assert ast.unparse(delegation) == "_invoke_workflow_graph(graph, state)"
     identifiers = _identifier_names(GRAPH_MODULE)
     assert "replace" not in identifiers
     assert "RISK_AND_BID" not in graph_source

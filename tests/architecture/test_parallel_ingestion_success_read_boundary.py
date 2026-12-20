@@ -2,6 +2,11 @@
 
 import ast
 
+from tests.architecture.test_chief_orchestrator_boundary import (
+    CHIEF_MODULE,
+    assert_chief_dependency_forwarding,
+)
+
 from .import_inspection import SRC_ROOT, imported_modules, imported_names, module_from_file
 
 _PRODUCTION = SRC_ROOT / "energy_trading"
@@ -75,8 +80,15 @@ def test_read_port_stays_unwired_in_production() -> None:
         if isinstance(node, ast.Name) and node.id == "ingestion_reader"
     ] == [call.func.value]
 
+    assert_chief_dependency_forwarding(
+        CHIEF_MODULE,
+        module_name,
+        _PORT,
+        "ingestion_reader",
+        {"continue_to_proposals": "ingestion_reader"},
+    )
     for path in sorted(_PRODUCTION.rglob("*.py")):
-        if path in (_MODULE, continuation):
+        if path in (_MODULE, continuation, CHIEF_MODULE):
             continue
         source = path.read_text(encoding="utf-8")
         assert _PORT not in source, path

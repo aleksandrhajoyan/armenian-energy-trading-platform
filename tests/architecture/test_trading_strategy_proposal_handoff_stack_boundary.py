@@ -14,6 +14,7 @@ from tests.architecture.import_inspection import (
     imported_names,
     is_forbidden,
 )
+from tests.architecture.test_chief_orchestrator_boundary import CONCRETE_AGENT_MODULES
 
 PRODUCTION_ROOT = SRC_ROOT / "energy_trading"
 API_ROOT = PRODUCTION_ROOT / "api"
@@ -238,7 +239,6 @@ FORBIDDEN_CODE_FRAGMENTS = (
 )
 
 AGENT_NAME_MEMBER_COUNT = 13
-CONCRETE_AGENT_MODULE_COUNT = 10
 
 WORKFLOW_STATE_FIELDS = (
     "workflow_id",
@@ -581,7 +581,7 @@ def test_agent_identities_concrete_agents_and_workflow_state_are_unchanged() -> 
         for path in (APPLICATION_ROOT / "agents").glob("*.py")
         if path.name not in {"__init__.py", "base.py"}
     )
-    assert len(concrete_agents) == CONCRETE_AGENT_MODULE_COUNT
+    assert concrete_agents == CONCRETE_AGENT_MODULES
     workflow_state = next(
         node
         for node in _parse(STATE_MODULE).body

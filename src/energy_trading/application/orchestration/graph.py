@@ -279,5 +279,26 @@ async def run_ingestion_graph(
     /,
 ) -> WorkflowState:
     """Run the bound graph once and reconstruct its complete snapshot."""
+    return await _invoke_workflow_graph(graph, state)
+
+
+async def run_forecasting_graph(
+    graph: CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState],
+    state: WorkflowState,
+    /,
+) -> WorkflowState:
+    """Run the forecasting slice with its complete entry snapshot."""
+    if state.phase is not WorkflowPhase.FORECASTING or state.status is not WorkflowStatus.RUNNING:
+        raise InvalidRequestError(
+            "Forecasting graph requires forecasting phase and running status."
+        )
+    return await _invoke_workflow_graph(graph, state)
+
+
+async def _invoke_workflow_graph(
+    graph: CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState],
+    state: WorkflowState,
+    /,
+) -> WorkflowState:
     payload = await graph.ainvoke(state)
     return WorkflowState(**payload)

@@ -12,6 +12,7 @@ from tests.architecture.import_inspection import (
     imported_names,
     is_forbidden,
 )
+from tests.architecture.test_chief_orchestrator_boundary import CHIEF_MODULE, CONCRETE_AGENT_MODULES
 
 PRODUCTION_ROOT = SRC_ROOT / "energy_trading"
 APPLICATION_ROOT = PRODUCTION_ROOT / "application"
@@ -527,7 +528,7 @@ def test_handoff_does_not_add_a_concrete_agent() -> None:
         path.name for path in AGENTS_ROOT.glob("*.py") if path.name not in {"__init__.py"}
     )
     assert "risk_and_bid_proposal_handoff.py" not in agent_modules
-    assert len([name for name in agent_modules if name != "base.py"]) == 10
+    assert [name for name in agent_modules if name != "base.py"] == CONCRETE_AGENT_MODULES
 
 
 def test_packages_do_not_export_the_handoff() -> None:
@@ -600,8 +601,25 @@ def test_no_other_production_module_imports_or_constructs_the_handoff() -> None:
     assert isinstance(returned.value.value, ast.Call)
     assert ast.unparse(returned.value.value.func) == "coordinator.execute"
 
+    chief = _tree(CHIEF_MODULE)
+    assert f"from {HANDOFF_MODULE_NAME} import RiskAndBidProposalHandoff" in [
+        ast.unparse(node) for node in chief.body
+    ]
+    (reference,) = [
+        node
+        for node in ast.walk(chief)
+        if isinstance(node, ast.Name) and node.id == "RiskAndBidProposalHandoff"
+    ]
+    assert any(
+        isinstance(node, ast.AnnAssign)
+        and ast.unparse(node.target) == "proposal_handoff"
+        and reference in ast.walk(node.annotation)
+        for node in ast.walk(chief)
+    )
+
     for path in sorted(PRODUCTION_ROOT.rglob("*.py")):
         if path not in (
+            CHIEF_MODULE,
             HANDOFF_MODULE,
             PROPOSAL_HANDOFF_SERVICE_MODULE,
             PROPOSAL_EXECUTION_MODULE,

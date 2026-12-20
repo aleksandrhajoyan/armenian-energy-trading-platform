@@ -2,6 +2,11 @@
 
 import ast
 
+from tests.architecture.test_chief_orchestrator_boundary import (
+    CHIEF_MODULE,
+    assert_chief_dependency_forwarding,
+)
+
 from .import_inspection import SRC_ROOT, imported_modules, module_from_file
 
 _PACKAGE = SRC_ROOT / "energy_trading"
@@ -65,8 +70,15 @@ def test_proposal_execution_has_no_production_import_or_runtime_wiring() -> None
         for node in ast.walk(tree)
     )
 
+    assert_chief_dependency_forwarding(
+        CHIEF_MODULE,
+        module_name,
+        _SERVICE,
+        "proposal_execution",
+        {"continue_to_proposals": "coordinator"},
+    )
     for path in sorted(_PACKAGE.rglob("*.py")):
-        if path in (_MODULE, continuation):
+        if path in (_MODULE, continuation, CHIEF_MODULE):
             continue
         source = path.read_text(encoding="utf-8")
         assert _SERVICE not in source, path

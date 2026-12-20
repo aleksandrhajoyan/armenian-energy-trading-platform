@@ -1774,7 +1774,7 @@ Documentation-only Chunk 255 was published at `8f266f586b4d297903df9893d965406f9
 
 ## Chunk 256 future Chief Orchestrator acceptance
 
-Documentation-only Chunk 256 is local and unpublished pending Architect review. These criteria await implementation under [ADR-256](DECISIONS.md#adr-256--chief-orchestrator-owns-cross-phase-sequencing-through-application-level-coordination). Exercise the published phase boundaries without assuming a concrete coordinator API. Record calls at the graph, executor, reader and service boundaries so a repeated execution cannot be hidden by a value-equal context write.
+Documentation-only Chunk 256 was published at `9a1944677e47693111a05908a45045f471de9212` (lightweight tag `chunk-256`). These are the original future acceptance criteria under [ADR-256](DECISIONS.md#adr-256--chief-orchestrator-owns-cross-phase-sequencing-through-application-level-coordination). Exercise the published phase boundaries without assuming a concrete coordinator API. Record calls at the graph, executor, reader and service boundaries so a repeated execution cannot be hidden by a value-equal context write.
 
 | Scenario | Observable result |
 | --- | --- |
@@ -1785,7 +1785,17 @@ Documentation-only Chunk 256 is local and unpublished pending Architect review. 
 | Identity and diagnostics | Compare workflow ID, portfolio ID, delivery date, correlation ID and accumulated diagnostics across applicable boundaries. Use distinguishable workflow records to verify exact-key reads. |
 | Settlement authority | Return the exact proposal handoff and observe zero market submission, clearing, billing and settlement calls in the absence of separately approved evidence and authority. |
 
-Existing regression evidence covers individual boundaries and the fixture caller. The [CONTRACT gate and graph delegation](#chunk-249-composed-offline-acceptance), [one-hour decision-aware CLI](#chunk-250-decision-aware-offline-walkthrough), [forecasting graph slice](tests/unit/api/test_forecasting_phase3_vertical_slice.py), and [proposal sequencing and failure tests](tests/unit/application/orchestration/test_risk_and_bid_proposal_execution.py) cover the components a future coordinator must reuse. The [full-day forecast validation](#chunk-252-offline-full-day-forecast-validation) remains separate from the one-hour commercial scenario.
+Before Chunk 257, regression evidence covered individual boundaries and the fixture caller. The [CONTRACT gate and graph delegation](#chunk-249-composed-offline-acceptance), [one-hour decision-aware CLI](#chunk-250-decision-aware-offline-walkthrough), [forecasting graph slice](tests/unit/api/test_forecasting_phase3_vertical_slice.py), and [proposal sequencing and failure tests](tests/unit/application/orchestration/test_risk_and_bid_proposal_execution.py) cover the components a future coordinator must reuse. The [full-day forecast validation](#chunk-252-offline-full-day-forecast-validation) remains separate from the one-hour commercial scenario.
+
+## Chunk 257 Chief Orchestrator offline validation
+
+Chunk 257 is local and unpublished pending Architect review. Unit tests drive the published CONTRACT gate and verify the typed invocation contract, original snapshot identity on ordinary stops, handled failures, exception propagation, preservation of diagnostics, and rejection of invalid graph results or handoff identities. Composed tests invoke the real graph and contexts through both graph adapters and use the published proposal continuation and execution service. They observe each graph and executor call, exact workflow-keyed reads among distinct records, forecast and assessment identity, and the exact returned handoff. Grouped failures terminate inside the applicable graph slice. Qualification tests evaluate evidence at the original cutoff. ADR-228's recorded empty tuple is forwarded at the proposal boundary.
+
+Coverage lives in [agent tests](tests/unit/application/agents/test_chief_orchestrator.py), [offline composition tests](tests/unit/api/test_chief_orchestrator_offline.py), and [architecture tests](tests/architecture/test_chief_orchestrator_boundary.py).
+
+The first focused test reached the intended missing-agent import error and passed after implementation. The unchanged architecture suite reproduced exactly nine anticipated failures (1,990 passed). After the approved amendments, all nine named tests passed. Isolated source copies accepted the graph baseline and a renamed payload variable and rejected seven graph reconstruction or delegation mutations and six unauthorized read, execution, construction, or decision mutations.
+
+Final offline PowerShell runs passed 54 focused new tests, 1,199 selected regressions, 2,002 architecture tests, and 5,883 tests in the full suite. The full suite skipped 38 opt-in integration cases and reported one Starlette `BlockingPortal` deprecation warning. The runs restored and verified all 17 saved process environment settings including Qdrant settings. Ruff lint and formatting, strict mypy across 275 files, and the offline lock check passed.
 
 ## Planned pre-bid commercial evidence acceptance case
 

@@ -3,6 +3,11 @@
 import ast
 from pathlib import Path
 
+from tests.architecture.test_chief_orchestrator_boundary import (
+    CHIEF_MODULE,
+    assert_chief_dependency_forwarding,
+)
+
 from .import_inspection import SRC_ROOT, imported_modules, imported_names, module_from_file
 
 _PRODUCTION = SRC_ROOT / "energy_trading"
@@ -72,9 +77,19 @@ def test_read_port_has_no_production_wiring() -> None:
 
     contract_completion = _MODULE.with_name("contract_completion.py")
     _check_contract_completion_reader(contract_completion, module_name)
+    assert_chief_dependency_forwarding(
+        CHIEF_MODULE,
+        module_name,
+        _PORT,
+        "regulatory_reader",
+        {
+            "continue_to_ingestion": "regulatory_reader",
+            "continue_to_proposals": "regulatory_reader",
+        },
+    )
 
     for path in sorted(_PRODUCTION.rglob("*.py")):
-        if path in (_MODULE, continuation, contract_completion):
+        if path in (_MODULE, continuation, contract_completion, CHIEF_MODULE):
             continue
         source = path.read_text(encoding="utf-8")
         assert _PORT not in source, path
