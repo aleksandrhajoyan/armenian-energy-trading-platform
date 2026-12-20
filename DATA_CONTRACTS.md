@@ -13,7 +13,7 @@ Canonical domain contracts remain independent of SQLAlchemy. No ORM model is a c
 | Concern | Canonical rule |
 | --- | --- |
 | Power | **MW**. Types: `NonNegativeMW`, `PositiveMW`. |
-| Energy | **MWh**. Type: `NonNegativeMWh`. MW and MWh are not equated. |
+| Energy | **MWh**. Existing canonical energy quantities use the float-backed `NonNegativeMWh`. `SyntheticSecuredSupplyEvidence.confirmed_mwh` uses strict, finite, nonnegative `Decimal` at its Python boundary. Power remains in MW. |
 | Timestamp | Timezone-aware input, stored/normalized as **UTC** (`UtcDateTime`). Naive datetimes are invalid. |
 | Money / price | **`Decimal`**, never `float`. Types: `MoneyAmount`, `EnergyPrice`. |
 | Currency | Explicit ISO-style three-letter code (`CurrencyCode`, e.g. `AMD` is valid). Not hardcoded as the market currency. |
@@ -449,7 +449,7 @@ An applicable 43.00 AMD/MWh cap produces a known 86.00 AMD full-coverage cost an
 
 ### Planned synthetic secured supply and allocation evidence
 
-Published Chunk 264 provides the existing one-hour demand comparison display under [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation). Documentation-only Chunk 265 is local, unpublished and pending Architect review. [ADR-261](DECISIONS.md#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence) approves the following planned semantics for future caller-supplied assertions. A shared canonical model and executable qualification remain deferred.
+Published Chunk 264 provides the existing one-hour demand comparison display under [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation). Published Chunk 265 defines the approved evidence semantics under [ADR-261](DECISIONS.md#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence). Chunk 266 is local, unpublished and pending Architect review. Its standalone source qualification is described below. Allocation and collection-level checks remain planned.
 
 | Assertion | Required associations |
 | --- | --- |
@@ -459,6 +459,64 @@ Published Chunk 264 provides the existing one-hour demand comparison display und
 The source and allocation each qualify against the original inclusive 2026-10-01 10:30 UTC cutoff for the exact [16:00 UTC, 17:00 UTC) fixture hour that day. Compare aware times in UTC. Partial quantities may qualify for the whole hour. Partial intervals are deferred. Referencing an allocation attributes its source's energy once. Within the complete relevant claim set, distinct eligible allocations must sum to at most the secured MWh for each source and the committed MWh for each obligation. Count identical repeats under the same stable identity once and disqualify conflicting uses of an identity pending resolution. Unresolved overlap or unknown competing claims prevent unsupported aggregation or remaining-availability assertions.
 
 Keep unknown, explicit scoped zero, ineligible evidence and eligible positive supply distinguishable. Allocation has its own eligibility, so positive supply can coexist with explicit zero allocation to the sale. Missing allocation evidence with unknown completeness leaves the allocation undetermined. The approved examples leave the independently stipulated 2 MWh purchase requirement and CLI purchase-coverage observation in the [historical position](#synthetic-pre-bid-position) intact. [Future offline acceptance](TESTING_STRATEGY.md#chunk-265-future-offline-secured-supply-and-allocation-acceptance) describes the planned cases.
+
+#### Chunk 266 standalone synthetic secured supply
+
+The domain owns `SyntheticSecuredSupplyEvidence`. The application owns `SyntheticSecuredSupplyContext`, `SyntheticSecuredSupplyResult` and the synchronous, keyword-only `qualify_synthetic_secured_supply(evidence=..., context=...)` function. The caller can pass `None` for evidence and must always supply a validated context. Context is independent of the candidate. Workflow identity stays with the caller and consumer and obligation identity belong to later allocation.
+
+```python
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from energy_trading.application.synthetic_secured_supply import (
+    SyntheticSecuredSupplyContext,
+    SyntheticSecuredSupplyResult,
+    qualify_synthetic_secured_supply,
+)
+from energy_trading.domain.models.synthetic_secured_supply import SyntheticSecuredSupplyEvidence
+
+context = SyntheticSecuredSupplyContext(
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    delivery_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+    delivery_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+    proposal_cutoff=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
+)
+evidence = SyntheticSecuredSupplyEvidence(
+    source_id="fixture-supply-source",
+    confirmation_reference="fixture-supply-confirmation",
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    confirmed_mwh=Decimal("1.5"),
+    delivery_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
+    delivery_end=datetime(2026, 10, 1, 17, tzinfo=UTC),
+    first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
+    source_kind="stipulated_synthetic_confirmation",
+    entitlement_confirmed=True,
+    delivery_applicable=True,
+    deliverability_confirmed=True,
+)
+result: SyntheticSecuredSupplyResult = qualify_synthetic_secured_supply(
+    evidence=evidence, context=context
+)
+assert result.status == "eligible_positive"
+assert result.qualified_source is evidence
+```
+
+The evidence and context are frozen canonical models. Required identifiers are nonblank. Both model intervals require aware endpoints in increasing order and normalize to UTC. Evidence requires an aware `first_available_at` and context requires an aware `proposal_cutoff`. `confirmed_mwh` requires a finite nonnegative Python `Decimal`, preserves exact nonzero values and normalizes signed zero to `Decimal(0)`. Float, bool, int and numeric string inputs are rejected. The contract uses no Decimal arithmetic or context-dependent rounding. Existing float-backed `NonNegativeMWh` fields keep their meanings. This interface covers validated Python inputs.
+
+`stipulated_synthetic_confirmation` is the qualifying kind. `same_auction_clearing`, `proposed_buy` and `submitted_buy` are recognized and always ineligible. An unrecognized kind fails model validation. Each of `entitlement_confirmed`, `delivery_applicable` and `deliverability_confirmed` accepts `True`, `False` or absence (`None`). Qualification requires all three to be explicitly `True`, exact commercial identities and delivery endpoints, and first availability at or before the independently supplied original cutoff. Replay uses that same cutoff. Structural input failures raise validation errors. Wrong function argument types raise `TypeError`, including a wrong context type with absent evidence.
+
+| `status` | `qualified_source` |
+| --- | --- |
+| `unknown` | `None` because the caller supplies no assertion. |
+| `ineligible` | `None` because the assertion fails a commercial check, including when it claims zero. |
+| `explicit_zero` | The original eligible source, confirming exactly zero for its named scope. |
+| `eligible_positive` | The original eligible source with its exact positive quantity. |
+
+The frozen result validates status and payload consistency. Qualification establishes source facts only when returned by the qualifier. It runs without a graph, CLI, provider or agent. Collection qualification, duplicate and conflict handling, aliases and overlap, competing-claim completeness, explicit allocation and conservation remain deferred. Qualified MWh alone supplies no remaining allocatable quantity or authority. See [Chunk 266 validation](TESTING_STRATEGY.md#chunk-266-standalone-secured-supply-qualification).
 
 ### Armenian wholesale market source evidence
 
