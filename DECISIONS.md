@@ -1227,6 +1227,8 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
   - No Qdrant coupling, no retry loop, no prompt catalog, no generic RAG/LLM framework, and no `create_app()` / LangGraph / Chunk 67 builder wiring.
 - **Consequences:** Application remains OpenAI-independent and still depends only on `RegulatoryConstraintInferencePort`. Callers can inject the adapter when they own client lifecycle. This is not production RAG deployment and does not claim verified Armenian rule extraction.
 
+**Chunk 268 implementation note.** Chunk 268 is local, unpublished and pending Architect review. A marked test reuses this adapter, its schema and canonical conversion. A test-local wrapper bounds the real SDK call and checks completion and exact source provenance. The existing adapter can still accept an otherwise valid incomplete response or a mismatched source document ID with a valid chunk citation. These remain deferred production hardening. See [Chunk 268 verification](TESTING_STRATEGY.md#chunk-268-bounded-openai-regulatory-inference-verification).
+
 ---
 
 ## ADR-080 — OpenAI client construction uses standalone typed settings and outer-layer lazy factory
@@ -3994,7 +3996,7 @@ Under ADR-259 and ADR-260, the default 3 MWh forecast demand overlaps the 2 MWh 
 
 ## ADR-262 — Resolve assertions for one synthetic secured supply source
 
-**Status.** Alex approved the one-source resolver and the decisions below. Chunk 267 is local, unpublished and pending Architect review. [ADR-261](#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence) continues to govern intrinsic evidence, allocation and conservation.
+**Status.** Alex approved the one-source resolver and the decisions below. Chunk 267 is published at `42147ec486a1fb3ddee66ed647944ef793455f1a` under direct lightweight tag `chunk-267`. [ADR-261](#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence) continues to govern intrinsic evidence, allocation and conservation.
 
 **Identity and validation.** The caller independently supplies the target source identity in one declared synthetic identity namespace and the expected commercial context. Validate the canonical target identity, the tuple, every evidence member and the context before commercial evaluation. Each assertion must carry that same canonical source identity, including late assertions. A different identity is an invocation error. Supplier, portfolio, market, both delivery endpoints and confirmation reference participate in equality within that identity. The contracts accept ordinarily validated canonical models.
 

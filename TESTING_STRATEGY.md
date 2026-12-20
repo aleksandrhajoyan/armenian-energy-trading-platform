@@ -1984,11 +1984,58 @@ Offline regressions passed for the complete domain suite (79), Pricing & Sales (
 
 ## Chunk 267 one-source assertion resolution
 
-Chunk 267 is local, unpublished and pending Architect review. The [resolver contract](DATA_CONTRACTS.md#chunk-267-one-source-assertion-resolution) implements [ADR-262](DECISIONS.md#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source). The new tests exercise the source repeat and conflict rows for one independently identified source. Multi-source grouping, allocation and conservation remain future acceptance under the complete Chunk 265 matrix.
+Chunk 267 is published on `main` and `origin/main` at `42147ec486a1fb3ddee66ed647944ef793455f1a` under direct lightweight tag `chunk-267`. Its tree is `0f46b6d79bcefbb2dcacbefb10bee9095af2697f`, its sole parent is `4d8dc71b20f957219c8bfdef678e346f38bcbcf9` (`chunk-266`), and its subject is `feat: resolve repeated and conflicting synthetic supply assertions`. The [resolver contract](DATA_CONTRACTS.md#chunk-267-one-source-assertion-resolution) implements [ADR-262](DECISIONS.md#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source). The new tests exercise the source repeat and conflict rows for one independently identified source. Multi-source grouping, allocation and conservation remain future acceptance under the complete Chunk 265 matrix.
 
 The test-first run exited 2 during collection because the new public conflict record and resolver were absent. With the entry point available, the same test exited 1 because an eligible assertion survived a timely contradiction. The completed resolver passed 62 tests covering conflicts, repeats, representation, malformed invocation, replay and isolation. The replay case observes a 10:35 UTC contradiction at 10:40 UTC and retains the original eligible 10:30 UTC result.
 
 PowerShell regression runs passed the existing supply domain (54), application (66) and architecture boundary (4), complete domain (79), Pricing & Sales (4), CONTRACT completion and Chief Orchestrator (69), Portfolio & Risk, Trading Strategy and proposal orchestration (288), proposal walkthrough (221), separate full-day forecast (11), and complete architecture (2,006). Full offline pytest passed 6,259 tests with 38 opt-in integration skips and one existing Starlette `BlockingPortal` deprecation warning. The PowerShell runs restored and verified all 13 modified process settings and the console encoding. Nine fresh-process import orders passed, covering independent imports and all orders of the evidence, supply application and sale qualifier.
+
+## Chunk 268 bounded OpenAI regulatory inference verification
+
+Chunk 268 is local, unpublished and pending Architect review. The [test module](tests/integration/infrastructure/regulatory/test_openai_regulatory_inference_live.py) invokes the published infrastructure adapter directly with one fixed fictional Cedar Market Rule CM-1 chunk. It expects one canonical `RegulatoryConstraint` for maximum accepted bid power of 7 MW effective 2030-01-01, source `synthetic-cedar-market-rule-cm1`, citing exactly `synthetic-cedar-market-rule-cm1-chunk-1` in the parsed provider candidate. The test verifies the canonical conversion against the parsed candidate after checking completion, refusal, count, meaning and evidence.
+
+Default pytest collects the offline mock-transport tests and skips the marked live case. The live gate requires the exact test node as the sole target, an explicit command-line `-m openai_integration`, and `ENERGY_RUN_OPENAI_INTEGRATION=1`. It validates the explicit `ENERGY_REGULATORY_CONSTRAINT_INFERENCE_MODEL` value before loading `ENERGY_OPENAI_API_KEY` via `load_openai_settings(env_file=None)`. Collection and ordinary runs do not load OpenAI credentials for this harness.
+
+The test-local SDK wrapper requests only `gpt-6-luna` with reasoning effort `none`, standard processing, a 512-token output cap, `store=False`, and streaming disabled. The request hook permits at most one outbound attempt, a POST to `https://api.openai.com/v1/responses`. SDK and transport retries and HTTP redirects are disabled. The SDK timeout is 30 seconds and the inference deadline is 45 seconds. The test owns and closes the factory client, the configured SDK client and its HTTP transport. The verification requires neither retrieval nor any other service.
+
+Success output contains the model, request count, completion, available token counts, canonical count, validated fictional date, bound and unit, evidence result, and cleanup result. Failures emit fixed categories. The harness suppresses SDK and transport logging during inference and keeps response bodies, authorization headers, secret inputs, and exception chains out of public diagnostics.
+
+The production adapter can currently convert a parseable response marked incomplete and can accept a mismatched `source_document_id` with a valid chunk citation. The harness rejects both before conversion. Production adapter hardening remains deferred. Mock transport verifies local serialization, parsing and validation. Actual connectivity, model access, server-side schema compatibility and provider inference remain unverified.
+
+### Future PowerShell invocation, separately authorized
+
+Alex must authorize the external request and spending separately and provision `ENERGY_OPENAI_API_KEY` securely in a dedicated PowerShell process. Run from the repository root. The command assigns only the public model and opt-in values. Close the dedicated process after the run.
+
+```powershell
+$env:ENERGY_REGULATORY_CONSTRAINT_INFERENCE_MODEL = 'gpt-6-luna'
+$env:ENERGY_RUN_OPENAI_INTEGRATION = '1'
+try {
+    & .\.venv\Scripts\python.exe -B -m pytest -q -s -p no:cacheprovider -m openai_integration 'tests/integration/infrastructure/regulatory/test_openai_regulatory_inference_live.py::test_live_openai_regulatory_inference'
+} finally {
+    Remove-Item Env:ENERGY_RUN_OPENAI_INTEGRATION
+    Remove-Item Env:ENERGY_REGULATORY_CONSTRAINT_INFERENCE_MODEL
+}
+```
+
+### Offline validation
+
+The test-first case used the installed SDK and mock transport with a completed-looking payload whose status was `incomplete`. It failed with `DID NOT RAISE _VerificationError` before the test-local safeguard was added. The live case has not been executed. Real OpenAI requests, credential-bearing provider calls and financial expenditure initiated by this chunk are all zero.
+
+Focused offline validation passed 48 harness cases. The new live case skipped once in the default module run and once when selected explicitly without opt-in. The related application, provider, API, walkthrough and full-day regressions passed 1,091 tests. The complete architecture suite passed 2,006 tests. Full offline pytest passed 6,307 tests with the 38 existing integration skips, the one new OpenAI live skip, and the existing Starlette `BlockingPortal` warning.
+
+The first guarded full run stopped two existing direct `AppSettings` validation cases at the local dotenv-read guard. The rerun disabled both the loader and model dotenv defaults inside validation subprocesses while keeping the file and connection guards enabled. Integration flags and provider configuration were isolated to the child processes. Ruff lint and format, strict mypy over 267 source files, and `uv lock --check --offline` over 82 packages passed.
+
+### Chunk 268 R1 review corrections
+
+R1 is local, unpublished and pending Architect review. The fixture acceptance check now matches a complete, bounded positive 7 MW maximum-bid statement, accepts normalized CM-1 rule identifiers and compatible bid-limit types, and continues to require the exact synthetic source and chunk. The accepted wording includes “The maximum accepted bid power is 7 MW,” “Bids must not exceed 7 MW,” and “The maximum bid power is 7.0 MW.” These checks apply only to fictional Cedar Market Rule CM-1.
+
+Each usage field is reported only when it contains an exact nonnegative integer. Booleans, fractional values, negative values, and other malformed or missing values yield `None` for that field. Valid zero and positive counts are preserved independently. The SDK parser runs with its value-bearing Pydantic serialization warning suppressed during the call. The existing sanitized failure categories and exception handling still apply.
+
+The initial mock-transport run failed all 11 new red cases. The previous check accepted the four conflicting descriptions, `minimum_bid_power`, and rule ID `CM-2`. The installed SDK passed through the synthetic token sentinel, `-1`, `True`, `False`, and `2.5` in the tested fields. Two pre-fix Pydantic serializer warnings reported synthetic input values. The same 11 tests passed after correction. The live case has not been executed, and actual server schema acceptance remains unverified.
+
+R1 offline validation passed 63 focused harness tests and skipped the live case both by default and when explicitly selected without opt-in. Related regressions passed 1,091 tests, and the complete architecture suite passed 2,006 tests. Full offline pytest passed 6,322 tests with the 38 existing integration skips, the one OpenAI live skip, and the existing Starlette `BlockingPortal` warning. These runs used a disposable checkout containing only the 793 candidate files, with no `.env` file and no AppSettings override. Subprocesses cleared integration flags and provider settings before collection.
+
+Ruff lint and format passed across 766 files. Strict mypy passed on 267 source files, and `uv lock --check --offline` resolved 82 packages with the lockfile bytes preserved. Markdown links and encoding and cumulative Git whitespace passed. R1 made no real OpenAI requests, credential-bearing provider calls, or expenditures.
 
 ## Planned pre-bid commercial evidence acceptance case
 

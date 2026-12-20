@@ -49,6 +49,7 @@ markers = [
     "redis_integration: requires the opt-in local Redis Compose service",
     "qdrant_integration: requires the opt-in local Qdrant Compose service",
     "n8n_integration: requires the opt-in local n8n Compose service",
+    "openai_integration: requires explicit selection and opt-in for one bounded OpenAI inference",
 ]
 
 [tool.ruff]
