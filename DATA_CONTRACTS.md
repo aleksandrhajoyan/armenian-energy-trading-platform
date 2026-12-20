@@ -105,6 +105,22 @@ Money and prices do **not** assume non-negativity. Electricity market rules are 
 - **Fields:** `forecast_run_id` (`EntityId`); `market_id` (`EntityId`); `generated_at` (`UtcDateTime`); `target_timestamp` (`UtcDateTime`); `price` (`EnergyPrice`).
 - **Invariants:** currency explicit; no ML library types; no forecast calculation.
 
+## Synthetic one-hour market snapshot
+
+[ADR-257](DECISIONS.md#adr-257--one-hour-synthetic-market-snapshot-availability-before-forecast-issue) defines the one-hour offline proposal fixture.
+
+| Item | Fixture value |
+| --- | --- |
+| Market and currency | `fixture-market`, AMD |
+| Market Monitoring observation horizon | 2026-09-30 15:00 through 17:00 UTC, with the end excluded by this fixture source |
+| Exact-lag observation | 2026-09-30 16:00 UTC at 42.00 AMD/MWh |
+| Complete market snapshot available | 2026-10-01 09:00 UTC |
+| Forecast issue | 2026-10-01 10:00 UTC |
+| Commercial evidence cutoff | 2026-10-01 10:30 UTC |
+| Forecast target | 2026-10-01 16:00 UTC |
+
+`MarketPriceRecord.timestamp` is an observation key. The script supplies availability separately for the exact workflow, market request scope and complete canonical tuple recorded by ingestion. It uses the readback tuple directly as DAM history only after confirming a matching declaration with an aware `available_at < generated_at`. The canonical record has no publication or receipt timestamp. The commercial cutoff applies to commercial evidence. The DAM request retains market and currency validation, and the model retains exact-lag validation, including missing and duplicate matches. Consumer Load keeps independent history. The full-day fixture has its own declared snapshots and issue time.
+
 ## Synthetic full-day forecast fixture
 
 [ADR-251](DECISIONS.md#adr-251--synthetic-full-day-forecast-roster-and-issue-time) defines the roster for both existing forecast requests. Each target is the UTC start of a one-hour delivery interval on 2026-10-01. Both requests carry `generated_at = 2026-09-30 23:30 UTC`, which each returned forecast point preserves.

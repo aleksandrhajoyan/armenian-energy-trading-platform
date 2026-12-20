@@ -1,8 +1,8 @@
 """Exercise the standalone caller with the real steps and continuation."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from contextlib import ExitStack
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -26,7 +26,11 @@ from energy_trading.application.agents.chief_orchestrator import (
 )
 from energy_trading.application.agents.generation_availability import GenerationAvailabilityAgent
 from energy_trading.application.agents.hydro_resources import HydroResourcesAgent
-from energy_trading.application.agents.market_monitoring import MarketMonitoringAgent
+from energy_trading.application.agents.market_monitoring import (
+    MarketMonitoringAgent,
+    MarketMonitoringRequest,
+    MarketMonitoringResult,
+)
 from energy_trading.application.agents.news_intelligence import NewsIntelligenceAgent
 from energy_trading.application.agents.portfolio_risk import PortfolioRiskAgent
 from energy_trading.application.agents.trading_strategy import TradingStrategyAgent
@@ -46,9 +50,16 @@ from energy_trading.application.orchestration.contract_completion import (
 from energy_trading.application.orchestration.forecasting_agent_failure import (
     ForecastingAgentFailure,
 )
+from energy_trading.application.orchestration.forecasting_exception_group import (
+    extract_forecasting_agent_failures,
+)
 from energy_trading.application.orchestration.forecasting_executor import (
     ParallelForecastingExecutionService,
 )
+from energy_trading.application.orchestration.forecasting_failure_runtime_handling import (
+    ForecastingFailureRuntimeHandlingService,
+)
+from energy_trading.application.orchestration.forecasting_plan import ForecastingPlan
 from energy_trading.application.orchestration.forecasting_success import ForecastingSuccess
 from energy_trading.application.orchestration.graph import (
     build_workflow_graph,
@@ -127,6 +138,9 @@ from energy_trading.infrastructure.orchestration.parallel_ingestion_context impo
 from energy_trading.infrastructure.orchestration.regulatory_intelligence_context import (
     InMemoryRegulatoryIntelligenceWorkflowContext,
 )
+from energy_trading.ml.consumer_load.previous_day_persistence import (
+    PreviousDayPersistenceConsumerLoadForecastModel,
+)
 from energy_trading.ml.dam_price.previous_day_persistence import (
     PreviousDayPersistenceDAMPriceForecastModel,
 )
@@ -150,6 +164,32 @@ _MATCHING_PURCHASE_CAP = _SyntheticPurchaseCap(
     first_available_at=datetime(2026, 10, 1, 10, 30, tzinfo=UTC),
     price=EnergyPrice(amount_per_mwh=Decimal("44.00"), currency="AMD"),
 )
+
+
+def _lagged_market_record(
+    amount: str, *, market_id: str = "fixture-market", currency: str = "AMD"
+) -> MarketPriceRecord:
+    return MarketPriceRecord(
+        market_id=market_id,
+        timestamp=datetime(2026, 9, 30, 16, tzinfo=UTC),
+        price=EnergyPrice(amount_per_mwh=Decimal(amount), currency=currency),
+    )
+
+
+@contextmanager
+def _fixture_market_histories(*histories: tuple[MarketPriceRecord, ...]) -> Iterator[None]:
+    build_snapshot = walkthrough._market_snapshot
+    pending = iter(histories)
+
+    def with_history(
+        *, workflow_id: str, request: MarketMonitoringRequest
+    ) -> walkthrough._SyntheticMarketSnapshot:
+        return replace(
+            build_snapshot(workflow_id=workflow_id, request=request), records=next(pending)
+        )
+
+    with patch.object(walkthrough, "_market_snapshot", side_effect=with_history):
+        yield
 
 
 @pytest.mark.parametrize("mode", ["positive", "legacy"])
@@ -379,6 +419,31 @@ async def test_walkthrough_runs_and_records_all_five_ingestion_branches(mode: st
     agent_returns: dict[AgentName, list[object]] = {}
     fetches: dict[AgentName, AsyncMock] = {}
     agents: dict[AgentName, AsyncMock] = {}
+    evidence_events: list[str] = []
+
+    async def record_evidence(
+        context: InMemoryParallelIngestionWorkflowContext,
+        workflow_id: str,
+        success: ParallelIngestionSuccess,
+    ) -> None:
+        evidence_events.append("record ingestion")
+        await record_success(context, workflow_id, success)
+
+    record_success = InMemoryParallelIngestionWorkflowContext.record_success
+    get_success = InMemoryParallelIngestionWorkflowContext.get_success
+    run_forecast = ParallelForecastingExecutionService.execute
+
+    async def read_evidence(
+        context: InMemoryParallelIngestionWorkflowContext, *, workflow_id: str
+    ) -> ParallelIngestionSuccess:
+        evidence_events.append("read ingestion")
+        return await get_success(context, workflow_id=workflow_id)
+
+    async def forecast_from_plan(
+        executor: ParallelForecastingExecutionService, *, plan: ForecastingPlan
+    ) -> ForecastingSuccess:
+        evidence_events.append("execute forecasting")
+        return await run_forecast(executor, plan=plan)
 
     with ExitStack() as spies:
         spies.enter_context(
@@ -432,14 +497,17 @@ async def test_walkthrough_runs_and_records_all_five_ingestion_branches(mode: st
                 ConcurrentParallelIngestionExecutor.execute, aggregate_results
             ),
         )
-        write = _watch_async(spies, InMemoryParallelIngestionWorkflowContext, "record_success")
+        write = _watch_async(
+            spies,
+            InMemoryParallelIngestionWorkflowContext,
+            "record_success",
+            forward=record_evidence,
+        )
         read = _watch_async(
             spies,
             InMemoryParallelIngestionWorkflowContext,
             "get_success",
-            forward=_record_async_result(
-                InMemoryParallelIngestionWorkflowContext.get_success, recorded_reads
-            ),
+            forward=_record_async_result(read_evidence, recorded_reads),
         )
         transition = spies.enter_context(
             patch.object(
@@ -448,7 +516,9 @@ async def test_walkthrough_runs_and_records_all_five_ingestion_branches(mode: st
                 wraps=advance_after_parallel_ingestion,
             )
         )
-        forecast = _watch_async(spies, ParallelForecastingExecutionService, "execute")
+        forecast = _watch_async(
+            spies, ParallelForecastingExecutionService, "execute", forward=forecast_from_plan
+        )
         forecast_read = _watch_async(spies, InMemoryForecastingReadAfterWriteContext, "get_success")
         assess = _watch_async(
             spies,
@@ -507,9 +577,18 @@ async def test_walkthrough_runs_and_records_all_five_ingestion_branches(mode: st
     write.assert_awaited_once_with(context, workflow_id, aggregate)
     (write_call,) = write.await_args_list
     assert write_call.args[2] is aggregate
-    read.assert_awaited_once_with(context, workflow_id=workflow_id)
-    (read_aggregate,) = recorded_reads
-    assert read_aggregate is aggregate
+    assert read.await_count == 2
+    for evidence_call in read.await_args_list:
+        assert evidence_call.args == (context,)
+        assert evidence_call.kwargs == {"workflow_id": workflow_id}
+    first_read, second_read = recorded_reads
+    assert first_read is second_read is aggregate
+    assert evidence_events == [
+        "record ingestion",
+        "read ingestion",
+        "execute forecasting",
+        "read ingestion",
+    ]
     for branch in _INGESTION_BRANCHES:
         (agent_call,) = agents[branch.name].await_args_list
         (fetch_call,) = fetches[branch.name].await_args_list
@@ -518,6 +597,11 @@ async def test_walkthrough_runs_and_records_all_five_ingestion_branches(mode: st
             "horizon_start": datetime(2026, 10, 1, 9, tzinfo=UTC),
             "horizon_end": datetime(2026, 10, 2, tzinfo=UTC),
         }
+        if branch.name is AgentName.MARKET_MONITORING:
+            expected.update(
+                horizon_start=datetime(2026, 9, 30, 15, tzinfo=UTC),
+                horizon_end=datetime(2026, 9, 30, 17, tzinfo=UTC),
+            )
         if branch.scope is not None:
             scope, value = branch.scope
             expected[scope] = value
@@ -530,7 +614,7 @@ async def test_walkthrough_runs_and_records_all_five_ingestion_branches(mode: st
 
     assert aggregate.weather_and_renewable_forecast.records == ()
     assert aggregate.news_intelligence.records == ()
-    assert aggregate.market_monitoring.records == ()
+    assert aggregate.market_monitoring.records == (_lagged_market_record("42.00"),)
     assert aggregate.hydro_resources.records == (
         HydroRecord(
             resource_id="fixture-hydro",
@@ -555,13 +639,7 @@ async def test_walkthrough_runs_and_records_all_five_ingestion_branches(mode: st
             value_mw=3.0,
         ),
     )
-    assert forecast_plan.dam_price_request.history == (
-        MarketPriceRecord(
-            market_id="fixture-market",
-            timestamp=datetime(2026, 9, 30, 16, tzinfo=UTC),
-            price=EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD"),
-        ),
-    )
+    assert forecast_plan.dam_price_request.history is aggregate.market_monitoring.records
     for request in (forecast_plan.consumer_load_request, forecast_plan.dam_price_request):
         assert request.generated_at == datetime(2026, 10, 1, 10, tzinfo=UTC)
         assert request.target_timestamps == (datetime(2026, 10, 1, 16, tzinfo=UTC),)
@@ -814,14 +892,10 @@ def test_decision_aware_cli_invokes_the_published_chief() -> None:
     assert ingestion_entry == replace(request.state, phase=WorkflowPhase.INGESTION)
     assert forecasting_call.args[0] is graph
     assert forecasting_call.args[1] is ingestion_state
-    for keyword, adapter in (
-        ("run_ingestion", ingestion_graph),
-        ("run_forecasting", forecasting_graph),
-    ):
-        bound = construct.call_args.kwargs[keyword]
-        assert isinstance(bound, partial)
-        assert bound.func is adapter
-        assert bound.args == (graph,)
+    bound = construct.call_args.kwargs["run_ingestion"]
+    assert isinstance(bound, partial)
+    assert bound.func is ingestion_graph
+    assert bound.args == (graph,)
     first_graph_call, second_graph_call = invoke.await_args_list
     assert first_graph_call.args[0] is second_graph_call.args[0] is graph
     assert first_graph_call.args[1] is ingestion_entry
@@ -838,9 +912,10 @@ def test_decision_aware_cli_invokes_the_published_chief() -> None:
     for call in (gate_read, proposal_read):
         assert call.args[0] is regulatory_context
         assert call.kwargs == {"workflow_id": workflow_id}
-    read_ingestion.assert_awaited_once_with(
-        construct.call_args.kwargs["ingestion_reader"], workflow_id=workflow_id
-    )
+    preparation_read, proposal_read = read_ingestion.await_args_list
+    for call in (preparation_read, proposal_read):
+        assert call.args == (construct.call_args.kwargs["ingestion_reader"],)
+        assert call.kwargs == {"workflow_id": workflow_id}
     (forecast_write,) = write_forecast.await_args_list
     read_forecast.assert_awaited_once_with(forecast_write.args[0], workflow_id=workflow_id)
     (proposal_call,) = execute_proposals.await_args_list
@@ -999,6 +1074,10 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
         patch.object(
             InMemoryParallelIngestionWorkflowContext, "record_success", autospec=True
         ) as write,
+        patch.object(
+            InMemoryParallelIngestionWorkflowContext, "get_success", autospec=True
+        ) as read,
+        patch.object(walkthrough, "_forecasting_plan", autospec=True) as prepare,
         patch.object(ParallelForecastingExecutionService, "execute", autospec=True) as forecast,
         patch.object(RiskAndBidProposalExecutionService, "execute", autospec=True) as proposals,
         patch.object(PortfolioRiskAgent, "run", autospec=True) as assess,
@@ -1032,6 +1111,8 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
     for branch_call in branches:
         branch_call.assert_not_called()
     write.assert_not_called()
+    read.assert_not_called()
+    prepare.assert_not_called()
     forecast.assert_not_called()
     proposals.assert_not_called()
     assess.assert_not_called()
@@ -1392,6 +1473,8 @@ def test_decision_aware_cli_cancels_siblings_after_a_real_source_failure(
             spies.enter_context(patch.object(owner, method, autospec=True))
             for owner, method in (
                 (InMemoryParallelIngestionWorkflowContext, "record_success"),
+                (InMemoryParallelIngestionWorkflowContext, "get_success"),
+                (walkthrough, "_forecasting_plan"),
                 (ParallelForecastingExecutionService, "execute"),
                 (RiskAndBidProposalExecutionService, "execute"),
                 (PortfolioRiskAgent, "run"),
@@ -1501,6 +1584,8 @@ def test_decision_aware_cli_blocks_all_ingestion_on_invalid_authority_or_evidenc
                 (CompiledStateGraph, "ainvoke"),
                 (ConcurrentParallelIngestionExecutor, "execute"),
                 (InMemoryParallelIngestionWorkflowContext, "record_success"),
+                (InMemoryParallelIngestionWorkflowContext, "get_success"),
+                (walkthrough, "_forecasting_plan"),
                 (ParallelForecastingExecutionService, "execute"),
                 (RiskAndBidProposalExecutionService, "execute"),
                 (walkthrough._FixtureBidPort, "propose_bids"),
@@ -1524,6 +1609,16 @@ def test_decision_aware_cli_rejects_proposal_evidence_and_identity_failures(
 
     failure = ResourceNotFoundError("fixture ingestion record missing")
     execute = RiskAndBidProposalExecutionService.execute
+    read = InMemoryParallelIngestionWorkflowContext.get_success
+    reads: list[str] = []
+
+    async def read_ingestion(
+        context: InMemoryParallelIngestionWorkflowContext, *, workflow_id: str
+    ) -> ParallelIngestionSuccess:
+        reads.append(workflow_id)
+        if case == "missing-ingestion" and len(reads) == 2:
+            raise failure
+        return await read(context, workflow_id=workflow_id)
 
     async def alter_handoff(
         service: RiskAndBidProposalExecutionService,
@@ -1552,10 +1647,14 @@ def test_decision_aware_cli_rejects_proposal_evidence_and_identity_failures(
             InMemoryParallelIngestionWorkflowContext,
             "get_success",
             autospec=True,
-            side_effect=failure
-            if case == "missing-ingestion"
-            else InMemoryParallelIngestionWorkflowContext.get_success,
+            side_effect=read_ingestion,
         ),
+        patch.object(
+            InMemoryForecastingReadAfterWriteContext,
+            "record_success",
+            autospec=True,
+            side_effect=InMemoryForecastingReadAfterWriteContext.record_success,
+        ) as forecast_write,
         patch.object(
             RiskAndBidProposalExecutionService, "execute", autospec=True, side_effect=alter_handoff
         ) as proposals,
@@ -1563,6 +1662,8 @@ def test_decision_aware_cli_rejects_proposal_evidence_and_identity_failures(
     ):
         walkthrough._main()
 
+    assert reads == ["fixture-proposal-workflow", "fixture-proposal-workflow"]
+    forecast_write.assert_awaited_once()
     if case == "missing-ingestion":
         assert raised.value is failure
         proposals.assert_not_awaited()
@@ -1591,16 +1692,6 @@ async def test_decision_aware_walkthrough_preserves_commercial_cases(
 ) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
-    plan = walkthrough._forecasting_plan()
-    request = plan.dam_price_request
-    (observation,) = request.history
-    price = EnergyPrice(amount_per_mwh=Decimal(forecast), currency="AMD")
-    plan = replace(
-        plan,
-        dam_price_request=replace(
-            request, history=(observation.model_copy(update={"price": price}),)
-        ),
-    )
     position = walkthrough._synthetic_position()
     if case == "foreign-position":
         position = replace(position, workflow_id="foreign-workflow")
@@ -1614,7 +1705,8 @@ async def test_decision_aware_walkthrough_preserves_commercial_cases(
         ),
     }
     observations: list[walkthrough._PurchaseCoverageFinding | None] = []
-    with patch.object(walkthrough, "_forecasting_plan", return_value=plan):
+    record = _lagged_market_record(forecast)
+    with _fixture_market_histories((record,)):
         handoff = await walkthrough._execute_walkthrough(
             decision_outcome="positive",
             strategy_position=position,
@@ -1627,7 +1719,7 @@ async def test_decision_aware_walkthrough_preserves_commercial_cases(
         amount=Decimal(margin), currency="AMD"
     )
     (point,) = handoff.forecasting_success.dam_price_forecast
-    assert point.price == price
+    assert point.price == record.price
     assert point.target_timestamp == datetime(2026, 10, 1, 16, tzinfo=UTC)
     (finding,) = observations
     if cost is None:
@@ -1977,8 +2069,7 @@ def test_purchase_coverage_rendering_uses_both_endpoints_and_outstanding_energy(
 async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observation() -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
-    plan = walkthrough._forecasting_plan()
-    request = plan.consumer_load_request
+    request = walkthrough._fixture_load_request()
     history = (
         ConsumptionRecord(
             consumer_id="fixture-consumer",
@@ -2003,11 +2094,11 @@ async def test_walkthrough_forecasts_load_from_the_exact_previous_day_observatio
         ),
         history[2],
     )
-    plans = (
-        replace(plan, consumer_load_request=replace(request, history=history)),
-        replace(plan, consumer_load_request=replace(request, history=changed_history)),
+    requests = (
+        replace(request, history=history),
+        replace(request, history=changed_history),
     )
-    with patch.object(walkthrough, "_forecasting_plan", side_effect=plans):
+    with patch.object(walkthrough, "_fixture_load_request", side_effect=requests):
         handoff_a = await walkthrough.run_proposal_walkthrough()
         handoff_b = await walkthrough.run_proposal_walkthrough()
 
@@ -2025,25 +2116,16 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
 ) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
-    plan = walkthrough._forecasting_plan()
-    request = plan.dam_price_request
-    lag_timestamp = datetime(2026, 9, 30, 16, tzinfo=UTC)
     target = datetime(2026, 10, 1, 16, tzinfo=UTC)
     recent_observation = MarketPriceRecord(
-        market_id=request.market_id,
-        timestamp=datetime(2026, 10, 1, 9, tzinfo=UTC),
+        market_id="fixture-market",
+        timestamp=datetime(2026, 9, 30, 16, 30, tzinfo=UTC),
         price=EnergyPrice(amount_per_mwh=Decimal("55.00"), currency="AMD"),
     )
     amounts = (Decimal("42.00"), Decimal("49.00"))
-    plans = []
-    for amount in amounts:
-        lag_observation = MarketPriceRecord(
-            market_id=request.market_id,
-            timestamp=lag_timestamp,
-            price=EnergyPrice(amount_per_mwh=amount, currency="AMD"),
-        )
-        dam_request = replace(request, history=(lag_observation, recent_observation))
-        plans.append(replace(plan, dam_price_request=dam_request))
+    histories = tuple(
+        (recent_observation, _lagged_market_record(str(amount))) for amount in amounts
+    )
 
     position = walkthrough._synthetic_position()
     observations_a: list[walkthrough._PurchaseCoverageFinding | None] = []
@@ -2059,7 +2141,13 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
         return proposals
 
     with (
-        patch.object(walkthrough, "_forecasting_plan", side_effect=plans),
+        _fixture_market_histories(*histories),
+        patch.object(
+            PreviousDayPersistenceDAMPriceForecastModel,
+            "forecast",
+            autospec=True,
+            side_effect=PreviousDayPersistenceDAMPriceForecastModel.forecast,
+        ) as forecast,
         patch.object(
             walkthrough._FixtureBidPort, "propose_bids", autospec=True, side_effect=record_proposals
         ),
@@ -2075,6 +2163,8 @@ async def test_walkthrough_forecasts_dam_price_from_the_exact_previous_day_obser
             observe_purchase_coverage=observations_b.append,
         )
 
+    for call, history in zip(forecast.await_args_list, histories, strict=True):
+        assert call.kwargs["request"].history is history
     margins = ((Decimal("6.00"), "+6.00 AMD"), (Decimal("-8.00"), "-8.00 AMD"))
     cutoff = datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
     for handoff, observations, amount, (margin, margin_text), proposals in zip(
@@ -2165,16 +2255,8 @@ async def test_walkthrough_reports_coverage_but_sells_only_outside_approved_case
 ) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
-    plan = walkthrough._forecasting_plan()
-    dam_request = plan.dam_price_request
-    (lag_observation,) = dam_request.history
-    forecast_price = EnergyPrice(amount_per_mwh=Decimal(forecast_amount), currency="AMD")
-    updated_lag = MarketPriceRecord(
-        market_id=lag_observation.market_id,
-        timestamp=lag_observation.timestamp,
-        price=forecast_price,
-    )
-    plan = replace(plan, dam_price_request=replace(dam_request, history=(updated_lag,)))
+    updated_lag = _lagged_market_record(forecast_amount)
+    forecast_price = updated_lag.price
     cap = replace(
         _MATCHING_PURCHASE_CAP,
         price=EnergyPrice(amount_per_mwh=Decimal(cap_amount), currency="AMD"),
@@ -2184,7 +2266,7 @@ async def test_walkthrough_reports_coverage_but_sells_only_outside_approved_case
         walkthrough._synthetic_position(), committed_mwh=energy, outstanding_purchase_mwh=energy
     )
     observations: list[walkthrough._PurchaseCoverageFinding | None] = []
-    with patch.object(walkthrough, "_forecasting_plan", return_value=plan):
+    with _fixture_market_histories((updated_lag,)):
         handoff = await walkthrough.run_proposal_walkthrough(
             strategy_position=position,
             purchase_cap=cap,
@@ -2288,19 +2370,7 @@ async def test_walkthrough_preserves_a_calculated_zero_margin(
 ) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
-    plan = walkthrough._forecasting_plan()
-    request = plan.dam_price_request
-    (lag_observation,) = request.history
-    equal_price = MarketPriceRecord(
-        market_id=lag_observation.market_id,
-        timestamp=lag_observation.timestamp,
-        price=EnergyPrice(amount_per_mwh=Decimal("45.00"), currency="AMD"),
-    )
-    with patch.object(
-        walkthrough,
-        "_forecasting_plan",
-        return_value=replace(plan, dam_price_request=replace(request, history=(equal_price,))),
-    ):
+    with _fixture_market_histories((_lagged_market_record("45.00"),)):
         handoff = await walkthrough.run_proposal_walkthrough()
 
     assert handoff.risk_assessment.expected_margin == MoneyAmount(
@@ -2311,6 +2381,428 @@ async def test_walkthrough_preserves_a_calculated_zero_margin(
         "Synthetic position margin: 0.00 AMD",
         _FIXTURE_PROPOSAL_LINE,
     ]
+
+
+@pytest.mark.parametrize("mode", ["legacy", "positive"])
+async def test_recorded_market_source_drives_dam_forecast(
+    mode: Literal["legacy", "positive"], capsys: pytest.CaptureFixture[str]
+) -> None:
+    for amount, margin in (("42.00", "+6.00"), ("49.00", "-8.00")):
+        records = (_lagged_market_record(amount),)
+        market_results: list[MarketMonitoringResult] = []
+        aggregates: list[ParallelIngestionSuccess] = []
+        readbacks: list[ParallelIngestionSuccess] = []
+        points: list[tuple[PriceForecastPoint, ...]] = []
+        forecasts: list[ForecastingSuccess] = []
+        source_records: list[tuple[MarketPriceRecord, ...]] = []
+        assessments: list[RiskAssessment] = []
+        proposals: list[tuple[MarketBid, ...]] = []
+        coverage: list[walkthrough._PurchaseCoverageFinding | None] = []
+        with _fixture_market_histories(records), ExitStack() as spies:
+            source = _watch_async(
+                spies,
+                walkthrough._FixtureMarketPriceSource,
+                "fetch",
+                forward=_record_async_result(
+                    walkthrough._FixtureMarketPriceSource.fetch, source_records
+                ),
+            )
+            market = _watch_async(
+                spies,
+                MarketMonitoringAgent,
+                "run",
+                forward=_record_async_result(MarketMonitoringAgent.run, market_results),
+            )
+            ingest = _watch_async(
+                spies,
+                ConcurrentParallelIngestionExecutor,
+                "execute",
+                forward=_record_async_result(
+                    ConcurrentParallelIngestionExecutor.execute, aggregates
+                ),
+            )
+            write = _watch_async(spies, InMemoryParallelIngestionWorkflowContext, "record_success")
+            read = _watch_async(
+                spies,
+                InMemoryParallelIngestionWorkflowContext,
+                "get_success",
+                forward=_record_async_result(
+                    InMemoryParallelIngestionWorkflowContext.get_success, readbacks
+                ),
+            )
+            dam = _watch_async(
+                spies,
+                PreviousDayPersistenceDAMPriceForecastModel,
+                "forecast",
+                forward=_record_async_result(
+                    PreviousDayPersistenceDAMPriceForecastModel.forecast, points
+                ),
+            )
+            forecast_write = _watch_async(
+                spies, InMemoryForecastingReadAfterWriteContext, "record_success"
+            )
+            forecast_read = _watch_async(
+                spies,
+                InMemoryForecastingReadAfterWriteContext,
+                "get_success",
+                forward=_record_async_result(
+                    InMemoryForecastingReadAfterWriteContext.get_success, forecasts
+                ),
+            )
+            assess = _watch_async(
+                spies,
+                PortfolioRiskAgent,
+                "run",
+                forward=_record_async_result(PortfolioRiskAgent.run, assessments),
+            )
+            strategy = _watch_async(
+                spies,
+                TradingStrategyAgent,
+                "run",
+                forward=_record_async_result(TradingStrategyAgent.run, proposals),
+            )
+            handoff = await walkthrough._execute_walkthrough(
+                decision_outcome="positive" if mode == "positive" else None,
+                strategy_position=walkthrough._synthetic_position(),
+                purchase_cap=_MATCHING_PURCHASE_CAP,
+                observe_purchase_coverage=coverage.append,
+            )
+
+        assert handoff is not None
+        for operation in (
+            source,
+            market,
+            ingest,
+            write,
+            dam,
+            forecast_write,
+            forecast_read,
+            assess,
+            strategy,
+        ):
+            operation.assert_awaited_once()
+        (result,) = market_results
+        (supplied,) = source_records
+        (aggregate,) = aggregates
+        assert aggregate.market_monitoring is result
+        assert result.records is supplied is records
+        (record_call,) = write.await_args_list
+        context, key, recorded = record_call.args
+        assert key == handoff.workflow_id == "fixture-proposal-workflow"
+        assert recorded is aggregate
+        first_read, later_read = read.await_args_list
+        assert first_read == later_read
+        read.assert_awaited_with(context, workflow_id=key)
+        first_result, later_result = readbacks
+        assert first_result is later_result is aggregate
+        (dam_call,) = dam.await_args_list
+        assert dam_call.kwargs["request"].history is records
+        (model_output,) = points
+        (forecast,) = forecasts
+        (forecast_write_call,) = forecast_write.await_args_list
+        forecast_read.assert_awaited_once_with(forecast_write_call.args[0], workflow_id=key)
+        assert forecast_write_call.kwargs["success"] is forecast is handoff.forecasting_success
+        assert forecast.dam_price_forecast is model_output
+        (point,) = model_output
+        assert point.price == records[0].price
+        assert point.generated_at == datetime(2026, 10, 1, 10, tzinfo=UTC)
+        assert point.target_timestamp == datetime(2026, 10, 1, 16, tzinfo=UTC)
+        (load,) = forecast.consumer_load_forecast
+        assert load.value_mw == 3.0
+        (assessment,) = assessments
+        (assess_call,) = assess.await_args_list
+        (strategy_call,) = strategy.await_args_list
+        assert assess_call.args[1].forecasting_success is forecast
+        assert strategy_call.args[1].forecasting_success is forecast
+        assert strategy_call.args[1].risk_assessment is assessment is handoff.risk_assessment
+        assert assessment.assessed_at == datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+        assert assessment.expected_margin == MoneyAmount(amount=Decimal(margin), currency="AMD")
+        (bids,) = proposals
+        assert handoff.bid_proposals is bids
+        (finding,) = coverage
+        walkthrough._print_handoff(handoff)
+        walkthrough._print_purchase_coverage(finding)
+        assert capsys.readouterr().out.splitlines() == [
+            "Offline fixture workflow fixture-proposal-workflow: 2 proposal(s)",
+            f"Synthetic position margin: {margin} AMD",
+            _FIXTURE_PROPOSAL_LINE,
+            _FIXTURE_BUY_LINE,
+            _FIXTURE_COVERAGE_LINE,
+        ]
+
+
+def _watch_blocked_forecasting(spies: ExitStack) -> list[AsyncMock]:
+    return [
+        spies.enter_context(patch.object(owner, method, autospec=True))
+        for owner, method in (
+            (PreviousDayPersistenceConsumerLoadForecastModel, "forecast"),
+            (PreviousDayPersistenceDAMPriceForecastModel, "forecast"),
+            (InMemoryForecastingReadAfterWriteContext, "record_success"),
+            (InMemoryForecastingReadAfterWriteContext, "get_success"),
+            (RiskAndBidProposalExecutionService, "execute"),
+            (PortfolioRiskAgent, "run"),
+            (TradingStrategyAgent, "run"),
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing",
+        "naive",
+        "at-issue",
+        "after-issue",
+        "foreign-workflow",
+        "market",
+        "horizon",
+        "foreign-empty",
+    ],
+)
+async def test_market_snapshot_availability_rejection_blocks_forecasting(case: str) -> None:
+    factory = walkthrough._market_snapshot
+
+    def altered_snapshot(
+        *, workflow_id: str, request: MarketMonitoringRequest
+    ) -> walkthrough._SyntheticMarketSnapshot:
+        snapshot = factory(workflow_id=workflow_id, request=request)
+        if case == "foreign-workflow":
+            return replace(snapshot, workflow_id="other-workflow")
+        if case == "market":
+            return replace(snapshot, request=replace(request, market_id="other-market"))
+        if case == "horizon":
+            return replace(
+                snapshot,
+                request=replace(request, horizon_end=request.horizon_end + timedelta(hours=1)),
+            )
+        if case == "foreign-empty":
+            foreign_scope = walkthrough._ingestion_plan().market_monitoring
+            assert foreign_scope == request and foreign_scope is not request
+            return replace(snapshot, request=foreign_scope, records=())
+        times = {
+            "missing": None,
+            "naive": datetime(2026, 10, 1, 9),
+            "at-issue": datetime(2026, 10, 1, 10, tzinfo=UTC),
+            "after-issue": datetime(2026, 10, 1, 10, 15, tzinfo=UTC),
+        }
+        return replace(snapshot, available_at=times[case])
+
+    with (
+        patch.object(walkthrough, "_market_snapshot", side_effect=altered_snapshot),
+        ExitStack() as spies,
+    ):
+        blocked = _watch_blocked_forecasting(spies)
+        record = _watch_async(spies, InMemoryParallelIngestionWorkflowContext, "record_success")
+        read = _watch_async(spies, InMemoryParallelIngestionWorkflowContext, "get_success")
+        with pytest.raises(InvalidRequestError, match="matching market snapshot.*before issue"):
+            await walkthrough.run_proposal_walkthrough()
+    record.assert_awaited_once()
+    read.assert_awaited_once()
+    for call in blocked:
+        call.assert_not_called()
+
+
+@pytest.mark.parametrize("alteration", ["equivalent-records", "equivalent-empty-aggregate"])
+async def test_market_snapshot_rejects_unrelated_readback(alteration: str) -> None:
+    read = InMemoryParallelIngestionWorkflowContext.get_success
+
+    async def unrelated(
+        context: InMemoryParallelIngestionWorkflowContext, *, workflow_id: str
+    ) -> ParallelIngestionSuccess:
+        success = await read(context, workflow_id=workflow_id)
+        records = success.market_monitoring.records
+        copied = tuple(record for record in records)
+        replacement = replace(
+            success, market_monitoring=replace(success.market_monitoring, records=copied)
+        )
+        assert replacement == success and replacement is not success
+        assert (copied is records) == (alteration == "equivalent-empty-aggregate")
+        return replacement
+
+    records = (
+        () if alteration == "equivalent-empty-aggregate" else (_lagged_market_record("42.00"),)
+    )
+    with _fixture_market_histories(records), ExitStack() as spies:
+        blocked = _watch_blocked_forecasting(spies)
+        get_ingestion = _watch_async(
+            spies, InMemoryParallelIngestionWorkflowContext, "get_success", forward=unrelated
+        )
+        with pytest.raises(InvalidRequestError, match="matching market snapshot.*before issue"):
+            await walkthrough.run_proposal_walkthrough()
+    get_ingestion.assert_awaited_once()
+    for call in blocked:
+        call.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["missing", "foreign-only", "read-error", "resolve-error"])
+async def test_forecast_preparation_and_resolution_fail_closed(case: str) -> None:
+    record = InMemoryParallelIngestionWorkflowContext.record_success
+    failure = ResourceNotFoundError("synthetic ingestion read failure")
+    resolution_failure = RuntimeError("synthetic plan resolution failure")
+
+    async def altered_record(
+        context: InMemoryParallelIngestionWorkflowContext,
+        workflow_id: str,
+        success: ParallelIngestionSuccess,
+    ) -> None:
+        if case == "foreign-only":
+            await record(context, "other-workflow", success)
+        elif case != "missing":
+            await record(context, workflow_id, success)
+
+    with ExitStack() as spies:
+        blocked = _watch_blocked_forecasting(spies)
+        _watch_async(
+            spies,
+            InMemoryParallelIngestionWorkflowContext,
+            "record_success",
+            forward=altered_record,
+        )
+        if case == "read-error":
+            read_call = spies.enter_context(
+                patch.object(
+                    InMemoryParallelIngestionWorkflowContext,
+                    "get_success",
+                    autospec=True,
+                    side_effect=failure,
+                )
+            )
+        else:
+            read_call = _watch_async(spies, InMemoryParallelIngestionWorkflowContext, "get_success")
+        if case == "resolve-error":
+            resolve = spies.enter_context(
+                patch.object(
+                    InMemoryForecastingReadAfterWriteContext,
+                    "resolve_plan",
+                    autospec=True,
+                    side_effect=resolution_failure,
+                )
+            )
+            with pytest.raises(RuntimeError) as raised:
+                await walkthrough.run_proposal_walkthrough()
+            assert raised.value is resolution_failure
+            resolve.assert_awaited_once()
+        else:
+            with pytest.raises(ResourceNotFoundError) as missing:
+                await walkthrough.run_proposal_walkthrough()
+            if case == "read-error":
+                assert missing.value is failure
+            else:
+                assert missing.value.message == "Parallel-ingestion success was not found."
+    (call,) = read_call.await_args_list
+    assert call.kwargs == {"workflow_id": "fixture-proposal-workflow"}
+    if case == "foreign-only":
+        foreign = await call.args[0].get_success(workflow_id="other-workflow")
+        assert foreign.market_monitoring.records == (_lagged_market_record("42.00"),)
+    for operation in blocked:
+        operation.assert_not_called()
+
+
+@pytest.mark.parametrize("field", ["market_id", "currency"])
+async def test_market_history_identity_mismatch_uses_dam_request_validation(field: str) -> None:
+    records = (
+        _lagged_market_record(
+            "42.00",
+            market_id="other-market" if field == "market_id" else "fixture-market",
+            currency="USD" if field == "currency" else "AMD",
+        ),
+    )
+    with _fixture_market_histories(records), ExitStack() as spies:
+        blocked = _watch_blocked_forecasting(spies)
+        with pytest.raises(ValueError, match=f"history {field} must match request {field}"):
+            await walkthrough.run_proposal_walkthrough()
+    for call in blocked:
+        call.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["empty", "missing-lag", "duplicate-lag", "ordinary-model-error"])
+async def test_recorded_market_history_uses_real_forecasting_failure_path(case: str) -> None:
+    lag = _lagged_market_record("42.00")
+    near = MarketPriceRecord(
+        market_id=lag.market_id, timestamp=lag.timestamp + timedelta(minutes=30), price=lag.price
+    )
+    histories = {
+        "empty": (),
+        "missing-lag": (near,),
+        "duplicate-lag": (lag, lag),
+        "ordinary-model-error": (lag,),
+    }
+    records = histories[case]
+    terminal: list[WorkflowState] = []
+    injected = RuntimeError("synthetic numerical execution error")
+    with _fixture_market_histories(records), ExitStack() as spies:
+        read = _watch_async(spies, InMemoryParallelIngestionWorkflowContext, "get_success")
+        write = _watch_async(spies, InMemoryForecastingReadAfterWriteContext, "record_success")
+        proposal = _watch_async(spies, RiskAndBidProposalExecutionService, "execute")
+        handle = _watch_async(
+            spies,
+            ForecastingFailureRuntimeHandlingService,
+            "handle",
+            forward=_record_async_result(ForecastingFailureRuntimeHandlingService.handle, terminal),
+        )
+        if case == "ordinary-model-error":
+            forecast = spies.enter_context(
+                patch.object(
+                    PreviousDayPersistenceDAMPriceForecastModel,
+                    "forecast",
+                    autospec=True,
+                    side_effect=injected,
+                )
+            )
+        else:
+            forecast = _watch_async(spies, PreviousDayPersistenceDAMPriceForecastModel, "forecast")
+        with pytest.raises(InvalidRequestError, match="Risk & Bid proposal continuation requires"):
+            await walkthrough._execute_walkthrough(
+                decision_outcome="positive",
+                strategy_position=None,
+                purchase_cap=None,
+                observe_purchase_coverage=None,
+            )
+    (measure,) = forecast.await_args_list
+    assert measure.kwargs["request"].history is records
+    (handled,) = handle.await_args_list
+    (leaf,) = extract_forecasting_agent_failures(handled.kwargs["failure_group"])
+    assert leaf.agent_name is AgentName.DAM_PRICE_FORECAST
+    if case == "ordinary-model-error":
+        assert leaf.__cause__ is injected
+    else:
+        assert isinstance(leaf.__cause__, InvalidRequestError)
+        expected = (
+            "unique 24-hour lag" if case == "duplicate-lag" else "exactly one history observation"
+        )
+        assert expected in leaf.__cause__.message
+    (failed,) = terminal
+    assert (failed.phase, failed.status) == (WorkflowPhase.FORECASTING, WorkflowStatus.FAILED)
+    read.assert_awaited_once()
+    write.assert_not_called()
+    proposal.assert_not_called()
+
+
+async def test_recorded_negative_market_price_reaches_dam_forecast() -> None:
+    record = _lagged_market_record("-12.75")
+    with _fixture_market_histories((record,)), ExitStack() as spies:
+        dam = _watch_async(spies, PreviousDayPersistenceDAMPriceForecastModel, "forecast")
+        handoff = await walkthrough.run_proposal_walkthrough()
+    (call,) = dam.await_args_list
+    assert call.kwargs["request"].history[0] is record
+    (point,) = handoff.forecasting_success.dam_price_forecast
+    assert point.price == record.price
+
+
+async def test_walkthrough_forecast_context_requires_fresh_preparation() -> None:
+    state = walkthrough._initial_workflow_state()
+    context = walkthrough._WalkthroughForecastingContext(workflow_id=state.workflow_id)
+    with pytest.raises(ResourceNotFoundError):
+        await context.resolve_plan(state=state)
+    with pytest.raises(ResourceNotFoundError):
+        await context.get_success(workflow_id=state.workflow_id)
+    plan = walkthrough._forecasting_plan(market_history=(_lagged_market_record("42.00"),))
+    context.prepare(plan=plan)
+    with pytest.raises(InvalidRequestError, match="already prepared"):
+        context.prepare(plan=walkthrough._forecasting_plan(market_history=()))
+    with pytest.raises(ResourceNotFoundError):
+        await context.resolve_plan(state=replace(state, workflow_id="foreign"))
+    assert await context.resolve_plan(state=state) is plan
 
 
 async def test_walkthrough_stops_on_graph_returned_ingestion_failure() -> None:

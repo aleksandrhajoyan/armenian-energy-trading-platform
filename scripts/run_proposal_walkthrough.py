@@ -48,9 +48,10 @@ from energy_trading.application.agents.weather_and_renewable_forecast import (
     WeatherAndRenewableForecastAgent,
     WeatherAndRenewableForecastRequest,
 )
-from energy_trading.application.errors import InvalidRequestError
+from energy_trading.application.errors import InvalidRequestError, ResourceNotFoundError
 from energy_trading.application.orchestration import (
     ForecastingPlan,
+    ForecastingSuccess,
     InitialParallelIngestionAttemptNumberSource,
     InitialParallelIngestionFailurePolicy,
     ParallelIngestionFailureContextPreparationService,
@@ -59,6 +60,7 @@ from energy_trading.application.orchestration import (
     ParallelIngestionFailureHandlingService,
     ParallelIngestionFailureRuntimeHandlingService,
     ParallelIngestionPlan,
+    ParallelIngestionSuccess,
     ParallelIngestionWorkflowStep,
     RegulatoryIntelligenceWorkflowNodeAdapter,
     RegulatoryIntelligenceWorkflowRequest,
@@ -79,12 +81,18 @@ from energy_trading.application.orchestration.forecasting_initial_attempt_number
 from energy_trading.application.orchestration.forecasting_initial_failure_policy import (
     InitialForecastingFailurePolicy,
 )
+from energy_trading.application.orchestration.forecasting_success_read import (
+    ForecastingSuccessReadPort,
+)
 from energy_trading.application.orchestration.graph import (
     run_forecasting_graph,
     run_ingestion_graph,
 )
 from energy_trading.application.orchestration.parallel_ingestion_executor import (
     ConcurrentParallelIngestionExecutor,
+)
+from energy_trading.application.orchestration.parallel_ingestion_success_read import (
+    ParallelIngestionSuccessReadPort,
 )
 from energy_trading.application.orchestration.risk_and_bid_proposal_continuation import (
     continue_to_proposals,
@@ -147,6 +155,8 @@ from energy_trading.ml.dam_price.previous_day_persistence import (
 _OBSERVED_AT = datetime(2026, 10, 1, 9, tzinfo=UTC)
 _LOAD_OBSERVED_AT = datetime(2026, 9, 30, 16, tzinfo=UTC)
 _DAM_PRICE_OBSERVED_AT = datetime(2026, 9, 30, 16, tzinfo=UTC)
+_MARKET_HORIZON_START = datetime(2026, 9, 30, 15, tzinfo=UTC)
+_MARKET_HORIZON_END = datetime(2026, 9, 30, 17, tzinfo=UTC)
 _GENERATED_AT = datetime(2026, 10, 1, 10, tzinfo=UTC)
 _PROPOSAL_CUTOFF = datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
 _DELIVERY_AT = datetime(2026, 10, 1, 16, tzinfo=UTC)
@@ -194,11 +204,92 @@ class _FixtureNewsSource:
         return ()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _SyntheticMarketSnapshot:
+    workflow_id: str
+    request: MarketMonitoringRequest
+    records: tuple[MarketPriceRecord, ...]
+    available_at: datetime | None
+
+
+def _market_snapshot(
+    *, workflow_id: str, request: MarketMonitoringRequest
+) -> _SyntheticMarketSnapshot:
+    return _SyntheticMarketSnapshot(
+        workflow_id=workflow_id,
+        request=request,
+        records=(
+            MarketPriceRecord(
+                market_id="fixture-market",
+                timestamp=_DAM_PRICE_OBSERVED_AT,
+                price=EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD"),
+            ),
+        ),
+        available_at=datetime(2026, 10, 1, 9, tzinfo=UTC),
+    )
+
+
 class _FixtureMarketPriceSource:
+    def __init__(
+        self, *, request: MarketMonitoringRequest, snapshot: _SyntheticMarketSnapshot
+    ) -> None:
+        self._request = request
+        self._snapshot = snapshot
+
     async def fetch(
         self, *, market_id: EntityId, horizon_start: UtcDateTime, horizon_end: UtcDateTime
     ) -> tuple[MarketPriceRecord, ...]:
-        return ()
+        if (market_id, horizon_start, horizon_end) != (
+            self._request.market_id,
+            self._request.horizon_start,
+            self._request.horizon_end,
+        ) or any(
+            not horizon_start <= record.timestamp < horizon_end for record in self._snapshot.records
+        ):
+            raise InvalidRequestError("Market fixture source request is outside its scope.")
+        return self._snapshot.records
+
+
+class _WalkthroughIngestionContext(InMemoryParallelIngestionWorkflowContext):
+    def __init__(self, *, workflow_id: str, plan: ParallelIngestionPlan) -> None:
+        super().__init__({workflow_id: plan})
+        self._workflow_id = workflow_id
+        self._recorded_success: ParallelIngestionSuccess | None = None
+
+    async def record_success(self, workflow_id: str, success: ParallelIngestionSuccess) -> None:
+        await super().record_success(workflow_id, success)
+        if workflow_id == self._workflow_id and self._recorded_success is None:
+            self._recorded_success = success
+
+    def recorded_here(self, *, workflow_id: str, success: ParallelIngestionSuccess) -> bool:
+        return workflow_id == self._workflow_id and success is self._recorded_success
+
+
+class _WalkthroughForecastingContext:
+    def __init__(self, *, workflow_id: str) -> None:
+        self._workflow_id = workflow_id
+        self._delegate: InMemoryForecastingReadAfterWriteContext | None = None
+
+    def prepare(self, *, plan: ForecastingPlan) -> None:
+        if self._delegate is not None:
+            raise InvalidRequestError("Forecasting plan is already prepared for this invocation.")
+        self._delegate = InMemoryForecastingReadAfterWriteContext(
+            context=InMemoryForecastingWorkflowContext({self._workflow_id: plan})
+        )
+
+    def _prepared_context(self, workflow_id: str) -> InMemoryForecastingReadAfterWriteContext:
+        if workflow_id != self._workflow_id or self._delegate is None:
+            raise ResourceNotFoundError("Forecasting context was not prepared for this workflow.")
+        return self._delegate
+
+    async def resolve_plan(self, *, state: WorkflowState) -> ForecastingPlan:
+        return await self._prepared_context(state.workflow_id).resolve_plan(state=state)
+
+    async def record_success(self, *, state: WorkflowState, success: ForecastingSuccess) -> None:
+        await self._prepared_context(state.workflow_id).record_success(state=state, success=success)
+
+    async def get_success(self, *, workflow_id: str) -> ForecastingSuccess:
+        return await self._prepared_context(workflow_id).get_success(workflow_id=workflow_id)
 
 
 class _FixtureRegulatorySources:
@@ -443,36 +534,36 @@ def _ingestion_plan() -> ParallelIngestionPlan:
             horizon_start=_OBSERVED_AT, horizon_end=_HORIZON_END
         ),
         market_monitoring=MarketMonitoringRequest(
-            market_id="fixture-market", horizon_start=_OBSERVED_AT, horizon_end=_HORIZON_END
+            market_id="fixture-market",
+            horizon_start=_MARKET_HORIZON_START,
+            horizon_end=_MARKET_HORIZON_END,
         ),
     )
 
 
-def _forecasting_plan() -> ForecastingPlan:
-    return ForecastingPlan(
-        consumer_load_request=ConsumerLoadForecastModelRequest(
-            forecast_run_id="fixture-load-forecast",
-            generated_at=_GENERATED_AT,
-            consumer_id="fixture-consumer",
-            history=(
-                ConsumptionRecord(
-                    consumer_id="fixture-consumer", timestamp=_LOAD_OBSERVED_AT, value_mw=3.0
-                ),
+def _fixture_load_request() -> ConsumerLoadForecastModelRequest:
+    return ConsumerLoadForecastModelRequest(
+        forecast_run_id="fixture-load-forecast",
+        generated_at=_GENERATED_AT,
+        consumer_id="fixture-consumer",
+        history=(
+            ConsumptionRecord(
+                consumer_id="fixture-consumer", timestamp=_LOAD_OBSERVED_AT, value_mw=3.0
             ),
-            target_timestamps=(_DELIVERY_AT,),
         ),
+        target_timestamps=(_DELIVERY_AT,),
+    )
+
+
+def _forecasting_plan(*, market_history: tuple[MarketPriceRecord, ...]) -> ForecastingPlan:
+    return ForecastingPlan(
+        consumer_load_request=_fixture_load_request(),
         dam_price_request=DAMPriceForecastModelRequest(
             forecast_run_id="fixture-price-forecast",
             generated_at=_GENERATED_AT,
             market_id="fixture-market",
             currency="AMD",
-            history=(
-                MarketPriceRecord(
-                    market_id="fixture-market",
-                    timestamp=_DAM_PRICE_OBSERVED_AT,
-                    price=EnergyPrice(amount_per_mwh=Decimal("42.00"), currency="AMD"),
-                ),
-            ),
+            history=market_history,
             target_timestamps=(_DELIVERY_AT,),
         ),
     )
@@ -520,7 +611,7 @@ async def run_proposal_walkthrough(
 
 def _build_proposal_execution(
     *,
-    forecast_context: InMemoryForecastingReadAfterWriteContext,
+    forecast_context: ForecastingSuccessReadPort,
     position: _SyntheticPosition,
     strategy_position: _SyntheticPosition | None,
     purchase_cap: _SyntheticPurchaseCap | None,
@@ -552,13 +643,15 @@ async def _execute_walkthrough(
     state = _initial_workflow_state()
     workflow_id = state.workflow_id
     position = _synthetic_position()
-    ingestion_context = InMemoryParallelIngestionWorkflowContext({workflow_id: _ingestion_plan()})
+    ingestion_plan = _ingestion_plan()
+    market_request = ingestion_plan.market_monitoring
+    market_snapshot = _market_snapshot(workflow_id=workflow_id, request=market_request)
+    ingestion_context = _WalkthroughIngestionContext(workflow_id=workflow_id, plan=ingestion_plan)
+    ingestion_reader: ParallelIngestionSuccessReadPort = ingestion_context
     regulatory_context = InMemoryRegulatoryIntelligenceWorkflowContext(
         {workflow_id: RegulatoryIntelligenceWorkflowRequest(query_text="Fixture capacity", limit=1)}
     )
-    forecast_context = InMemoryForecastingReadAfterWriteContext(
-        context=InMemoryForecastingWorkflowContext({workflow_id: _forecasting_plan()})
-    )
+    forecast_context = _WalkthroughForecastingContext(workflow_id=workflow_id)
 
     ingestion_step = ParallelIngestionWorkflowStep(
         context=ingestion_context,
@@ -571,7 +664,9 @@ async def _execute_walkthrough(
                 _FixtureGenerationAvailabilitySource()
             ),
             news_intelligence=NewsIntelligenceAgent(_FixtureNewsSource()),
-            market_monitoring=MarketMonitoringAgent(_FixtureMarketPriceSource()),
+            market_monitoring=MarketMonitoringAgent(
+                _FixtureMarketPriceSource(request=market_request, snapshot=market_snapshot)
+            ),
         ),
     )
     regulatory_sources = _FixtureRegulatorySources()
@@ -599,6 +694,26 @@ async def _execute_walkthrough(
             policy=InitialForecastingFailurePolicy(),
         ),
     )
+
+    async def prepare_and_run_forecasting(forecasting_state: WorkflowState) -> WorkflowState:
+        key = forecasting_state.workflow_id
+        ingestion = await ingestion_reader.get_success(workflow_id=key)
+        history = ingestion.market_monitoring.records
+        available_at = market_snapshot.available_at
+        # The exact request and recorded aggregate distinguish invocations even for ().
+        if (
+            market_snapshot.workflow_id != key
+            or market_snapshot.request is not market_request
+            or not ingestion_context.recorded_here(workflow_id=key, success=ingestion)
+            or history is not market_snapshot.records
+            or available_at is None
+            or available_at.utcoffset() is None
+            or available_at >= _GENERATED_AT
+        ):
+            raise InvalidRequestError("A matching market snapshot must be available before issue.")
+        forecast_context.prepare(plan=_forecasting_plan(market_history=history))
+        return await run_forecasting_graph(graph, forecasting_state)
+
     await regulatory_node.run(state)
     if decision_outcome is not None:
         commercial_result = qualify_synthetic_sale(
@@ -624,7 +739,7 @@ async def _execute_walkthrough(
             regulatory_reader=regulatory_context,
             ingestion_reader=ingestion_context,
             run_ingestion=partial(run_ingestion_graph, graph),
-            run_forecasting=partial(run_forecasting_graph, graph),
+            run_forecasting=prepare_and_run_forecasting,
             proposal_execution=_build_proposal_execution(
                 forecast_context=forecast_context,
                 position=position,
@@ -677,8 +792,7 @@ async def _execute_walkthrough(
         )
         raise InvalidRequestError(message)
 
-    payload = await graph.ainvoke(forecasting_state)
-    returned_state = WorkflowState(**payload)
+    returned_state = await prepare_and_run_forecasting(forecasting_state)
     coordinator = _build_proposal_execution(
         forecast_context=forecast_context,
         position=position,
