@@ -449,7 +449,7 @@ An applicable 43.00 AMD/MWh cap produces a known 86.00 AMD full-coverage cost an
 
 ### Planned synthetic secured supply and allocation evidence
 
-Published Chunk 264 provides the existing one-hour demand comparison display under [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation). Published Chunk 265 defines the approved evidence semantics under [ADR-261](DECISIONS.md#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence). Chunk 266 is local, unpublished and pending Architect review. Its standalone source qualification is described below. Allocation and collection-level checks remain planned.
+Published Chunk 264 provides the existing one-hour demand comparison display under [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation). Published Chunk 265 defines the approved evidence semantics under [ADR-261](DECISIONS.md#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence). Published Chunk 266 provides standalone source qualification. Chunk 267 is local, unpublished and pending Architect review. It resolves assertions for one independently identified source under [ADR-262](DECISIONS.md#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source). Multi-source grouping and allocation remain planned.
 
 | Assertion | Required associations |
 | --- | --- |
@@ -516,7 +516,81 @@ The evidence and context are frozen canonical models. Required identifiers are n
 | `explicit_zero` | The original eligible source, confirming exactly zero for its named scope. |
 | `eligible_positive` | The original eligible source with its exact positive quantity. |
 
-The frozen result validates status and payload consistency. Qualification establishes source facts only when returned by the qualifier. It runs without a graph, CLI, provider or agent. Collection qualification, duplicate and conflict handling, aliases and overlap, competing-claim completeness, explicit allocation and conservation remain deferred. Qualified MWh alone supplies no remaining allocatable quantity or authority. See [Chunk 266 validation](TESTING_STRATEGY.md#chunk-266-standalone-secured-supply-qualification).
+The frozen result validates status and payload consistency. Qualification establishes source facts only when returned by the qualifier. It runs without a graph, CLI, provider or agent. Qualified MWh alone supplies no remaining allocatable quantity or authority. See [Chunk 266 validation](TESTING_STRATEGY.md#chunk-266-standalone-secured-supply-qualification).
+
+#### Chunk 267 one-source assertion resolution
+
+Chunk 267 is local, unpublished and pending Architect review. The synchronous application resolver in `energy_trading.application.synthetic_secured_supply` has this Python signature.
+
+```python
+def resolve_synthetic_secured_supply(
+    *,
+    source_id: EntityId,
+    assertions: tuple[SyntheticSecuredSupplyEvidence, ...],
+    context: SyntheticSecuredSupplyContext,
+) -> SyntheticSecuredSupplyResult | SyntheticSecuredSupplyConflict: ...
+```
+
+The caller supplies the target `EntityId` and validated context independently. Identifiers use the canonical nonblank, whitespace-stripped form. The resolver requires a tuple of validated evidence values and validates the whole invocation before commercial evaluation. Wrong argument, container or member types raise `TypeError`. A blank identity raises a canonical validation error. A different assertion identity raises `ValueError`, including on a late assertion. The frozen, slotted, keyword-only `SyntheticSecuredSupplyConflict` record validates its sole field, `source_id`, on direct construction and carries no evidence or quantity.
+
+Only assertions first available at or before the supplied original cutoff participate in comparison. Empty or late-only input yields `unknown` with no payload. Direct Chunk 266 qualification of an individual late assertion still yields `ineligible`. Visible disagreements in any canonical field produce a conflict before single-assertion eligibility is checked. Equivalent UTC instants and numerically equal finite Decimal quantities compare equal. Omitted and explicit `None` declarations compare equal. `False` and `None` differ. Identical assertions count once. If their Decimal representations differ, the resolver retains an original assertion with the smallest exponent. It delegates that original assertion to the published qualifier. The other single-source outcomes remain `ineligible`, `explicit_zero` and `eligible_positive`.
+
+```python
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from energy_trading.application.synthetic_secured_supply import (
+    SyntheticSecuredSupplyConflict,
+    SyntheticSecuredSupplyContext,
+    SyntheticSecuredSupplyResult,
+    resolve_synthetic_secured_supply,
+)
+from energy_trading.domain.models.synthetic_secured_supply import SyntheticSecuredSupplyEvidence
+
+start = datetime(2026, 10, 1, 16, tzinfo=UTC)
+end = datetime(2026, 10, 1, 17, tzinfo=UTC)
+cutoff = datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+context = SyntheticSecuredSupplyContext(
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    delivery_start=start,
+    delivery_end=end,
+    proposal_cutoff=cutoff,
+)
+source = SyntheticSecuredSupplyEvidence(
+    source_id="fixture-source",
+    confirmation_reference="fixture-confirmation",
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    delivery_start=start,
+    delivery_end=end,
+    first_available_at=cutoff,
+    source_kind="stipulated_synthetic_confirmation",
+    confirmed_mwh=Decimal("1.5"),
+    entitlement_confirmed=True,
+    delivery_applicable=True,
+    deliverability_confirmed=True,
+)
+repeat = SyntheticSecuredSupplyEvidence.model_validate(
+    source.model_dump() | {"confirmed_mwh": Decimal("1.50")}
+)
+conflicting = SyntheticSecuredSupplyEvidence.model_validate(
+    source.model_dump() | {"confirmed_mwh": Decimal(0)}
+)
+result = resolve_synthetic_secured_supply(
+    source_id="fixture-source", assertions=(source, repeat), context=context
+)
+assert isinstance(result, SyntheticSecuredSupplyResult)
+assert result.status == "eligible_positive"
+assert result.qualified_source is repeat
+assert resolve_synthetic_secured_supply(
+    source_id="fixture-source", assertions=(source, conflicting), context=context
+) == SyntheticSecuredSupplyConflict(source_id="fixture-source")
+```
+
+Replay with the original cutoff retains the original visibility boundary. A later explicitly supplied cutoff may expose additional evidence. Multi-source grouping, alias or physical overlap resolution, allocation, conservation and remaining availability are deferred. See [ADR-262](DECISIONS.md#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source) and [Chunk 267 validation](TESTING_STRATEGY.md#chunk-267-one-source-assertion-resolution).
 
 ### Armenian wholesale market source evidence
 
