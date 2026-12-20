@@ -1110,7 +1110,9 @@ Chunk 25 adds the optional Compose `n8n` profile pinning `n8nio/n8n:2.37.10`. HT
 
 ### Bounded OpenAI Regulatory inference verification
 
-Chunk 268 is local, unpublished and pending Architect review. The test harness sits outside the API, application and infrastructure runtimes. It injects one fictional chunk into the existing OpenAI Regulatory inference adapter and observes structured output inside a test-local wrapper before canonical conversion. The exact live node and marker plus the opt-in flag are required to reach credential loading. Mock transport covers the one-request boundary. Separate authorization is required to verify the actual server. See [Chunk 268 verification](TESTING_STRATEGY.md#chunk-268-bounded-openai-regulatory-inference-verification).
+Published Chunk 268 places the bounded verification harness outside the API, application and infrastructure runtimes. It passes one fictional chunk to the existing OpenAI Regulatory inference adapter and observes structured output inside a test-local wrapper before canonical conversion. The exact live node and marker plus the opt-in flag gate credential loading. Alex's one separately authorized invocation returned a completed, parseable response with exact fixture evidence, then failed a semantic check before canonical conversion.
+
+Local, unpublished Chunk 269 is pending Architect review. The test-local diagnostic reports ordered field mismatches and sanitized usage from the completed response. It records cleanup after client context exit and preserves the fixture acceptance rules and one-request boundary. Production adapter behavior and interfaces stay under their existing contracts. Offline mock transport covers this change. [Verification contract and historical observation](TESTING_STRATEGY.md#chunk-269-field-level-openai-verification-diagnostics).
 
 ## DLQ conceptual behavior
 

@@ -12,6 +12,7 @@ import warnings
 from collections.abc import Callable, Coroutine, Iterable
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 from unittest.mock import patch
 
 import httpx2
@@ -93,12 +94,52 @@ _USAGE_SENTINEL = "synthetic-usage-sentinel-268-r1"
 class _VerificationError(Exception):
     """Test-local failure with a fixed public category."""
 
+    def __init__(self, category: str, *, diagnostic: _SemanticDiagnostic | None = None) -> None:
+        super().__init__(category)
+        self.diagnostic = diagnostic
+
 
 @dataclass(frozen=True)
 class _Usage:
     input_tokens: int | None
     output_tokens: int | None
     total_tokens: int | None
+
+
+type _Mismatch = Literal[
+    "effective_start_mismatch",
+    "unexpected_end_date",
+    "unexpected_minimum",
+    "incorrect_maximum",
+    "incorrect_unit",
+    "unexpected_currency",
+    "rule_identity_mismatch",
+    "constraint_type_mismatch",
+    "description_mismatch",
+]
+
+
+@dataclass(frozen=True)
+class _SemanticDiagnostic:
+    mismatches: tuple[_Mismatch, ...]
+    usage: _Usage
+    attempts: int
+    cleanup: Literal["closed", "failed"]
+
+    def report(self) -> dict[str, object]:
+        return {
+            "model": _MODEL,
+            "requests_attempted": self.attempts,
+            "completion": "completed",
+            "semantic_validation": "failed",
+            "semantic_mismatches": self.mismatches,
+            "input_tokens": self.usage.input_tokens,
+            "output_tokens": self.usage.output_tokens,
+            "total_tokens": self.usage.total_tokens,
+            "evidence_validated": True,
+            "canonical_conversion": "not_reached",
+            "client_cleanup": self.cleanup,
+        }
 
 
 @dataclass(frozen=True)
@@ -184,21 +225,6 @@ def _check_response(
     (candidate,) = envelope.constraints
     if candidate.evidence_chunk_ids != (_CHUNK_ID,) or candidate.source_document_id != _DOCUMENT_ID:
         raise _VerificationError("unexpected_evidence")
-    identity = " ".join(candidate.constraint_id.casefold().replace("_", " ").split())
-    constraint_type = " ".join(re.split(r"[\s_-]+", candidate.constraint_type.casefold()))
-    description = " ".join(candidate.description.casefold().split())
-    if (
-        candidate.effective_from != _EFFECTIVE_FROM
-        or candidate.effective_to is not None
-        or candidate.minimum_value is not None
-        or candidate.maximum_value != _MAXIMUM
-        or candidate.unit != "MW"
-        or candidate.currency is not None
-        or _CM1_ID.fullmatch(identity) is None
-        or constraint_type not in _BID_LIMIT_TYPES
-        or _CM1_DESCRIPTION.fullmatch(description) is None
-    ):
-        raise _VerificationError("unexpected_constraint")
     usage = response.usage
     return candidate, _Usage(
         input_tokens=_token_count(getattr(usage, "input_tokens", None)),
@@ -207,69 +233,107 @@ def _check_response(
     )
 
 
+def _semantic_mismatches(candidate: _ProviderConstraintCandidate) -> tuple[_Mismatch, ...]:
+    identity = " ".join(candidate.constraint_id.casefold().replace("_", " ").split())
+    constraint_type = " ".join(re.split(r"[\s_-]+", candidate.constraint_type.casefold()))
+    description = " ".join(candidate.description.casefold().split())
+    checks: tuple[tuple[_Mismatch, bool], ...] = (
+        ("effective_start_mismatch", candidate.effective_from != _EFFECTIVE_FROM),
+        ("unexpected_end_date", candidate.effective_to is not None),
+        ("unexpected_minimum", candidate.minimum_value is not None),
+        ("incorrect_maximum", candidate.maximum_value != _MAXIMUM),
+        ("incorrect_unit", candidate.unit != "MW"),
+        ("unexpected_currency", candidate.currency is not None),
+        ("rule_identity_mismatch", _CM1_ID.fullmatch(identity) is None),
+        ("constraint_type_mismatch", constraint_type not in _BID_LIMIT_TYPES),
+        ("description_mismatch", _CM1_DESCRIPTION.fullmatch(description) is None),
+    )
+    return tuple(code for code, mismatched in checks if mismatched)
+
+
 async def _perform(
     settings: OpenAISettings, *, transport: httpx2.AsyncBaseTransport | None, deadline: float
 ) -> _Verified:
     request_limit = _OneRequest()
     observed: tuple[_ProviderConstraintCandidate, _Usage] | None = None
-    async with (
-        create_openai_client(settings) as base,
-        httpx2.AsyncClient(
-            transport=(
-                transport
-                if transport is not None
-                else httpx2.AsyncHTTPTransport(trust_env=False, retries=0)
-            ),
-            trust_env=False,
-            follow_redirects=False,
-            event_hooks={"request": [request_limit]},
-        ) as http,
-        base.with_options(
-            base_url=_BASE_URL,
-            http_client=http,
-            max_retries=0,
-            timeout=_SDK_TIMEOUT_SECONDS,
-        ) as client,
-    ):
-        responses = client.responses
-        parse = responses.parse
+    mismatches: tuple[_Mismatch, ...] = ()
+    rejection: _VerificationError | None = None
+    try:
+        async with (
+            create_openai_client(settings) as base,
+            httpx2.AsyncClient(
+                transport=(
+                    transport
+                    if transport is not None
+                    else httpx2.AsyncHTTPTransport(trust_env=False, retries=0)
+                ),
+                trust_env=False,
+                follow_redirects=False,
+                event_hooks={"request": [request_limit]},
+            ) as http,
+            base.with_options(
+                base_url=_BASE_URL,
+                http_client=http,
+                max_retries=0,
+                timeout=_SDK_TIMEOUT_SECONDS,
+            ) as client,
+        ):
+            responses = client.responses
+            parse = responses.parse
 
-        async def bounded_parse(
-            *,
-            model: str,
-            input: str,
-            instructions: str,
-            text_format: type[_ProviderInferenceEnvelope],
-        ) -> ParsedResponse[_ProviderInferenceEnvelope]:
-            nonlocal observed
-            if model != _MODEL:
-                raise _VerificationError("unapproved_model")
-            with warnings.catch_warnings():
-                # The SDK may reserialize malformed usage and include raw values in warnings.
-                warnings.filterwarnings(
-                    "ignore",
-                    message=r"Pydantic serializer warnings:",
-                    category=UserWarning,
-                    module=r"pydantic\.main",
-                )
-                response = await parse(
-                    model=model,
-                    input=input,
-                    instructions=instructions,
-                    text_format=text_format,
-                    reasoning={"effort": "none"},
-                    max_output_tokens=512,
-                    service_tier="default",
-                    store=False,
-                    stream=False,
-                )
-            observed = _check_response(response)
-            return response
+            async def bounded_parse(
+                *,
+                model: str,
+                input: str,
+                instructions: str,
+                text_format: type[_ProviderInferenceEnvelope],
+            ) -> ParsedResponse[_ProviderInferenceEnvelope]:
+                nonlocal observed, mismatches, rejection
+                if model != _MODEL:
+                    raise _VerificationError("unapproved_model")
+                with warnings.catch_warnings():
+                    # The SDK may reserialize malformed usage and include raw values in warnings.
+                    warnings.filterwarnings(
+                        "ignore",
+                        message=r"Pydantic serializer warnings:",
+                        category=UserWarning,
+                        module=r"pydantic\.main",
+                    )
+                    response = await parse(
+                        model=model,
+                        input=input,
+                        instructions=instructions,
+                        text_format=text_format,
+                        reasoning={"effort": "none"},
+                        max_output_tokens=512,
+                        service_tier="default",
+                        store=False,
+                        stream=False,
+                    )
+                observed = _check_response(response)
+                candidate, _ = observed
+                mismatches = _semantic_mismatches(candidate)
+                if mismatches:
+                    rejection = _VerificationError("unexpected_constraint")
+                    raise rejection
+                return response
 
-        adapter = OpenAIRegulatoryConstraintInferenceAdapter(client=client, model=_MODEL)
-        with patch.object(responses, "parse", bounded_parse):
-            async with asyncio.timeout(deadline):
-                constraints = await adapter.infer(chunks=(_CHUNK,))
+            adapter = OpenAIRegulatoryConstraintInferenceAdapter(client=client, model=_MODEL)
+            with patch.object(responses, "parse", bounded_parse):
+                async with asyncio.timeout(deadline):
+                    constraints = await adapter.infer(chunks=(_CHUNK,))
+    except Exception as exc:
+        if rejection is None or observed is None:
+            raise
+        # A cleanup exception can replace the semantic rejection during context exit.
+        closed = exc is rejection and base.is_closed() and http.is_closed and client.is_closed()
+        diagnostic = _SemanticDiagnostic(
+            mismatches=mismatches,
+            usage=observed[1],
+            attempts=request_limit.attempts,
+            cleanup="closed" if closed else "failed",
+        )
+        raise _VerificationError("unexpected_constraint", diagnostic=diagnostic) from None
 
     if not (base.is_closed() and http.is_closed and client.is_closed()):
         raise _VerificationError("client_cleanup_failed")
@@ -326,9 +390,10 @@ async def _verify(
             return await _perform(settings, transport=transport, deadline=deadline)
     except Exception as exc:
         category = _failure_category(exc)
+        diagnostic = exc.diagnostic if isinstance(exc, _VerificationError) else None
     finally:
         logging.disable(previous_log_level)
-    raise _VerificationError(category)
+    raise _VerificationError(category, diagnostic=diagnostic)
 
 
 @pytest.mark.openai_integration
@@ -339,6 +404,8 @@ async def test_live_openai_regulatory_inference(request: pytest.FixtureRequest) 
         verified = await _verify(settings)
     except _VerificationError as exc:
         failure = str(exc)
+        if exc.diagnostic is not None:
+            print(json.dumps(exc.diagnostic.report()))
     else:
         print(json.dumps(verified.report()))
     if failure is not None:
@@ -900,5 +967,241 @@ async def test_external_cancellation_closes_transport() -> None:
             task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+    assert len(transport.requests) == 1
+    assert transport.closed
+
+
+@pytest.mark.parametrize(
+    ("changes", "mismatch"),
+    [
+        ({"effective_from": "2030-01-02"}, "effective_start_mismatch"),
+        ({"effective_to": "2030-01-02"}, "unexpected_end_date"),
+        ({"minimum_value": 1}, "unexpected_minimum"),
+        ({"maximum_value": -7}, "incorrect_maximum"),
+        ({"unit": "kW"}, "incorrect_unit"),
+        ({"currency": "USD"}, "unexpected_currency"),
+        ({"constraint_id": "CM-2"}, "rule_identity_mismatch"),
+        ({"constraint_type": "minimum_bid_power"}, "constraint_type_mismatch"),
+        ({"description": "There is no maximum bid of 7 MW."}, "description_mismatch"),
+        ({"description": "Maximum accepted bid power: 7 MW."}, "description_mismatch"),
+        (
+            {"description": "The maximum accepted bid power is 7 MW, effective January 1, 2030."},
+            "description_mismatch",
+        ),
+        ({"constraint_type": "maximum_bid_power_limit"}, "constraint_type_mismatch"),
+    ],
+    ids=[
+        "effective-start",
+        "end-date",
+        "minimum",
+        "maximum",
+        "unit",
+        "currency",
+        "identity",
+        "type",
+        "description",
+        "colon-description",
+        "long-date-description",
+        "additional-type",
+    ],
+)
+async def test_semantic_diagnostic_identifies_only_the_mismatched_field(
+    changes: dict[str, object], mismatch: str
+) -> None:
+    payload = _response([_candidate(**changes)])
+    transport = _MockTransport(lambda _: httpx2.Response(200, json=payload))
+
+    with pytest.raises(_VerificationError, match="^unexpected_constraint$") as failure:
+        await _verify(_synthetic_settings(), transport=transport)
+
+    diagnostic = failure.value.diagnostic
+    assert diagnostic is not None
+    assert diagnostic.report() == {
+        "model": _MODEL,
+        "requests_attempted": 1,
+        "completion": "completed",
+        "semantic_validation": "failed",
+        "semantic_mismatches": (mismatch,),
+        "input_tokens": 90,
+        "output_tokens": 80,
+        "total_tokens": 170,
+        "evidence_validated": True,
+        "canonical_conversion": "not_reached",
+        "client_cleanup": "closed",
+    }
+    assert len(transport.requests) == 1
+    assert transport.closed
+
+
+async def test_semantic_diagnostic_reports_all_nine_mismatches_in_order() -> None:
+    candidate = _candidate(
+        description="The maximum accepted bid power is 8 MW.",
+        currency="USD",
+        constraint_type="minimum_bid_power",
+        unit="kW",
+        maximum_value=8,
+        minimum_value=1,
+        effective_to="2030-01-03",
+        constraint_id="CM-2",
+        effective_from="2030-01-02",
+    )
+    transport = _MockTransport(lambda _: httpx2.Response(200, json=_response([candidate])))
+
+    with pytest.raises(_VerificationError, match="^unexpected_constraint$") as failure:
+        await _verify(_synthetic_settings(), transport=transport)
+
+    diagnostic = failure.value.diagnostic
+    assert diagnostic is not None
+    assert diagnostic.report()["semantic_mismatches"] == (
+        "effective_start_mismatch",
+        "unexpected_end_date",
+        "unexpected_minimum",
+        "incorrect_maximum",
+        "incorrect_unit",
+        "unexpected_currency",
+        "rule_identity_mismatch",
+        "constraint_type_mismatch",
+        "description_mismatch",
+    )
+    assert len(transport.requests) == 1
+    assert transport.closed
+
+
+@pytest.mark.parametrize(
+    ("payload", "category"),
+    [
+        (_response([], content=[{"type": "refusal", "refusal": _SENTINEL}]), "response_refusal"),
+        (_response([_candidate()], status="incomplete"), "response_incomplete"),
+        ({**_response([]), "output": []}, "missing_parsed_output"),
+        (_response([_candidate(), _candidate()]), "unexpected_constraint_count"),
+        (_response([_candidate(source_document_id="unrelated")]), "unexpected_evidence"),
+        (_response([_candidate(evidence_chunk_ids=["unrelated"])]), "unexpected_evidence"),
+    ],
+)
+async def test_semantic_diagnostic_is_absent_when_an_earlier_gate_fails(
+    payload: dict[str, object], category: str
+) -> None:
+    transport = _MockTransport(lambda _: httpx2.Response(200, json=payload))
+
+    with pytest.raises(_VerificationError, match=f"^{category}$") as failure:
+        await _verify(_synthetic_settings(), transport=transport)
+
+    assert failure.value.diagnostic is None
+    assert len(transport.requests) == 1
+    assert transport.closed
+
+
+@pytest.mark.parametrize("field", ["input_tokens", "output_tokens", "total_tokens"])
+@pytest.mark.parametrize(
+    ("wire_value", "expected"),
+    [(None, None), (-1, None), (True, None), (2.5, None), (_USAGE_SENTINEL, None), (0, 0)],
+    ids=["missing", "negative", "boolean", "fractional", "string", "zero"],
+)
+async def test_semantic_diagnostic_sanitizes_each_usage_count(
+    field: str, wire_value: object, expected: int | None, recwarn: pytest.WarningsRecorder
+) -> None:
+    payload = _response([_candidate(maximum_value=8)], usage_changes={field: wire_value})
+    if wire_value is None:
+        usage = payload["usage"]
+        assert isinstance(usage, dict)
+        del usage[field]
+    transport = _MockTransport(lambda _: httpx2.Response(200, json=payload))
+
+    with pytest.raises(_VerificationError, match="^unexpected_constraint$") as failure:
+        await _verify(_synthetic_settings(), transport=transport)
+
+    diagnostic = failure.value.diagnostic
+    assert diagnostic is not None
+    report = diagnostic.report()
+    expected_counts = {"input_tokens": 90, "output_tokens": 80, "total_tokens": 170}
+    assert {name: report[name] for name in expected_counts} == {**expected_counts, field: expected}
+    assert report[field] is None or type(report[field]) is int
+    assert _USAGE_SENTINEL not in json.dumps(report) + str(failure.value)
+    assert not [
+        warning for warning in recwarn if "Pydantic serializer warnings:" in str(warning.message)
+    ]
+
+
+async def test_semantic_diagnostic_reports_missing_usage_and_failed_cleanup() -> None:
+    class FailingCleanupTransport(_MockTransport):
+        async def aclose(self) -> None:
+            await super().aclose()
+            raise RuntimeError(_SENTINEL)
+
+    payload = {**_response([_candidate(unit="kW")]), "usage": None}
+    transport = FailingCleanupTransport(lambda _: httpx2.Response(200, json=payload))
+
+    with pytest.raises(_VerificationError, match="^unexpected_constraint$") as failure:
+        await _verify(_synthetic_settings(), transport=transport)
+
+    diagnostic = failure.value.diagnostic
+    assert diagnostic is not None
+    report = diagnostic.report()
+    assert report["semantic_mismatches"] == ("incorrect_unit",)
+    assert report["client_cleanup"] == "failed"
+    assert report["requests_attempted"] == len(transport.requests) == 1
+    assert report["input_tokens"] is report["output_tokens"] is report["total_tokens"] is None
+    assert failure.value.__cause__ is None
+    assert failure.value.__context__ is None
+    assert _SENTINEL not in json.dumps(report) + str(failure.value)
+
+
+async def test_semantic_diagnostic_is_safe_at_the_pytest_failure_boundary(
+    request: pytest.FixtureRequest,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    recwarn: pytest.WarningsRecorder,
+) -> None:
+    payload = _response(
+        [_candidate(constraint_id=_SENTINEL, description=_SENTINEL, maximum_value=8)],
+        usage_changes={"output_tokens": _USAGE_SENTINEL},
+    )
+
+    def respond(_: httpx2.Request) -> httpx2.Response:
+        logging.getLogger("openai").warning("synthetic untrusted value %s", _SENTINEL)
+        return httpx2.Response(200, json=payload)
+
+    transport = _MockTransport(respond)
+    verify = _verify
+
+    async def verify_with_transport(settings: OpenAISettings) -> _Verified:
+        return await verify(settings, transport=transport)
+
+    with (
+        patch(f"{__name__}._live_settings", return_value=_synthetic_settings()),
+        patch(f"{__name__}._verify", new=verify_with_transport),
+        pytest.raises(pytest.fail.Exception, match="^unexpected_constraint$") as failure,
+    ):
+        await test_live_openai_regulatory_inference(request)
+
+    output = capsys.readouterr()
+    assert json.loads(output.out) == {
+        "model": _MODEL,
+        "requests_attempted": 1,
+        "completion": "completed",
+        "semantic_validation": "failed",
+        "semantic_mismatches": [
+            "incorrect_maximum",
+            "rule_identity_mismatch",
+            "description_mismatch",
+        ],
+        "input_tokens": 90,
+        "output_tokens": None,
+        "total_tokens": 170,
+        "evidence_validated": True,
+        "canonical_conversion": "not_reached",
+        "client_cleanup": "closed",
+    }
+    assert output.err == ""
+    assert failure.value.pytrace is False
+    assert failure.value.__cause__ is None
+    assert failure.value.__context__ is None
+    public_output = output.out + output.err + caplog.text + str(failure.value)
+    assert _SENTINEL not in public_output
+    assert _USAGE_SENTINEL not in public_output
+    assert "resp_synthetic" not in public_output
+    assert not [
+        warning for warning in recwarn if "Pydantic serializer warnings:" in str(warning.message)
+    ]
     assert len(transport.requests) == 1
     assert transport.closed

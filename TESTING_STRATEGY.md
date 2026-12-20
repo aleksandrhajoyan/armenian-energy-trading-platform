@@ -1992,7 +1992,7 @@ PowerShell regression runs passed the existing supply domain (54), application (
 
 ## Chunk 268 bounded OpenAI regulatory inference verification
 
-Chunk 268 is local, unpublished and pending Architect review. The [test module](tests/integration/infrastructure/regulatory/test_openai_regulatory_inference_live.py) invokes the published infrastructure adapter directly with one fixed fictional Cedar Market Rule CM-1 chunk. It expects one canonical `RegulatoryConstraint` for maximum accepted bid power of 7 MW effective 2030-01-01, source `synthetic-cedar-market-rule-cm1`, citing exactly `synthetic-cedar-market-rule-cm1-chunk-1` in the parsed provider candidate. The test verifies the canonical conversion against the parsed candidate after checking completion, refusal, count, meaning and evidence.
+Chunk 268 is published on `main` and `origin/main` at `fa3dabbed3ab4cfd95e8ae068a40d77bc9952309` under direct lightweight tag `chunk-268`. Its tree is `dfaac071cb9ad0828a7caa8d614777d5ce88b6f2`, its sole parent is `42147ec486a1fb3ddee66ed647944ef793455f1a` (`chunk-267`), and its subject is `test: add bounded opt-in OpenAI regulatory inference verification`. The [test module](tests/integration/infrastructure/regulatory/test_openai_regulatory_inference_live.py) invokes the published infrastructure adapter directly with one fixed fictional Cedar Market Rule CM-1 chunk. It expects one canonical `RegulatoryConstraint` for maximum accepted bid power of 7 MW effective 2030-01-01, source `synthetic-cedar-market-rule-cm1`, citing exactly `synthetic-cedar-market-rule-cm1-chunk-1` in the parsed provider candidate. The test verifies the canonical conversion against the parsed candidate after checking completion, refusal, count, meaning and evidence.
 
 Default pytest collects the offline mock-transport tests and skips the marked live case. The live gate requires the exact test node as the sole target, an explicit command-line `-m openai_integration`, and `ENERGY_RUN_OPENAI_INTEGRATION=1`. It validates the explicit `ENERGY_REGULATORY_CONSTRAINT_INFERENCE_MODEL` value before loading `ENERGY_OPENAI_API_KEY` via `load_openai_settings(env_file=None)`. Collection and ordinary runs do not load OpenAI credentials for this harness.
 
@@ -2000,7 +2000,7 @@ The test-local SDK wrapper requests only `gpt-6-luna` with reasoning effort `non
 
 Success output contains the model, request count, completion, available token counts, canonical count, validated fictional date, bound and unit, evidence result, and cleanup result. Failures emit fixed categories. The harness suppresses SDK and transport logging during inference and keeps response bodies, authorization headers, secret inputs, and exception chains out of public diagnostics.
 
-The production adapter can currently convert a parseable response marked incomplete and can accept a mismatched `source_document_id` with a valid chunk citation. The harness rejects both before conversion. Production adapter hardening remains deferred. Mock transport verifies local serialization, parsing and validation. Actual connectivity, model access, server-side schema compatibility and provider inference remain unverified.
+The production adapter can currently convert a parseable response marked incomplete and can accept a mismatched `source_document_id` with a valid chunk citation. The harness rejects both before conversion. Production adapter hardening remains deferred. Mock transport verifies local serialization, parsing and validation. The later authorized live observation is recorded with the Chunk 269 diagnostics.
 
 ### Future PowerShell invocation, separately authorized
 
@@ -2019,7 +2019,7 @@ try {
 
 ### Offline validation
 
-The test-first case used the installed SDK and mock transport with a completed-looking payload whose status was `incomplete`. It failed with `DID NOT RAISE _VerificationError` before the test-local safeguard was added. The live case has not been executed. Real OpenAI requests, credential-bearing provider calls and financial expenditure initiated by this chunk are all zero.
+The test-first case used the installed SDK and mock transport with a completed-looking payload whose status was `incomplete`. It failed with `DID NOT RAISE _VerificationError` before the test-local safeguard was added. That offline validation initiated zero real OpenAI requests, credential-bearing provider calls and spending.
 
 Focused offline validation passed 48 harness cases. The new live case skipped once in the default module run and once when selected explicitly without opt-in. The related application, provider, API, walkthrough and full-day regressions passed 1,091 tests. The complete architecture suite passed 2,006 tests. Full offline pytest passed 6,307 tests with the 38 existing integration skips, the one new OpenAI live skip, and the existing Starlette `BlockingPortal` warning.
 
@@ -2027,15 +2027,41 @@ The first guarded full run stopped two existing direct `AppSettings` validation 
 
 ### Chunk 268 R1 review corrections
 
-R1 is local, unpublished and pending Architect review. The fixture acceptance check now matches a complete, bounded positive 7 MW maximum-bid statement, accepts normalized CM-1 rule identifiers and compatible bid-limit types, and continues to require the exact synthetic source and chunk. The accepted wording includes “The maximum accepted bid power is 7 MW,” “Bids must not exceed 7 MW,” and “The maximum bid power is 7.0 MW.” These checks apply only to fictional Cedar Market Rule CM-1.
+The published R1 fixture applies the following rules. The fixture acceptance check now matches a complete, bounded positive 7 MW maximum-bid statement, accepts normalized CM-1 rule identifiers and compatible bid-limit types, and continues to require the exact synthetic source and chunk. The accepted wording includes “The maximum accepted bid power is 7 MW,” “Bids must not exceed 7 MW,” and “The maximum bid power is 7.0 MW.” These checks apply only to fictional Cedar Market Rule CM-1.
 
 Each usage field is reported only when it contains an exact nonnegative integer. Booleans, fractional values, negative values, and other malformed or missing values yield `None` for that field. Valid zero and positive counts are preserved independently. The SDK parser runs with its value-bearing Pydantic serialization warning suppressed during the call. The existing sanitized failure categories and exception handling still apply.
 
-The initial mock-transport run failed all 11 new red cases. The previous check accepted the four conflicting descriptions, `minimum_bid_power`, and rule ID `CM-2`. The installed SDK passed through the synthetic token sentinel, `-1`, `True`, `False`, and `2.5` in the tested fields. Two pre-fix Pydantic serializer warnings reported synthetic input values. The same 11 tests passed after correction. The live case has not been executed, and actual server schema acceptance remains unverified.
+The initial mock-transport run failed all 11 new red cases. The previous check accepted the four conflicting descriptions, `minimum_bid_power`, and rule ID `CM-2`. The installed SDK passed through the synthetic token sentinel, `-1`, `True`, `False`, and `2.5` in the tested fields. Two pre-fix Pydantic serializer warnings reported synthetic input values. The same 11 tests passed after correction. At the time of this offline validation, the live case had not been executed and server schema acceptance remained unverified.
 
 R1 offline validation passed 63 focused harness tests and skipped the live case both by default and when explicitly selected without opt-in. Related regressions passed 1,091 tests, and the complete architecture suite passed 2,006 tests. Full offline pytest passed 6,322 tests with the 38 existing integration skips, the one OpenAI live skip, and the existing Starlette `BlockingPortal` warning. These runs used a disposable checkout containing only the 793 candidate files, with no `.env` file and no AppSettings override. Subprocesses cleared integration flags and provider settings before collection.
 
 Ruff lint and format passed across 766 files. Strict mypy passed on 267 source files, and `uv lock --check --offline` resolved 82 packages with the lockfile bytes preserved. Markdown links and encoding and cumulative Git whitespace passed. R1 made no real OpenAI requests, credential-bearing provider calls, or expenditures.
+
+## Chunk 269 field-level OpenAI verification diagnostics
+
+Chunk 269 is local, unpublished and pending Architect review. It uses the published Chunk 268 acceptance rules for the fictional Cedar Market Rule CM-1 fixture. The approved model, one-request budget, exact evidence, existing grammar and allowlist, and canonical conversion checks retain their original behavior.
+
+### Historical live observation on published Chunk 268
+
+Alex manually executed one separately authorized OpenAI Responses API invocation requesting `gpt-6-luna`. The SDK parsed a completed response with one candidate. The exact synthetic source document and cited evidence chunk passed their checks. The harness then failed with `unexpected_constraint` before canonical conversion. Pytest reported one failure in 5.00 seconds and exit code 1. The operator reported removal of temporary settings. The exact field values, mismatch count, returned model metadata, token usage and cost remain unknown. Full live acceptance remains outstanding.
+
+### Offline diagnostic contract
+
+After the response, candidate count and exact evidence gates pass, the harness evaluates all nine semantic predicates. On rejection it keeps `unexpected_constraint` and emits a JSON report with applicable identifiers in this fixed order.
+
+1. `effective_start_mismatch`
+2. `unexpected_end_date`
+3. `unexpected_minimum`
+4. `incorrect_maximum`
+5. `incorrect_unit`
+6. `unexpected_currency`
+7. `rule_identity_mismatch`
+8. `constraint_type_mismatch`
+9. `description_mismatch`
+
+The report contains only the approved requested model, observed request attempts, completion, semantic result, ordered mismatches, sanitized token counts, evidence result, canonical status and cleanup result. Usage is captured before semantic checks and reported independently as exact nonnegative integers or JSON `null`. Earlier gates keep their own failure categories and have no semantic mismatch list. Semantic rejection reports canonical conversion as `not_reached` and records whether client cleanup completed or failed. Pytest still fails without a traceback. The report excludes provider text, candidate values, secrets and exception chains.
+
+Mock transport covers these diagnostics, including all nine simultaneous mismatches, malformed usage, cleanup failure, the pytest failure boundary and the existing negative and positive wording cases. The colon description, long-form date description and `maximum_bid_power_limit` still fail under the published fixture rules. Chunk 269 initiated zero real OpenAI requests, credential-bearing provider calls and spending.
 
 ## Planned pre-bid commercial evidence acceptance case
 
