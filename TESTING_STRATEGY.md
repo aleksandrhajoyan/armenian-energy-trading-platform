@@ -1789,13 +1789,36 @@ Before Chunk 257, regression evidence covered individual boundaries and the fixt
 
 ## Chunk 257 Chief Orchestrator offline validation
 
-Chunk 257 is local and unpublished pending Architect review. Unit tests drive the published CONTRACT gate and verify the typed invocation contract, original snapshot identity on ordinary stops, handled failures, exception propagation, preservation of diagnostics, and rejection of invalid graph results or handoff identities. Composed tests invoke the real graph and contexts through both graph adapters and use the published proposal continuation and execution service. They observe each graph and executor call, exact workflow-keyed reads among distinct records, forecast and assessment identity, and the exact returned handoff. Grouped failures terminate inside the applicable graph slice. Qualification tests evaluate evidence at the original cutoff. ADR-228's recorded empty tuple is forwarded at the proposal boundary.
+Chunk 257 was published at `e8765179b99f1520e53347314ac45fdfff8a5417` (direct lightweight tag `chunk-257`). Unit tests drive the published CONTRACT gate and verify the typed invocation contract, original snapshot identity on ordinary stops, handled failures, exception propagation, preservation of diagnostics, and rejection of invalid graph results or handoff identities. Composed tests invoke the real graph and contexts through both graph adapters and use the published proposal continuation and execution service. They observe each graph and executor call, exact workflow-keyed reads among distinct records, forecast and assessment identity, and the exact returned handoff. Grouped failures terminate inside the applicable graph slice. Qualification tests evaluate evidence at the original cutoff. ADR-228's recorded empty tuple is forwarded at the proposal boundary.
 
 Coverage lives in [agent tests](tests/unit/application/agents/test_chief_orchestrator.py), [offline composition tests](tests/unit/api/test_chief_orchestrator_offline.py), and [architecture tests](tests/architecture/test_chief_orchestrator_boundary.py).
 
 The first focused test reached the intended missing-agent import error and passed after implementation. The unchanged architecture suite reproduced exactly nine anticipated failures (1,990 passed). After the approved amendments, all nine named tests passed. Isolated source copies accepted the graph baseline and a renamed payload variable and rejected seven graph reconstruction or delegation mutations and six unauthorized read, execution, construction, or decision mutations.
 
 Final offline PowerShell runs passed 54 focused new tests, 1,199 selected regressions, 2,002 architecture tests, and 5,883 tests in the full suite. The full suite skipped 38 opt-in integration cases and reported one Starlette `BlockingPortal` deprecation warning. The runs restored and verified all 17 saved process environment settings including Qdrant settings. Ruff lint and formatting, strict mypy across 275 files, and the offline lock check passed.
+
+## Chunk 258 decision-aware Chief Orchestrator adoption
+
+Chunk 258 is local and unpublished pending Architect review. The decision-aware one-hour walkthrough calls the real agent once with the exact prepared CONTRACT snapshot, the commercial qualification at the original cutoff, and the separate operator decision. The script prepares and records Regulatory evidence once and supplies the same compiled graph to both adapters. It retains the ADR-230 legacy route, translates both handled phase failures, and renders the exact handoff. The [walkthrough tests](tests/unit/api/test_proposal_walkthrough.py) observe graph and executor counts, exact workflow-keyed evidence reads, one forecast read, and object identity across assessment, strategy, handoff, and rendering. They exercise ordinary stops, incomplete and missing evidence, rejected graph and handoff outcomes, and the approved commercial cases.
+
+The first focused test failed on zero Chief calls before implementation and passed after adoption. Before retargeting the historical spies, all four original decision-aware cases reproduced the expected empty gate call list. The forwarding spy now observes the real gate in the agent module. The corrected focused rerun passed all seven cases, including negative and absent decisions with and without coverage.
+
+Binary subprocess captures under identical offline PowerShell settings matched for stdout, stderr, and exit code across the following cases.
+
+| CLI arguments | Exit | Stdout bytes | Stderr bytes |
+| --- | --- | --- | --- |
+| Default | 0 | 190 | 0 |
+| `--show-coverage` | 0 | 473 | 0 |
+| `--decision-aware positive` | 0 | 241 | 0 |
+| `--decision-aware positive --show-coverage` | 0 | 524 | 0 |
+| `--decision-aware negative` | 0 | 52 | 0 |
+| `--decision-aware negative --show-coverage` | 0 | 52 | 0 |
+| `--decision-aware` | 0 | 53 | 0 |
+| `--decision-aware --show-coverage` | 0 | 53 | 0 |
+
+Placing `--show-coverage` before each of the three decision-aware forms produced the same bytes and status. The invalid cases `--decision-aware approve`, `--decision-aware absent`, `--unknown`, `--help`, and an unexpected positional argument each retained exit 2, empty stdout, and identical usage and error bytes. The initial sandboxed capture was blocked loading NumPy's installed DLL. The authorized local rerun captured the baseline before implementation.
+
+Offline checks passed 30 focused decision-aware tests, all 54 walkthrough tests, 33 Chief unit tests, 18 Chief offline composition tests, 22 pricing and CONTRACT tests, 68 graph and forecasting tests, 23 proposal tests, 11 separate full-day forecast tests, and all 2,002 architecture tests. The full suite passed 5,906 tests with 38 live-integration opt-in skips and one Starlette `BlockingPortal` deprecation warning. An initial expanded walkthrough test exceeded Python's static nesting limit for context managers. The completed suite passed after the forwarding spies moved to an `ExitStack`. Ruff lint and format checks passed with 759 files already formatted. Strict mypy passed across 266 source files after the spies used explicit imports and unpacked the recorded arguments. The offline lock check resolved 82 packages and both Git whitespace checks passed. PowerShell restored and verified all 17 saved process settings including Qdrant and restored the console encoding.
 
 ## Planned pre-bid commercial evidence acceptance case
 

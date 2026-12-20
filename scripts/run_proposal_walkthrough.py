@@ -24,6 +24,10 @@ from energy_trading.api.composition.regulatory_intelligence import (
 from energy_trading.api.composition.trading_strategy_proposal_handoff_stack import (
     build_trading_strategy_proposal_handoff_service,
 )
+from energy_trading.application.agents.chief_orchestrator import (
+    ChiefOrchestratorAgent,
+    ChiefOrchestratorRequest,
+)
 from energy_trading.application.agents.generation_availability import (
     GenerationAvailabilityRequest,
     GenerationAvailabilityResult,
@@ -69,7 +73,6 @@ from energy_trading.application.orchestration import (
 )
 from energy_trading.application.orchestration.contract_completion import (
     ContractCompletionDecision,
-    continue_to_ingestion,
 )
 from energy_trading.application.orchestration.forecasting_initial_attempt_number_source import (
     InitialForecastingAttemptNumberSource,
@@ -77,7 +80,10 @@ from energy_trading.application.orchestration.forecasting_initial_attempt_number
 from energy_trading.application.orchestration.forecasting_initial_failure_policy import (
     InitialForecastingFailurePolicy,
 )
-from energy_trading.application.orchestration.graph import run_ingestion_graph
+from energy_trading.application.orchestration.graph import (
+    run_forecasting_graph,
+    run_ingestion_graph,
+)
 from energy_trading.application.orchestration.risk_and_bid_proposal_continuation import (
     continue_to_proposals,
 )
@@ -486,6 +492,30 @@ async def run_proposal_walkthrough(
     return handoff
 
 
+def _build_proposal_execution(
+    *,
+    forecast_context: InMemoryForecastingReadAfterWriteContext,
+    position: _SyntheticPosition,
+    strategy_position: _SyntheticPosition | None,
+    purchase_cap: _SyntheticPurchaseCap | None,
+    observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None,
+) -> RiskAndBidProposalExecutionService:
+    assessment_port = _FixtureAssessmentPort(position=position, proposal_cutoff=_PROPOSAL_CUTOFF)
+    bid_port = _FixtureBidPort(
+        strategy_position=strategy_position,
+        purchase_cap=purchase_cap,
+        proposal_cutoff=_PROPOSAL_CUTOFF,
+        observe_purchase_coverage=observe_purchase_coverage,
+    )
+    risk_service = build_portfolio_risk_execution_service(
+        forecast_reader=forecast_context, assessment_port=assessment_port
+    )
+    handoff_service = build_trading_strategy_proposal_handoff_service(bid_port=bid_port)
+    return RiskAndBidProposalExecutionService(
+        forecast_reader=forecast_context, risk_service=risk_service, handoff_service=handoff_service
+    )
+
+
 async def _execute_walkthrough(
     *,
     decision_outcome: Literal["positive", "negative", "absent"] | None,
@@ -533,10 +563,7 @@ async def _execute_walkthrough(
         ),
     )
     await regulatory_node.run(state)
-    if decision_outcome is None:
-        ingestion_payload = await graph.ainvoke(replace(state, phase=WorkflowPhase.INGESTION))
-        forecasting_state = WorkflowState(**ingestion_payload)
-    else:
+    if decision_outcome is not None:
         commercial_result = qualify_synthetic_sale(
             evidence=SyntheticSaleEvidence(
                 workflow_id=position.workflow_id,
@@ -556,14 +583,30 @@ async def _execute_walkthrough(
             if decision_outcome == "absent"
             else ContractCompletionDecision(workflow_id=workflow_id, outcome=decision_outcome)
         )
-        forecasting_state = await continue_to_ingestion(
-            state,
+        chief = ChiefOrchestratorAgent(
             regulatory_reader=regulatory_context,
-            commercial_result=commercial_result,
-            decision=decision,
+            ingestion_reader=ingestion_context,
             run_ingestion=partial(run_ingestion_graph, graph),
+            run_forecasting=partial(run_forecasting_graph, graph),
+            proposal_execution=_build_proposal_execution(
+                forecast_context=forecast_context,
+                position=position,
+                strategy_position=strategy_position,
+                purchase_cap=purchase_cap,
+                observe_purchase_coverage=observe_purchase_coverage,
+            ),
         )
-        if forecasting_state is state:
+        result = await chief.run(
+            ChiefOrchestratorRequest(
+                state=state, commercial_result=commercial_result, decision=decision
+            )
+        )
+        final = result.state
+        if result.proposal_handoff is not None:
+            if (final.phase, final.status) == (WorkflowPhase.RISK_AND_BID, WorkflowStatus.RUNNING):
+                return result.proposal_handoff
+            raise InvalidRequestError("Unexpected Chief Orchestrator result.")
+        if final is state:
             # Diagnose the gate's stop before printing an operator explanation.
             regulatory_result = await regulatory_context.get_result(workflow_id=workflow_id)
             if (
@@ -575,7 +618,18 @@ async def _execute_walkthrough(
             if decision_outcome == "positive":
                 raise InvalidRequestError("CONTRACT stopped despite a positive operator decision.")
             return None
+        if (final.phase, final.status) == (WorkflowPhase.INGESTION, WorkflowStatus.FAILED):
+            raise InvalidRequestError(
+                "Expected ingestion graph result forecasting/running, got ingestion/failed."
+            )
+        if (final.phase, final.status) == (WorkflowPhase.FORECASTING, WorkflowStatus.FAILED):
+            raise InvalidRequestError(
+                "Risk & Bid proposal continuation requires risk_and_bid phase and running status."
+            )
+        raise InvalidRequestError("Unexpected Chief Orchestrator result.")
 
+    ingestion_payload = await graph.ainvoke(replace(state, phase=WorkflowPhase.INGESTION))
+    forecasting_state = WorkflowState(**ingestion_payload)
     if (
         forecasting_state.phase is not WorkflowPhase.FORECASTING
         or forecasting_state.status is not WorkflowStatus.RUNNING
@@ -588,19 +642,12 @@ async def _execute_walkthrough(
 
     payload = await graph.ainvoke(forecasting_state)
     returned_state = WorkflowState(**payload)
-    assessment_port = _FixtureAssessmentPort(position=position, proposal_cutoff=_PROPOSAL_CUTOFF)
-    bid_port = _FixtureBidPort(
+    coordinator = _build_proposal_execution(
+        forecast_context=forecast_context,
+        position=position,
         strategy_position=strategy_position,
         purchase_cap=purchase_cap,
-        proposal_cutoff=_PROPOSAL_CUTOFF,
         observe_purchase_coverage=observe_purchase_coverage,
-    )
-    risk_service = build_portfolio_risk_execution_service(
-        forecast_reader=forecast_context, assessment_port=assessment_port
-    )
-    handoff_service = build_trading_strategy_proposal_handoff_service(bid_port=bid_port)
-    coordinator = RiskAndBidProposalExecutionService(
-        forecast_reader=forecast_context, risk_service=risk_service, handoff_service=handoff_service
     )
     return await continue_to_proposals(
         returned_state,

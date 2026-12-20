@@ -1,27 +1,50 @@
 """Exercise the standalone caller with the real steps and continuation."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
+from contextlib import ExitStack
 from dataclasses import asdict, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from runpy import run_path
+from typing import Literal
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from langgraph.graph.state import CompiledStateGraph
 from scripts.run_proposal_walkthrough import _SyntheticPurchaseCap
 
+from energy_trading.application.agents import chief_orchestrator
 from energy_trading.application.agents.base import AgentName
+from energy_trading.application.agents.chief_orchestrator import (
+    ChiefOrchestratorAgent,
+    ChiefOrchestratorRequest,
+    ChiefOrchestratorResult,
+)
 from energy_trading.application.agents.portfolio_risk import PortfolioRiskAgent
 from energy_trading.application.agents.trading_strategy import TradingStrategyAgent
-from energy_trading.application.errors import InvalidRequestError
+from energy_trading.application.errors import (
+    DependencyUnavailableError,
+    InvalidRequestError,
+    ResourceNotFoundError,
+)
 from energy_trading.application.orchestration.contract_completion import (
     ContractCompletionDecision,
     continue_to_ingestion,
 )
+from energy_trading.application.orchestration.forecasting_agent_failure import (
+    ForecastingAgentFailure,
+)
 from energy_trading.application.orchestration.forecasting_executor import (
     ParallelForecastingExecutionService,
+)
+from energy_trading.application.orchestration.forecasting_success import ForecastingSuccess
+from energy_trading.application.orchestration.graph import (
+    build_workflow_graph,
+    run_forecasting_graph,
+    run_ingestion_graph,
 )
 from energy_trading.application.orchestration.parallel_ingestion_agent_failure import (
     ParallelIngestionAgentFailure,
@@ -31,6 +54,9 @@ from energy_trading.application.orchestration.parallel_ingestion_success_read im
 )
 from energy_trading.application.orchestration.regulatory_intelligence_result_read import (
     RegulatoryIntelligenceResultReadPort,
+)
+from energy_trading.application.orchestration.regulatory_intelligence_workflow_node import (
+    RegulatoryIntelligenceWorkflowNodeAdapter,
 )
 from energy_trading.application.orchestration.risk_and_bid_proposal_continuation import (
     continue_to_proposals,
@@ -48,9 +74,20 @@ from energy_trading.application.orchestration.state import (
 )
 from energy_trading.application.ports.dam_price_forecast_model import DAMPriceForecastModelRequest
 from energy_trading.application.ports.trading_strategy_bid import TradingStrategyBidRequest
+from energy_trading.application.pricing_and_sales import qualify_synthetic_sale
 from energy_trading.domain.models.forecasting import PriceForecastPoint
-from energy_trading.domain.models.observations import ConsumptionRecord, MarketPriceRecord
-from energy_trading.domain.models.trading import BidSide, MarketBid
+from energy_trading.domain.models.observations import (
+    ConsumptionRecord,
+    GenerationAvailabilityRecord,
+    HydroRecord,
+    MarketPriceRecord,
+)
+from energy_trading.domain.models.pricing_and_sales import (
+    PricingAndSalesResult,
+    SyntheticSaleEvidence,
+)
+from energy_trading.domain.models.regulatory import RegulatoryConstraint
+from energy_trading.domain.models.trading import BidSide, MarketBid, RiskAssessment
 from energy_trading.domain.value_objects.money import EnergyPrice, MoneyAmount
 from energy_trading.infrastructure.orchestration.forecasting_read_after_write_context import (
     InMemoryForecastingReadAfterWriteContext,
@@ -64,6 +101,7 @@ from energy_trading.infrastructure.orchestration.regulatory_intelligence_context
 from energy_trading.ml.dam_price.previous_day_persistence import (
     PreviousDayPersistenceDAMPriceForecastModel,
 )
+from tests.unit.domain._factories import diagnostic
 
 _FIXTURE_PROPOSAL_LINE = (
     "Fixture proposal: SELL 5.0 MW | delivery 2026-10-01 16:00 UTC | limit 46.00 AMD/MWh"
@@ -88,10 +126,15 @@ _MATCHING_PURCHASE_CAP = _SyntheticPurchaseCap(
 def test_walkthrough_cli_displays_the_default_handoff(capsys: pytest.CaptureFixture[str]) -> None:
     script = Path(__file__).resolve().parents[3] / "scripts" / "run_proposal_walkthrough.py"
 
-    with patch("sys.argv", [str(script)]), patch("asyncio.run", wraps=asyncio.run) as run:
+    with (
+        patch("sys.argv", [str(script)]),
+        patch("asyncio.run", wraps=asyncio.run) as run,
+        patch.object(ChiefOrchestratorAgent, "run", autospec=True) as chief_run,
+    ):
         run_path(str(script), run_name="__main__")
 
     run.assert_called_once()
+    chief_run.assert_not_awaited()
     assert capsys.readouterr().out == (
         "Offline fixture workflow fixture-proposal-workflow: 1 proposal(s)\n"
         "Synthetic position margin: +6.00 AMD\n"
@@ -105,10 +148,12 @@ def test_walkthrough_cli_displays_opt_in_coverage(capsys: pytest.CaptureFixture[
     with (
         patch("sys.argv", [str(script), "--show-coverage"]),
         patch("asyncio.run", wraps=asyncio.run) as run,
+        patch.object(ChiefOrchestratorAgent, "run", autospec=True) as chief_run,
     ):
         run_path(str(script), run_name="__main__")
 
     run.assert_called_once()
+    chief_run.assert_not_awaited()
     assert capsys.readouterr().out == (
         "Offline fixture workflow fixture-proposal-workflow: 2 proposal(s)\n"
         "Synthetic position margin: +6.00 AMD\n"
@@ -116,6 +161,297 @@ def test_walkthrough_cli_displays_opt_in_coverage(capsys: pytest.CaptureFixture[
         f"{_FIXTURE_BUY_LINE}\n"
         f"{_FIXTURE_COVERAGE_LINE}\n"
     )
+
+
+def _record_async_result[**P, T](
+    operation: Callable[P, Awaitable[T]], results: list[T]
+) -> Callable[P, Awaitable[T]]:
+    async def record(*args: P.args, **kwargs: P.kwargs) -> T:
+        result = await operation(*args, **kwargs)
+        results.append(result)
+        return result
+
+    return record
+
+
+def test_decision_aware_cli_invokes_the_published_chief() -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    chief_results: list[ChiefOrchestratorResult] = []
+    ingestion_results: list[WorkflowState] = []
+    forecast_results: list[WorkflowState] = []
+    handoffs: list[RiskAndBidProposalHandoff] = []
+    assessments: list[RiskAssessment] = []
+    forecasts: list[ForecastingSuccess] = []
+    walkthrough_results: list[RiskAndBidProposalHandoff | None] = []
+    sales: list[PricingAndSalesResult | None] = []
+    decisions: list[ContractCompletionDecision] = []
+
+    def qualify(
+        *, evidence: SyntheticSaleEvidence, proposal_cutoff: datetime
+    ) -> PricingAndSalesResult | None:
+        result = qualify_synthetic_sale(evidence=evidence, proposal_cutoff=proposal_cutoff)
+        sales.append(result)
+        return result
+
+    def decide(
+        *, workflow_id: str, outcome: Literal["positive", "negative"]
+    ) -> ContractCompletionDecision:
+        decision = ContractCompletionDecision(workflow_id=workflow_id, outcome=outcome)
+        decisions.append(decision)
+        return decision
+
+    args = ["run_proposal_walkthrough.py", "--decision-aware", "positive", "--show-coverage"]
+    with ExitStack() as spies:
+        spies.enter_context(patch("sys.argv", args))
+        construct = spies.enter_context(
+            patch.object(walkthrough, "ChiefOrchestratorAgent", wraps=ChiefOrchestratorAgent)
+        )
+        qualification = spies.enter_context(
+            patch.object(walkthrough, "qualify_synthetic_sale", side_effect=qualify)
+        )
+        spies.enter_context(
+            patch.object(walkthrough, "ContractCompletionDecision", side_effect=decide)
+        )
+        compile_graph = spies.enter_context(
+            patch.object(walkthrough, "build_workflow_graph", wraps=build_workflow_graph)
+        )
+        prepare_regulatory = spies.enter_context(
+            patch.object(
+                RegulatoryIntelligenceWorkflowNodeAdapter,
+                "run",
+                autospec=True,
+                side_effect=RegulatoryIntelligenceWorkflowNodeAdapter.run,
+            )
+        )
+        record_regulatory = spies.enter_context(
+            patch.object(
+                InMemoryRegulatoryIntelligenceWorkflowContext,
+                "record_result",
+                autospec=True,
+                side_effect=InMemoryRegulatoryIntelligenceWorkflowContext.record_result,
+            )
+        )
+        read_regulatory = spies.enter_context(
+            patch.object(
+                InMemoryRegulatoryIntelligenceWorkflowContext,
+                "get_result",
+                autospec=True,
+                side_effect=InMemoryRegulatoryIntelligenceWorkflowContext.get_result,
+            )
+        )
+        chief_run = spies.enter_context(
+            patch.object(
+                ChiefOrchestratorAgent,
+                "run",
+                autospec=True,
+                side_effect=_record_async_result(ChiefOrchestratorAgent.run, chief_results),
+            )
+        )
+        ingestion_graph = spies.enter_context(
+            patch.object(
+                walkthrough,
+                "run_ingestion_graph",
+                side_effect=_record_async_result(run_ingestion_graph, ingestion_results),
+            )
+        )
+        forecasting_graph = spies.enter_context(
+            patch.object(
+                walkthrough,
+                "run_forecasting_graph",
+                side_effect=_record_async_result(run_forecasting_graph, forecast_results),
+            )
+        )
+        invoke = spies.enter_context(
+            patch.object(
+                CompiledStateGraph,
+                "ainvoke",
+                autospec=True,
+                side_effect=CompiledStateGraph.ainvoke,
+            )
+        )
+        ingestion_execute = spies.enter_context(
+            patch.object(
+                walkthrough._FixtureIngestion,
+                "execute",
+                autospec=True,
+                side_effect=walkthrough._FixtureIngestion.execute,
+            )
+        )
+        forecast_execute = spies.enter_context(
+            patch.object(
+                ParallelForecastingExecutionService,
+                "execute",
+                autospec=True,
+                side_effect=ParallelForecastingExecutionService.execute,
+            )
+        )
+        continuation = spies.enter_context(
+            patch.object(
+                chief_orchestrator,
+                "continue_to_proposals",
+                wraps=continue_to_proposals,
+            )
+        )
+        read_ingestion = spies.enter_context(
+            patch.object(
+                InMemoryParallelIngestionWorkflowContext,
+                "get_success",
+                autospec=True,
+                side_effect=InMemoryParallelIngestionWorkflowContext.get_success,
+            )
+        )
+        read_forecast = spies.enter_context(
+            patch.object(
+                InMemoryForecastingReadAfterWriteContext,
+                "get_success",
+                autospec=True,
+                side_effect=_record_async_result(
+                    InMemoryForecastingReadAfterWriteContext.get_success, forecasts
+                ),
+            )
+        )
+        write_forecast = spies.enter_context(
+            patch.object(
+                InMemoryForecastingReadAfterWriteContext,
+                "record_success",
+                autospec=True,
+                side_effect=InMemoryForecastingReadAfterWriteContext.record_success,
+            )
+        )
+        execute_proposals = spies.enter_context(
+            patch.object(
+                RiskAndBidProposalExecutionService,
+                "execute",
+                autospec=True,
+                side_effect=_record_async_result(
+                    RiskAndBidProposalExecutionService.execute, handoffs
+                ),
+            )
+        )
+        assess = spies.enter_context(
+            patch.object(
+                PortfolioRiskAgent,
+                "run",
+                autospec=True,
+                side_effect=_record_async_result(PortfolioRiskAgent.run, assessments),
+            )
+        )
+        propose = spies.enter_context(
+            patch.object(
+                TradingStrategyAgent,
+                "run",
+                autospec=True,
+                side_effect=TradingStrategyAgent.run,
+            )
+        )
+        execute_walkthrough = spies.enter_context(
+            patch.object(
+                walkthrough,
+                "_execute_walkthrough",
+                side_effect=_record_async_result(
+                    walkthrough._execute_walkthrough, walkthrough_results
+                ),
+            )
+        )
+        render = spies.enter_context(
+            patch.object(walkthrough, "_print_handoff", wraps=walkthrough._print_handoff)
+        )
+        render_coverage = spies.enter_context(
+            patch.object(
+                walkthrough,
+                "_print_purchase_coverage",
+                wraps=walkthrough._print_purchase_coverage,
+            )
+        )
+        walkthrough._main()
+
+    construct.assert_called_once()
+    compile_graph.assert_called_once()
+    prepare_regulatory.assert_awaited_once()
+    record_regulatory.assert_awaited_once()
+    qualification.assert_called_once()
+    assert qualification.call_args.kwargs["proposal_cutoff"] == datetime(
+        2026, 10, 1, 10, 30, tzinfo=UTC
+    )
+    chief_run.assert_awaited_once()
+    (chief_call,) = chief_run.await_args_list
+    (preparation_call,) = prepare_regulatory.await_args_list
+    (regulatory_write,) = record_regulatory.await_args_list
+    request: ChiefOrchestratorRequest = chief_call.args[1]
+    (sale,) = sales
+    (decision,) = decisions
+    assert request.state is preparation_call.args[1]
+    assert request.state is regulatory_write.kwargs["state"]
+    assert request.commercial_result is sale
+    assert request.decision is decision
+
+    (ingestion_state,) = ingestion_results
+    (forecast_state,) = forecast_results
+    (ingestion_call,) = ingestion_graph.await_args_list
+    (forecasting_call,) = forecasting_graph.await_args_list
+    graph, ingestion_entry = ingestion_call.args
+    assert ingestion_entry == replace(request.state, phase=WorkflowPhase.INGESTION)
+    assert forecasting_call.args[0] is graph
+    assert forecasting_call.args[1] is ingestion_state
+    for keyword, adapter in (
+        ("run_ingestion", ingestion_graph),
+        ("run_forecasting", forecasting_graph),
+    ):
+        bound = construct.call_args.kwargs[keyword]
+        assert isinstance(bound, partial)
+        assert bound.func is adapter
+        assert bound.args == (graph,)
+    first_graph_call, second_graph_call = invoke.await_args_list
+    assert first_graph_call.args[0] is second_graph_call.args[0] is graph
+    assert first_graph_call.args[1] is ingestion_entry
+    assert second_graph_call.args[1] is ingestion_state
+    ingestion_execute.assert_awaited_once()
+    forecast_execute.assert_awaited_once()
+
+    (continuation_call,) = continuation.await_args_list
+    assert continuation_call.args[0] is forecast_state
+    workflow_id = request.state.workflow_id
+    regulatory_context = regulatory_write.args[0]
+    assert construct.call_args.kwargs["regulatory_reader"] is regulatory_context
+    gate_read, proposal_read = read_regulatory.await_args_list
+    for call in (gate_read, proposal_read):
+        assert call.args[0] is regulatory_context
+        assert call.kwargs == {"workflow_id": workflow_id}
+    read_ingestion.assert_awaited_once_with(
+        construct.call_args.kwargs["ingestion_reader"], workflow_id=workflow_id
+    )
+    (forecast_write,) = write_forecast.await_args_list
+    read_forecast.assert_awaited_once_with(forecast_write.args[0], workflow_id=workflow_id)
+    (proposal_call,) = execute_proposals.await_args_list
+    assert proposal_call.args[0] is construct.call_args.kwargs["proposal_execution"]
+    (assessment_call,) = assess.await_args_list
+    (strategy_call,) = propose.await_args_list
+    risk_request = assessment_call.args[1]
+    strategy_request = strategy_call.args[1]
+    (handoff,) = handoffs
+    (result,) = chief_results
+    (forecast,) = forecasts
+    (assessment,) = assessments
+    assert forecast is forecast_write.kwargs["success"]
+    assert risk_request.forecasting_success is strategy_request.forecasting_success is forecast
+    assert handoff.forecasting_success is forecast
+    assert handoff.risk_assessment is strategy_request.risk_assessment is assessment
+    assert result.state is forecast_state
+    assert (result.state.phase, result.state.status) == (
+        WorkflowPhase.RISK_AND_BID,
+        WorkflowStatus.RUNNING,
+    )
+    assert result.proposal_handoff is handoff
+    (returned_handoff,) = walkthrough_results
+    assert returned_handoff is handoff
+    render.assert_called_once()
+    assert render.call_args.args[0] is handoff
+    render_coverage.assert_called_once()
+    observer = execute_walkthrough.call_args.kwargs["observe_purchase_coverage"]
+    (finding,) = observer.__self__
+    assert finding is not None
+    assert render_coverage.call_args.args[0] is finding
 
 
 @pytest.mark.parametrize("show_coverage", [False, True], ids=["default", "coverage"])
@@ -141,9 +477,8 @@ def test_decision_aware_cli_positive_uses_the_authorized_graph_result(
     with (
         patch("sys.argv", args),
         patch.object(
-            walkthrough,
+            chief_orchestrator,
             "continue_to_ingestion",
-            create=True,
             new_callable=AsyncMock,
             wraps=continue_to_ingestion,
         ) as gate,
@@ -160,6 +495,9 @@ def test_decision_aware_cli_positive_uses_the_authorized_graph_result(
             autospec=True,
             side_effect=walkthrough._FixtureIngestion.execute,
         ) as ingest,
+        patch.object(
+            ChiefOrchestratorAgent, "run", autospec=True, side_effect=ChiefOrchestratorAgent.run
+        ) as chief_run,
     ):
         walkthrough._main()
 
@@ -171,6 +509,12 @@ def test_decision_aware_cli_positive_uses_the_authorized_graph_result(
         workflow_id=contract_state.workflow_id, outcome="positive"
     )
     commercial_result = gate_call.kwargs["commercial_result"]
+    chief_run.assert_awaited_once()
+    (chief_call,) = chief_run.await_args_list
+    request = chief_call.args[1]
+    assert request.state is contract_state
+    assert request.commercial_result is commercial_result
+    assert request.decision is gate_call.kwargs["decision"]
     assert commercial_result.workflow_id == contract_state.workflow_id
     assert commercial_result.source_reference == "fixture-sale-obligation"
     assert commercial_result.committed_mwh == 2
@@ -196,6 +540,7 @@ def test_decision_aware_cli_positive_uses_the_authorized_graph_result(
     assert capsys.readouterr().out == expected
 
 
+@pytest.mark.parametrize("show_coverage", [False, True], ids=["default", "coverage"])
 @pytest.mark.parametrize(
     ("outcome", "expected"),
     [
@@ -205,19 +550,21 @@ def test_decision_aware_cli_positive_uses_the_authorized_graph_result(
     ids=["negative", "absent"],
 )
 def test_decision_aware_cli_explains_stop_before_ingestion(
-    outcome: str | None, expected: str, capsys: pytest.CaptureFixture[str]
+    outcome: str | None, expected: str, show_coverage: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from scripts import run_proposal_walkthrough as walkthrough
 
-    args = ["run_proposal_walkthrough.py", "--show-coverage", "--decision-aware"]
+    args = ["run_proposal_walkthrough.py"]
+    if show_coverage:
+        args.append("--show-coverage")
+    args.append("--decision-aware")
     if outcome is not None:
         args.append(outcome)
     with (
         patch("sys.argv", args),
         patch.object(
-            walkthrough,
+            chief_orchestrator,
             "continue_to_ingestion",
-            create=True,
             new_callable=AsyncMock,
             wraps=continue_to_ingestion,
         ) as gate,
@@ -225,6 +572,10 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
         patch.object(walkthrough._FixtureIngestion, "execute", autospec=True) as ingest,
         patch.object(PortfolioRiskAgent, "run", autospec=True) as assess,
         patch.object(TradingStrategyAgent, "run", autospec=True) as propose,
+        patch.object(walkthrough._FixtureBidPort, "propose_bids", autospec=True) as bid_port,
+        patch.object(
+            ChiefOrchestratorAgent, "run", autospec=True, side_effect=ChiefOrchestratorAgent.run
+        ) as chief_run,
         patch.object(walkthrough, "_print_handoff", autospec=True) as render,
         patch.object(walkthrough, "_print_purchase_coverage", autospec=True) as render_coverage,
     ):
@@ -232,6 +583,12 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
 
     (gate_call,) = gate.await_args_list
     decision = gate_call.kwargs["decision"]
+    chief_run.assert_awaited_once()
+    (chief_call,) = chief_run.await_args_list
+    request = chief_call.args[1]
+    assert request.state is gate_call.args[0]
+    assert request.commercial_result is gate_call.kwargs["commercial_result"]
+    assert request.decision is decision
     if outcome is None:
         assert decision is None
     else:
@@ -242,6 +599,7 @@ def test_decision_aware_cli_explains_stop_before_ingestion(
     ingest.assert_not_called()
     assess.assert_not_called()
     propose.assert_not_called()
+    bid_port.assert_not_called()
     render.assert_not_called()
     render_coverage.assert_not_called()
     assert capsys.readouterr().out == expected
@@ -283,6 +641,399 @@ def test_decision_aware_cli_keeps_evidence_failure_distinct_from_refusal(
 
     graph.assert_not_called()
     assert capsys.readouterr().out == ""
+
+
+def test_decision_aware_cli_propagates_a_missing_regulatory_record(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware"]),
+        patch.object(InMemoryRegulatoryIntelligenceWorkflowContext, "record_result", autospec=True),
+        patch.object(CompiledStateGraph, "ainvoke", autospec=True) as graph,
+        pytest.raises(ResourceNotFoundError),
+    ):
+        walkthrough._main()
+
+    graph.assert_not_awaited()
+    assert capsys.readouterr().out == ""
+
+
+def test_decision_aware_cli_propagates_the_original_regulatory_read_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    error = DependencyUnavailableError("offline Regulatory read failed")
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware", "negative"]),
+        patch.object(
+            InMemoryRegulatoryIntelligenceWorkflowContext,
+            "get_result",
+            autospec=True,
+            side_effect=error,
+        ) as read,
+        patch.object(CompiledStateGraph, "ainvoke", autospec=True) as graph,
+        pytest.raises(DependencyUnavailableError) as raised,
+    ):
+        walkthrough._main()
+
+    assert raised.value is error
+    read.assert_awaited_once()
+    graph.assert_not_awaited()
+    assert capsys.readouterr().out == ""
+
+
+def test_decision_aware_cli_distinguishes_an_unexpected_positive_stop(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware", "positive"]),
+        patch.object(
+            walkthrough,
+            "ContractCompletionDecision",
+            return_value=ContractCompletionDecision(
+                workflow_id="foreign-workflow", outcome="positive"
+            ),
+        ),
+        patch.object(CompiledStateGraph, "ainvoke", autospec=True) as graph,
+        pytest.raises(InvalidRequestError) as raised,
+    ):
+        walkthrough._main()
+
+    assert raised.value.message == "CONTRACT stopped despite a positive operator decision."
+    graph.assert_not_awaited()
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    ("phase", "message"),
+    [
+        (
+            WorkflowPhase.INGESTION,
+            "Expected ingestion graph result forecasting/running, got ingestion/failed.",
+        ),
+        (
+            WorkflowPhase.FORECASTING,
+            "Risk & Bid proposal continuation requires risk_and_bid phase and running status.",
+        ),
+    ],
+)
+def test_decision_aware_cli_translates_handled_graph_failures(
+    phase: WorkflowPhase, message: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    in_ingestion = phase is WorkflowPhase.INGESTION
+    failure = (
+        ParallelIngestionAgentFailure(AgentName.MARKET_MONITORING)
+        if in_ingestion
+        else ForecastingAgentFailure(AgentName.DAM_PRICE_FORECAST)
+    )
+    failure.__cause__ = DependencyUnavailableError("fixture phase failure")
+    group = ExceptionGroup("fixture graph execution failed", [failure])
+    chief_results: list[ChiefOrchestratorResult] = []
+    with (
+        patch(
+            "sys.argv",
+            ["run_proposal_walkthrough.py", "--decision-aware", "positive", "--show-coverage"],
+        ),
+        patch.object(
+            ChiefOrchestratorAgent,
+            "run",
+            autospec=True,
+            side_effect=_record_async_result(ChiefOrchestratorAgent.run, chief_results),
+        ),
+        patch.object(
+            CompiledStateGraph,
+            "ainvoke",
+            autospec=True,
+            side_effect=CompiledStateGraph.ainvoke,
+        ) as invoke,
+        patch.object(
+            walkthrough._FixtureIngestion,
+            "execute",
+            autospec=True,
+            side_effect=group if in_ingestion else walkthrough._FixtureIngestion.execute,
+        ) as ingest,
+        patch.object(
+            ParallelForecastingExecutionService,
+            "execute",
+            autospec=True,
+            side_effect=group,
+        ) as forecast,
+        patch.object(
+            chief_orchestrator, "continue_to_proposals", wraps=continue_to_proposals
+        ) as continuation,
+        patch.object(PortfolioRiskAgent, "run", autospec=True) as assess,
+        patch.object(walkthrough._FixtureBidPort, "propose_bids", autospec=True) as strategy,
+        patch.object(walkthrough, "_print_handoff", wraps=walkthrough._print_handoff) as render,
+        patch.object(
+            walkthrough,
+            "_print_purchase_coverage",
+            wraps=walkthrough._print_purchase_coverage,
+        ) as render_coverage,
+        pytest.raises(InvalidRequestError) as raised,
+    ):
+        walkthrough._main()
+
+    assert raised.value.message == message
+    (result,) = chief_results
+    assert (result.state.phase, result.state.status) == (phase, WorkflowStatus.FAILED)
+    assert result.proposal_handoff is None
+    assert invoke.await_count == (1 if in_ingestion else 2)
+    ingest.assert_awaited_once()
+    assert forecast.await_count == (0 if in_ingestion else 1)
+    continuation.assert_not_awaited()
+    assess.assert_not_awaited()
+    strategy.assert_not_awaited()
+    render.assert_not_called()
+    render_coverage.assert_not_called()
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    ("phase", "change", "message"),
+    [
+        (
+            WorkflowPhase.INGESTION,
+            {"status": WorkflowStatus.PENDING},
+            "Unexpected ingestion graph result.",
+        ),
+        (
+            WorkflowPhase.FORECASTING,
+            {"status": WorkflowStatus.PENDING},
+            "Unexpected forecasting graph result.",
+        ),
+        (
+            WorkflowPhase.INGESTION,
+            {"correlation_id": "foreign"},
+            "The ingestion graph changed workflow identity.",
+        ),
+        (
+            WorkflowPhase.FORECASTING,
+            {"diagnostics": ()},
+            "The forecasting graph changed existing diagnostics.",
+        ),
+    ],
+)
+def test_decision_aware_cli_rejects_anomalous_graph_results(
+    phase: WorkflowPhase,
+    change: dict[str, object],
+    message: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    invoke_graph = CompiledStateGraph.ainvoke
+    prepared = replace(walkthrough._initial_workflow_state(), diagnostics=(diagnostic(),))
+
+    async def alter_result(
+        graph: CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState],
+        state: WorkflowState,
+    ) -> dict[str, object]:
+        result: dict[str, object] = await invoke_graph(graph, state)
+        if state.phase is phase:
+            return {**result, **change}
+        return result
+
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware", "positive"]),
+        patch.object(walkthrough, "_initial_workflow_state", return_value=prepared),
+        patch.object(
+            CompiledStateGraph, "ainvoke", autospec=True, side_effect=alter_result
+        ) as invoke,
+        patch.object(
+            chief_orchestrator, "continue_to_proposals", wraps=continue_to_proposals
+        ) as continuation,
+        pytest.raises(InvalidRequestError) as raised,
+    ):
+        walkthrough._main()
+
+    assert raised.value.message == message
+    assert invoke.await_count == (1 if phase is WorkflowPhase.INGESTION else 2)
+    continuation.assert_not_awaited()
+    assert capsys.readouterr().out == ""
+
+
+def test_decision_aware_cli_propagates_the_original_graph_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    error = DependencyUnavailableError("fixture ingestion unavailable")
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware", "positive"]),
+        patch.object(walkthrough._FixtureIngestion, "execute", autospec=True, side_effect=error),
+        patch.object(
+            CompiledStateGraph,
+            "ainvoke",
+            autospec=True,
+            side_effect=CompiledStateGraph.ainvoke,
+        ) as invoke,
+        patch.object(
+            chief_orchestrator, "continue_to_proposals", wraps=continue_to_proposals
+        ) as continuation,
+        pytest.raises(DependencyUnavailableError) as raised,
+    ):
+        walkthrough._main()
+
+    assert raised.value is error
+    invoke.assert_awaited_once()
+    continuation.assert_not_awaited()
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("case", ["missing-ingestion", "foreign-handoff"])
+def test_decision_aware_cli_rejects_proposal_evidence_and_identity_failures(
+    case: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    failure = ResourceNotFoundError("fixture ingestion record missing")
+    execute = RiskAndBidProposalExecutionService.execute
+
+    async def alter_handoff(
+        service: RiskAndBidProposalExecutionService,
+        *,
+        workflow_id: str,
+        portfolio_id: str,
+        delivery_date: date,
+        generation_availability: tuple[GenerationAvailabilityRecord, ...],
+        hydro_resources: tuple[HydroRecord, ...],
+        regulatory_constraints: tuple[RegulatoryConstraint, ...],
+    ) -> RiskAndBidProposalHandoff:
+        handoff = await execute(
+            service,
+            workflow_id=workflow_id,
+            portfolio_id=portfolio_id,
+            delivery_date=delivery_date,
+            generation_availability=generation_availability,
+            hydro_resources=hydro_resources,
+            regulatory_constraints=regulatory_constraints,
+        )
+        return replace(handoff, workflow_id="foreign-workflow")
+
+    with (
+        patch("sys.argv", ["run_proposal_walkthrough.py", "--decision-aware", "positive"]),
+        patch.object(
+            InMemoryParallelIngestionWorkflowContext,
+            "get_success",
+            autospec=True,
+            side_effect=failure
+            if case == "missing-ingestion"
+            else InMemoryParallelIngestionWorkflowContext.get_success,
+        ),
+        patch.object(
+            RiskAndBidProposalExecutionService, "execute", autospec=True, side_effect=alter_handoff
+        ) as proposals,
+        pytest.raises((ResourceNotFoundError, InvalidRequestError)) as raised,
+    ):
+        walkthrough._main()
+
+    if case == "missing-ingestion":
+        assert raised.value is failure
+        proposals.assert_not_awaited()
+    else:
+        assert isinstance(raised.value, InvalidRequestError)
+        assert raised.value.message == "Proposal handoff identity does not match the workflow."
+        proposals.assert_awaited_once()
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    ("forecast", "case", "margin", "cost"),
+    [
+        pytest.param("42.00", "matching", "+6.00", "88.00 AMD", id="approved-42"),
+        pytest.param("49.00", "matching", "-8.00", "88.00 AMD", id="approved-49"),
+        pytest.param("42.00", "absent", "+6.00", "undetermined", id="absent-cap"),
+        pytest.param("42.00", "mismatched", "+6.00", "undetermined", id="mismatched-cap"),
+        pytest.param("42.00", "late", "+6.00", "undetermined", id="late-cap"),
+        pytest.param("42.00", "different-cap", "+6.00", "86.00 AMD", id="outside-approved-cap"),
+        pytest.param("45.00", "matching", "0.00", "88.00 AMD", id="outside-approved-forecast"),
+        pytest.param("42.00", "foreign-position", "+6.00", None, id="nonmatching-position"),
+    ],
+)
+async def test_decision_aware_walkthrough_preserves_commercial_cases(
+    forecast: str, case: str, margin: str, cost: str | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import run_proposal_walkthrough as walkthrough
+
+    plan = walkthrough._forecasting_plan()
+    request = plan.dam_price_request
+    (observation,) = request.history
+    price = EnergyPrice(amount_per_mwh=Decimal(forecast), currency="AMD")
+    plan = replace(
+        plan,
+        dam_price_request=replace(
+            request, history=(observation.model_copy(update={"price": price}),)
+        ),
+    )
+    position = walkthrough._synthetic_position()
+    if case == "foreign-position":
+        position = replace(position, workflow_id="foreign-workflow")
+    cap = _MATCHING_PURCHASE_CAP
+    caps = {
+        "absent": None,
+        "mismatched": replace(cap, obligation_id="foreign-obligation"),
+        "late": replace(cap, first_available_at=cap.first_available_at + timedelta(seconds=1)),
+        "different-cap": replace(
+            cap, price=EnergyPrice(amount_per_mwh=Decimal("43.00"), currency="AMD")
+        ),
+    }
+    observations: list[walkthrough._PurchaseCoverageFinding | None] = []
+    with patch.object(walkthrough, "_forecasting_plan", return_value=plan):
+        handoff = await walkthrough._execute_walkthrough(
+            decision_outcome="positive",
+            strategy_position=position,
+            purchase_cap=caps.get(case, cap),
+            observe_purchase_coverage=observations.append,
+        )
+
+    assert handoff is not None
+    assert handoff.risk_assessment.expected_margin == MoneyAmount(
+        amount=Decimal(margin), currency="AMD"
+    )
+    (point,) = handoff.forecasting_success.dam_price_forecast
+    assert point.price == price
+    assert point.target_timestamp == datetime(2026, 10, 1, 16, tzinfo=UTC)
+    (finding,) = observations
+    if cost is None:
+        assert finding is None
+    else:
+        assert finding is not None
+        assert finding.obligation_id == "fixture-sale-obligation"
+        assert finding.outstanding_purchase_mwh == Decimal("2")
+        assert finding.interval_start == point.target_timestamp
+        assert finding.interval_end == datetime(2026, 10, 1, 17, tzinfo=UTC)
+        if cost == "undetermined":
+            assert finding.purchase_ceiling is None
+        else:
+            cap_used = caps.get(case, cap)
+            assert cap_used is not None
+            assert finding.purchase_ceiling is cap_used.price
+    walkthrough._print_handoff(handoff)
+    walkthrough._print_purchase_coverage(finding)
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1:3] == [f"Synthetic position margin: {margin} AMD", _FIXTURE_PROPOSAL_LINE]
+    if case == "matching" and forecast in ("42.00", "49.00"):
+        sell, buy = handoff.bid_proposals
+        assert (sell.side, buy.side) == (BidSide.SELL, BidSide.BUY)
+        assert (sell.quantity_mw, buy.quantity_mw) == (5.0, 2.0)
+        assert buy.limit_price is cap.price
+        assert lines[3:] == [_FIXTURE_BUY_LINE, _FIXTURE_COVERAGE_LINE]
+    else:
+        (sell,) = handoff.bid_proposals
+        assert sell.side is BidSide.SELL
+        if cost is None:
+            assert lines[3:] == ["Synthetic purchase coverage: unavailable"]
+        else:
+            assert len(lines) == 4
+            assert lines[3].endswith(f" | full coverage cost at hypothetical BUY limit {cost}")
 
 
 async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_handoff() -> None:
@@ -354,9 +1105,11 @@ async def test_walkthrough_uses_its_recorded_results_and_returns_the_exact_hando
         patch.object(
             TradingStrategyAgent, "run", autospec=True, side_effect=TradingStrategyAgent.run
         ) as propose,
+        patch.object(ChiefOrchestratorAgent, "run", autospec=True) as chief_run,
     ):
         handoff = await walkthrough.run_proposal_walkthrough()
 
+    chief_run.assert_not_awaited()
     (ingestion_input, ingestion_result), (forecast_input, forecast_result) = graph_runs
     first_invoke, second_invoke = graph_invoke.await_args_list
     assert first_invoke.args[0] is second_invoke.args[0]

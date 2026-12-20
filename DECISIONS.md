@@ -3778,6 +3778,8 @@ Running `ParallelIngestionWorkflowStep.run` first and then invoking the graph on
 
 **Stops.** An ordinary negative or absent decision emits a distinct explanation and exits successfully before ingestion. Incomplete fixture evidence follows an error path, and `INGESTION/FAILED` keeps the walkthrough's existing phase/status error. Invalid decision values use the parser's usage error. This decision grants permission to enter offline ingestion only. See the [CLI and validation evidence](TESTING_STRATEGY.md#chunk-250-decision-aware-offline-walkthrough).
 
+**Chunk 258 implementation.** The decision-aware path makes one Chief Orchestrator call. The script retains the ADR-230 entry for the default CLI, coverage-only CLI, and public Python callable. It owns evidence preparation and CLI presentation, translates handled phase failures to the established errors, and lets ordinary delegated exceptions propagate. The operator's authority and the financial and evidence rules are unchanged. See the [Chunk 258 walkthrough validation](TESTING_STRATEGY.md#chunk-258-decision-aware-chief-orchestrator-adoption).
+
 ---
 
 ## ADR-251 — Synthetic full-day forecast roster and issue time
@@ -3827,7 +3829,7 @@ Published documentation-only Chunk 253 introduced the [operator command](TESTING
 
 ## ADR-256 — Chief Orchestrator owns cross-phase sequencing through application-level coordination
 
-**Status.** Alex approved this architectural decision after reviewing the five-phase orchestration inspection. Documentation-only Chunk 256 was published at `9a1944677e47693111a05908a45045f471de9212` (lightweight tag `chunk-256`). Chunk 257 is local and unpublished pending Architect review. The Chief Orchestrator Agent wiring milestone remains open.
+**Status.** Alex approved this architectural decision after reviewing the five-phase orchestration inspection. Documentation-only Chunk 256 was published at `9a1944677e47693111a05908a45045f471de9212` (lightweight tag `chunk-256`). Chunk 257 was published at `e8765179b99f1520e53347314ac45fdfff8a5417` (direct lightweight tag `chunk-257`). Chunk 258 is local and unpublished pending Architect review. The Chief Orchestrator Agent wiring milestone remains open.
 
 **Ownership and invocation.** The Chief Orchestrator Agent is the application-layer coordinator for cross-phase sequencing. It owns orchestration decisions within approved policies, workflow progression, status and diagnostic propagation, and coordination of failure handling. It delegates phase behavior to existing LangGraph executions, application continuations and phase-specific services. Successive invocations are sufficient for cross-phase orchestration. The existing terminal slices remain valid. The canonical Chief Orchestrator Agent identity and ADR-036 invocation contract remain in force. Chunk 257 implements `ChiefOrchestratorAgent` in `application/agents/chief_orchestrator.py` under the published structural contract.
 
@@ -3848,3 +3850,5 @@ Published documentation-only Chunk 253 introduced the [operator command](TESTING
 **Consequences.** The [original acceptance criteria](TESTING_STRATEGY.md#chunk-256-future-chief-orchestrator-acceptance) and [Chunk 257 evidence](TESTING_STRATEGY.md#chunk-257-chief-orchestrator-offline-validation) describe the offline behavior. This decision preserves the published phase boundaries and [ADR-255](#adr-255--close-the-fixture-driven-dam-day-walkthrough). Phase 10 stays open.
 
 **Chunk 257 implementation.** The application agent accepts a prepared CONTRACT snapshot, qualified commercial result and operator decision, with the two evidence values optional. Its frozen result retains the exact stopped or failed snapshot or the successful snapshot and exact proposal handoff. The caller supplies the existing readers and proposal service and binds each graph adapter. The adapters share one full-payload reconstruction. The agent checks phase outcomes, workflow identity, accumulated diagnostics and handoff identity while the existing gate, graph and proposal continuation enforce their respective rules.
+
+**Chunk 258 implementation.** The one-hour decision-aware walkthrough is the first executable offline caller. It supplies the existing readers and proposal execution service and binds both graph adapters to the same compiled graph. The agent sequences the approved boundaries from the exact prepared snapshot, qualified commercial result and independent decision. The script returns and renders the exact handoff.
