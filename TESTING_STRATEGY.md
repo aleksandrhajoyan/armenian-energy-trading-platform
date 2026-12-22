@@ -2523,10 +2523,18 @@ The day shows 3.625 MW and 48.00 AMD/MWh at 16:00. The separate commercial forec
 
 ## Chunk 283 — Windows launcher
 
-Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 283 was published as `c875c4f39e0a7e30932a292bb71590fd08f638ce` with direct lightweight tag `chunk-283`, tree `357ad358b43899e493baa53886e5196f145d02e2` and sole parent `516128f9c1cf71fd37d0413263f3070c8448a5ac`.
 
 Before rehearsal, verify the four approved 73-byte CSVs from the Chunk 282 visual archive's `demo/` directory in `%USERPROFILE%\AramOfflineDemo`. Keep their original bytes. Use a stable, unredirected local Windows directory outside all worktrees with hard-link support. The launcher does not check CSV content in advance. See [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) and the [operator rehearsal](PRESENTATION_NOTES.md#december-25-rehearsal).
 
 Run `.\.venv\Scripts\python.exe -B -m pytest -q tests/unit/api/test_offline_demo_launcher.py` under the guarded offline environment. [Launcher tests](tests/unit/api/test_offline_demo_launcher.py) cover headless selection, authority, lifecycle, storage, failure and opening contracts. The Windows process test compares real report bytes with a direct invocation. Repeat the report, walkthrough, full-day, Chief, graph, forecasting, adapter, commercial, architecture and full offline suites. Preserve the historical expanded mypy diagnostic multiset.
 
 Start the CMD file from another working directory. Check Tab and Space, visible focus, no default consent, scenario changes, coverage, declaration, duplicate activation and closing during a run. Verify fresh consent after each outcome. Compare all four covered scenarios, the uncovered baseline and both stops with equivalent direct CLI reports. Test missing input in isolated storage and simulate an opening failure after successful publication. Keep every prior report. Review all 24 pairs, charts, disclosures and the keyboard-expanded table in offline Chromium. Check external requests and overflow separately from Windows opening dispatch.
+
+## Chunk 284 — ARAM Editorial
+
+Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+
+Run the [report tests](tests/unit/api/test_offline_demo_report.py) under the guarded offline harness. Check evidence-based titles and headlines, zero demand, missing evidence, ineligible BUY, changed prices and margin, both stops, Decimal isolation, single acquisition and execution, and the eight no-profile SHA-256 fixtures. Change daily points and commercial input separately and compare the unaffected HTML byte for byte. Preserve chart geometry, marker counts, tied extrema and all 24 table pairs.
+
+For [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile), compare each of the [seven rehearsal cases](PRESENTATION_NOTES.md#december-25-rehearsal) against a separate CLI output in fresh local directories. Review each at 390 × 844, 1366 × 768, 1440 × 900, 1920 × 1080 and 2560 × 1600. Check keyboard focus and disclosure, reading order, axes, units, contrast, zoom, forced colors, reduced motion, browser errors and external requests. Inspect print output with backgrounds on and off and the disclosure open and closed. Keep automated evidence distinct from physical-device and assistive-technology testing.

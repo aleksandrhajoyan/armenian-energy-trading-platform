@@ -1,6 +1,7 @@
 """Exercise the offline report against the real synthetic workflows."""
 
 import asyncio
+import hashlib
 import os
 import re
 import sys
@@ -849,3 +850,198 @@ def test_reference_zero_load_chart() -> None:
     html = report._daily(fixture, day, reference=True)
     assert html.count("<td>0.0</td>") == 24
     assert html.split("</figure>")[0].count('cy="50.00000%"') == 24
+
+
+@pytest.mark.usefixtures("operator_storage")
+def test_editorial_title_uses_returned_load_and_mode(tmp_path: Path) -> None:
+    name = "scenario-0mw.csv"
+    (tmp_path / name).write_bytes(_HEADER + _ROW + b"7.0\n")
+    for mode, flags in (("Standard", []), ("Coverage requested", ["--show-coverage"])):
+        target = tmp_path / f"{mode}.html"
+        assert report.main([*_REFERENCE, *_alternative(target, name), *flags]) == 0
+        html = target.read_text(encoding="utf-8")
+        assert f"<title>ARAM · 7 MW · {mode} · 2026-10-01</title>" in html
+        assert name not in html
+
+
+@pytest.mark.usefixtures("operator_storage")
+@pytest.mark.parametrize(
+    ("mw", "headline", "signed"),
+    [
+        ("7", "Forecast demand exceeds the sale by 5 MWh.", "+5"),
+        ("3", "Forecast demand exceeds the sale by 1 MWh.", "+1"),
+        ("2", "Forecast demand matches the confirmed sale.", "0"),
+        ("0", "Forecast demand is 2 MWh below the confirmed sale.", "-2"),
+    ],
+)
+def test_editorial_interpretation(tmp_path: Path, mw: str, headline: str, signed: str) -> None:
+    (tmp_path / "private.csv").write_bytes(_HEADER + _ROW + mw.encode() + b".0\n")
+    dest = tmp_path / "report.html"
+    assert report.main([*_REFERENCE, *_alternative(dest), "--show-coverage"]) == 0
+    html = dest.read_text(encoding="utf-8")
+    assert f"<title>ARAM · {mw} MW · Coverage requested · 2026-10-01</title>" in html
+    assert headline in re.sub("<[^>]+>", "", html.split("<h1>")[1].split("</h1>")[0])
+    overview = html.split('<section aria-labelledby="daily">')[0]
+    assert f">{signed} <small>MWh" in overview and f">{mw}.0 MW</dd>" in overview
+    assert "45.00 AMD/MWh" in overview and "42.00 AMD/MWh" in overview
+    assert "+6.00 <small>AMD" in overview and "No market execution" in overview
+    assert "3.625 MW" not in overview and "48.00 AMD/MWh" not in overview
+    assert "Hypothetical coverage" in overview and "no automatic purchase" in overview
+    daily = report_section(html)
+    assert "16:00 UTC / 3.625 MW" in daily and "16:00 UTC / 48.00 AMD/MWh" in daily
+    assert "42.00 AMD/MWh" not in daily and "45.00 AMD/MWh" not in daily
+
+
+@pytest.mark.parametrize(
+    ("args", "title", "headline"),
+    [
+        (["negative"], "Ingestion declined", "The operator declined offline ingestion."),
+        ([], "Decision missing", "No operator decision was supplied."),
+    ],
+)
+def test_editorial_stop(tmp_path: Path, args: list[str], title: str, headline: str) -> None:
+    dest = tmp_path / "report.html"
+    cli = [*_REFERENCE, "--decision-aware", *args, "--show-coverage", "--output", str(dest)]
+    assert report.main(cli) == 0
+    html = dest.read_text(encoding="utf-8")
+    assert f"<title>ARAM · {title} · 2026-10-01</title>" in html
+    assert f"<h1>{headline}</h1>" in html
+    assert "16:00 UTC / 3.625 MW" in report_section(html)
+    for label in ("Commercial position", "Coverage requested", "42.00 AMD/MWh", "45.00 AMD/MWh"):
+        assert label not in html
+
+
+def test_editorial_missing_comparison_and_ineligible_buy() -> None:
+    result = walkthrough._run_scenario(
+        decision_outcome="positive", show_coverage=True, print_reconciliation=True
+    )
+    assert result.handoff is not None
+    handoff = result.handoff
+    fixture = build_reference_day_forecast_fixture()
+    day = asyncio.run(run_full_day_forecast(fixture=fixture))
+    for amount, expected in ((None, "Unavailable"), (Decimal(0), "0.00 <small>AMD")):
+        margin = handoff.risk_assessment.expected_margin
+        assert margin is not None
+        updated = None if amount is None else margin.model_copy(update={"amount": amount})
+        assessment = handoff.risk_assessment.model_copy(update={"expected_margin": updated})
+        altered = replace(
+            handoff, risk_assessment=assessment, bid_proposals=handoff.bid_proposals[:1]
+        )
+        case = replace(result, handoff=altered, reconciliation=None, coverage=None)
+        html = report._render(fixture, day, case, reference=True)
+        assert "<h1>Demand variance is undetermined.</h1>" in html
+        assert "Undetermined" in html and expected in html
+        assert "Coverage requested" in html and "No BUY proposal returned" in html
+        assert ">BUY<" not in html and "88.00 AMD" not in html
+        with localcontext() as ctx:
+            ctx.prec = 3
+            ctx.traps[Inexact] = True
+            ctx.clear_flags()
+            assert report._render(fixture, day, case, reference=True) == html
+            assert not any(ctx.flags.values())
+
+
+def test_editorial_changed_market_and_single_execution(tmp_path: Path) -> None:
+    original = walkthrough._market_snapshot
+
+    def snapshot(
+        *, workflow_id: str, request: MarketMonitoringRequest
+    ) -> walkthrough._SyntheticMarketSnapshot:
+        market = original(workflow_id=workflow_id, request=request)
+        record = market.records[0]
+        price = record.price.model_copy(update={"amount_per_mwh": Decimal("49.00")})
+        return replace(market, records=(record.model_copy(update={"price": price}),))
+
+    dest = tmp_path / "changed.html"
+    with (
+        patch.object(walkthrough, "_market_snapshot", side_effect=snapshot) as market,
+        patch.object(report, "run_full_day_forecast", wraps=run_full_day_forecast) as daily,
+        patch.object(
+            walkthrough, "_execute_walkthrough", wraps=walkthrough._execute_walkthrough
+        ) as hour,
+        patch.object(
+            ConsumptionCsvAdapter, "ingest", autospec=True, side_effect=ConsumptionCsvAdapter.ingest
+        ) as csv,
+        patch.object(
+            walkthrough._FixtureAssessmentPort,
+            "assess",
+            autospec=True,
+            side_effect=walkthrough._FixtureAssessmentPort.assess,
+        ) as assessment,
+        patch.object(walkthrough, "_coverage_terms", wraps=walkthrough._coverage_terms) as terms,
+    ):
+        args = [
+            *_REFERENCE,
+            "--decision-aware",
+            "positive",
+            "--show-coverage",
+            "--output",
+            str(dest),
+        ]
+        assert report.main(args) == 0
+    for call in (daily, hour, csv, assessment):
+        call.assert_awaited_once()
+    market.assert_called_once()
+    terms.assert_called_once()
+    html = dest.read_text(encoding="utf-8")
+    assert "49.00 AMD/MWh" in html and ">-8.00 <small>AMD" in html
+    assert "42.00 AMD/MWh" not in html and "48.00 AMD/MWh" in report_section(html)
+
+
+def test_editorial_highlights_returned_points_only_in_reference_day() -> None:
+    fixture = build_reference_day_forecast_fixture()
+    day = asyncio.run(run_full_day_forecast(fixture=fixture))
+    result = walkthrough._run_scenario(
+        decision_outcome="positive", show_coverage=True, print_reconciliation=True
+    )
+    loads, prices = day.consumer_load_forecast, day.dam_price_forecast
+    load = loads[16].model_copy(update={"value_mw": 4.125})
+    price = prices[16].price.model_copy(update={"amount_per_mwh": Decimal("47.125")})
+    changed = replace(
+        day,
+        consumer_load_forecast=(*loads[:16], load, *loads[17:]),
+        dam_price_forecast=(
+            *prices[:16],
+            prices[16].model_copy(update={"price": price}),
+            *prices[17:],
+        ),
+    )
+    original = report._render(fixture, day, result, reference=True)
+    html = report._render(fixture, changed, result, reference=True)
+    daily = report_section(html)
+    assert html.replace(daily, "") == original.replace(report_section(original), "")
+    assert "16:00 UTC / 4.125 MW" in daily and "16:00 UTC / 47.125 AMD/MWh" in daily
+    for chart in daily.split("<figure ")[1:]:
+        markers = re.findall(r"<circle [^>]+>", chart)
+        assert [i for i, m in enumerate(markers) if 'class="selected"' in m] == [16]
+        assert chart.count('class="guide"') == 1
+        assert 'class="hour">16</text>' in chart
+
+
+# SHA-256 of the eight published Chunk 281 documents, before the profile option.
+@pytest.mark.usefixtures("operator_storage")
+@pytest.mark.parametrize(
+    ("case", "digest"),
+    [
+        ("2mw", "5c12150d5b10e5caa6d098057ee6483a257823afb580dde9dbcd88e9aef08d8c"),
+        ("3mw", "7db4609911c65a20356e10b119b4694be2027b254887514251aa44e2ee99811d"),
+        ("7mw-standard", "89b87821857bd522901f25154c8f8210b1c002e4a52114be7dc6a140d94058b1"),
+        ("7mw", "0f3fc8f5f7de5e7a114b69fb4b956c38fa0ac3d9995cac128f62937987c362c4"),
+        ("missing", "0a355f197240d1090f2c75b2b72c4fc9aed0645c5b6544f07e58c7c14f4d89cf"),
+        ("negative", "e884b7e5519143e96f1730ae8080c4fe5c2d2b7e80c0d32e9b61a8a710a6288b"),
+        ("positive", "0c2e1dce05de2ace4edd96c6b0ad366890ade1b8f81992236c50176a9294feb9"),
+        ("standard", "2aedbf295ca245e94aa15d0469f2028ebf839e0dc0243c3e6993947de4d9405f"),
+    ],
+)
+def test_no_profile_historical_bytes(tmp_path: Path, case: str, digest: str) -> None:
+    dest = tmp_path / "original.html"
+    args = ["--decision-aware"]
+    if case != "missing":
+        args.append("negative" if case == "negative" else "positive")
+    if "standard" not in case:
+        args.append("--show-coverage")
+    if "mw" in case:
+        (tmp_path / "private.csv").write_bytes(_HEADER + _ROW + case[0].encode() + b".0\n")
+        args.extend(_alternative(dest)[2:-2])
+    assert report.main([*args, "--output", str(dest)]) == 0
+    assert hashlib.sha256(dest.read_bytes()).hexdigest() == digest

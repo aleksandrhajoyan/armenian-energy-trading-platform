@@ -274,9 +274,15 @@ The [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day) option cha
 
 ## Chunk 283 — Windows launcher
 
-Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 283 was published as `c875c4f39e0a7e30932a292bb71590fd08f638ce` with direct lightweight tag `chunk-283`, tree `357ad358b43899e493baa53886e5196f145d02e2` and sole parent `516128f9c1cf71fd37d0413263f3070c8448a5ac`.
 
 The [launcher](scripts/launch_offline_demo.py) under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) passes selections to the standalone report CLI. The Chief Orchestrator Agent still delegates the decision gate, ingestion, forecasting and proposal continuation. Both forecast agents retain their persistence models. No agent, authority or invocation contract changes.
+
+## Chunk 284 — ARAM Editorial
+
+Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+
+Under [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile), the [report](scripts/run_offline_demo_report.py) presents the Chief Orchestrator Agent's one-hour result separately from the independent reference day. The renderer consumes returned values only. This change adds no agent, invocation, model selection or execution authority.
 
 ## Phase mapping (reference)
 

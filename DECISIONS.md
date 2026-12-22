@@ -4251,10 +4251,20 @@ Chunks 272–281 were Architect-accepted and published together in one commit `0
 
 ## ADR-273 — Interactive Windows launcher for the standalone synthetic offline report
 
-Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 283 was published as `c875c4f39e0a7e30932a292bb71590fd08f638ce` with direct lightweight tag `chunk-283`, tree `357ad358b43899e493baa53886e5196f145d02e2` and sole parent `516128f9c1cf71fd37d0413263f3070c8448a5ac`.
 
 Alex approved a Windows presentation layer for the December partner demonstration after AramArch8 review. The [CMD wrapper](scripts/launch_offline_demo.cmd) starts the [native launcher](scripts/launch_offline_demo.py) using the locked Python 3.12 environment with Tk. Each accepted action starts the standalone report CLI once with `--daily-profile reference`. The existing workflow owns every forecast, evidence gate, assessment, hypothetical proposal, reconciliation and published HTML byte.
 
 The operator chooses a fresh positive, negative or deliberately missing decision. An untouched decision blocks execution. Only a positive choice can add hypothetical coverage and requires separate acknowledgement of synthetic availability at `2026-10-01T09:00:00Z`. That route supplies one prepared 0, 2, 3 or 7 MW sibling CSV by name. The other two routes omit both CSV options and retain independent daily output. The launcher offers no arbitrary numerical entry, path selection or CSV generation.
 
 Prepare `AramOfflineDemo` under the Windows user profile outside all worktrees on a local, unredirected volume supporting hard links. Keep the folder and files stable under operator control. The report acquires the CSV only after authorized ingestion and market checks. Path checks cannot prevent adversarial concurrent replacement. Reports retain exclusive publication and remain on disk. A successful exit and a fresh regular HTML file are required before Windows opening dispatch. Dispatch does not verify rendering. No production, procurement, trading or settlement authority follows.
+
+## ADR-274 — Editorial presentation for the reference profile
+
+Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+
+Alex approved a separate visual treatment for the optional synthetic reference day introduced by ADR-272. The seven launcher scenarios need distinguishable titles and a readable interpretation of the commercial hour. Changing all historical documents would break the established reproducibility boundary.
+
+Select the editorial layout only with `--daily-profile reference`. Those HTML bytes may change. All eight established invocations without a profile must remain byte-identical. Keep the standalone document, restrictive content security policy, inline charts and native table disclosure. Preserve ADR-271 acquisition and ADR-273 launcher behavior.
+
+Derive the headline from returned reconciliation and the title from the delivery date, decision and, on success, returned load and requested mode. Preserve the signed value separately. A request does not establish BUY eligibility. Stops show their exact explanation and the independent day without commercial results. Only the daily section may present daily values, including both highlighted 16:00 points. No additional workflow, financial calculation, execution authority or prediction claim follows. ADR-268 and ADR-269 remain prospective.

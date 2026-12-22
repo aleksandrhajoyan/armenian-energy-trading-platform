@@ -54,7 +54,13 @@ def _money(value: Decimal, *, signed: bool = False) -> str:
 
 
 def _chart(
-    key: str, title: str, unit: str, targets: tuple[datetime, ...], values: tuple[Decimal, ...]
+    key: str,
+    title: str,
+    unit: str,
+    targets: tuple[datetime, ...],
+    values: tuple[Decimal, ...],
+    *,
+    reference: bool = False,
 ) -> str:
     """Use exact ratios for coordinates. Only bounded SVG positions become floats."""
     if any(not v.is_finite() or abs(v.adjusted()) > 1000 for v in values):
@@ -74,14 +80,25 @@ def _chart(
     points = []
     dots = []
     labels = []
+    guide = ""
+    annotation = escape(unit)
     for index, (target, value) in enumerate(zip(targets, values, strict=True)):
         x = 100 * ((target - targets[0]) / (targets[-1] - targets[0]))
         y = float(100 * (Fraction(top) - Fraction(value)) / span)
         points.append(f"{x:.5f},{y:.5f}")
-        dots.append(f'<circle cx="{x:.5f}%" cy="{y:.5f}%" r="3"/>')
+        marker = 'r="3"'
+        highlighted = reference and target.hour == 16
+        if highlighted:
+            marker = 'r="5.5" class="selected"'
+            guide = f'<line class="guide" x1="{x:.5f}%" x2="{x:.5f}%" y2="100%"/>'
+            reading = _money(value) if key == "price" else str(value)
+            annotation = f"{target:%H:%M} UTC / {reading} {escape(unit)}"
+        dots.append(f'<circle cx="{x:.5f}%" cy="{y:.5f}%" {marker}/>')
         if index in (0, 4, 8, 12, 16, 20, 23):
+            accent = ' class="hour"' if highlighted else ""
             labels.append(
-                f'<text x="{x:.5f}%" y="100%" dy="23" text-anchor="middle">{target:%H}</text>'
+                f'<text x="{x:.5f}%" y="100%" dy="23" text-anchor="middle"{accent}>'
+                f"{target:%H}</text>"
             )
     ticks = []
     for i in range(5):
@@ -94,11 +111,11 @@ def _chart(
     key = escape(key)
     path = " ".join(points)
     return f"""<figure class="{key}">
-    <figcaption><i></i>{escape(title)} <span>{escape(unit)}</span></figcaption>
+    <figcaption><i></i>{escape(title)} <span>{annotation}</span></figcaption>
     <div class="plot"><svg role="img" aria-labelledby="{key}-title {key}-desc">
     <title id="{key}-title">{escape(title)} ({escape(unit)})</title>
     <desc id="{key}-desc">00–23 UTC. See the hourly table for exact values.</desc>
-    {"".join(ticks)}{"".join(labels)}
+    {"".join(ticks)}{"".join(labels)}{guide}
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%">
     <polygon points="0,100 {path} 100,100" fill="currentColor" fill-opacity=".085"/>
     <polyline points="{path}" fill="none" stroke="currentColor" stroke-width="2.5"
@@ -125,24 +142,34 @@ def _daily(
         f'<tr><th scope="row">{t:%H:%M}</th><td>{mw}</td><td>{_money(amount)}</td></tr>'
         for t, mw, amount in zip(targets, power, amounts, strict=True)
     )
-    disclosure = ""
+    caption = "Full-day market forecast · " if reference else ""
+    table = f"""<table><caption>{caption}Delivery on {targets[0]:%Y-%m-%d}</caption>
+    <thead><tr><th>Hour (UTC)</th><th>Load (MW)</th><th>DAM price (AMD/MWh)</th></tr></thead>
+    <tbody>{rows}</tbody></table>"""
     if reference:
-        disclosure = """
-    <p class="note"><b>Synthetic reference day.</b> These 24 forecasts use invented histories.
-    The one-hour scenario has separate evidence, so values at 16:00 may differ.
-    Predictive performance has not been measured.</p>"""
+        return f"""<section aria-labelledby="daily"><div class="analysis">
+    <div class="heading"><h2 id="daily">Independent reference day</h2>
+    <span>Issued {_stamp(load[0].generated_at)}</span></div>
+    <p class="intro">Synthetic reference day. The 16:00 readings use independent histories.</p>
+    {_chart("load", "Consumer load", "MW", targets, power, reference=True)}
+    {_chart("price", "Day-ahead market price", "AMD/MWh", targets, amounts, reference=True)}</div>
+    <details><summary><span>Previous-day persistence (T − 24 h) · Predictive performance
+    has not been measured.</span><strong>All 24 hourly forecasts</strong></summary>
+    {table}</details>
+    <p class="snap">Each forecast uses the observation at that hour one day earlier.
+    Synthetic histories available on {fixture.load_snapshot_available_at:%Y-%m-%d}
+    · Load {fixture.load_snapshot_available_at:%H:%M} UTC
+    · DAM price {fixture.dam_price_snapshot_available_at:%H:%M} UTC</p></section>"""
     return f"""<section aria-labelledby="daily">
     <div class="heading"><h2 id="daily">Full-day market forecast</h2>
-    <span>Issued {_stamp(load[0].generated_at)}</span></div>{disclosure}
+    <span>Issued {_stamp(load[0].generated_at)}</span></div>
     <div class="panel">
     <div class="charts">
     {_chart("load", "Consumer load forecast", "MW", targets, power)}
     {_chart("price", "Day-ahead market price forecast", "AMD/MWh", targets, amounts)}
     </div>
     <details><summary>View all 24 hourly forecasts</summary>
-    <table><caption>Delivery on {targets[0]:%Y-%m-%d}</caption>
-    <thead><tr><th>Hour (UTC)</th><th>Load (MW)</th><th>DAM price (AMD/MWh)</th></tr></thead>
-    <tbody>{rows}</tbody></table></details></div>
+    {table}</details></div>
     <p class="note"><b>Previous-day persistence (T − 24 h)</b> · Each forecast uses the observation
     at that hour one day earlier.</p>
     <p class="snap">Synthetic histories available on {fixture.load_snapshot_available_at:%Y-%m-%d}
@@ -161,6 +188,8 @@ def _metric(label: str, value: str, unit: str, tone: str = "") -> str:
 def _overview(result: walkthrough._ScenarioResult, *, reference: bool = False) -> str:
     handoff = result.handoff
     if handoff is None:
+        if reference:
+            return ""
         return f"""<section class="stop panel"><h2>One-hour walkthrough stopped</h2>
         <p>{escape(result.stop_message)}</p>
         Offline ingestion did not start. The independent full-day forecast follows.</section>"""
@@ -185,14 +214,35 @@ def _overview(result: walkthrough._ScenarioResult, *, reference: bool = False) -
     tone = (
         "loss" if margin and margin.amount < 0 else "gain" if margin and margin.amount > 0 else ""
     )
+    if reference:
+        load, price = _hourly_readings(handoff.forecasting_success)
+        contract = position.sale_price
+        rate = f"{_money(contract.amount_per_mwh)} {contract.currency}/MWh"
+        coverage = "Coverage was not requested."
+        if result.coverage_requested:
+            if any(bid.side.value == "buy" for bid in handoff.bid_proposals):
+                coverage = "Hypothetical coverage only."
+            else:
+                coverage = "Coverage requested. No BUY proposal returned."
+        return f"""<section aria-labelledby="overview">
+        <h2 id="overview">Commercial position</h2><p class="intro">Issued {issue}</p>
+        <dl class="metrics">
+        <div><dt>Average load</dt><dd>{escape(load)}</dd></div>
+        {_metric("Forecast demand", demand, "MWh" if reconciliation else "")}
+        {_metric("Confirmed sale", sale, "MWh")}
+        {_metric("Demand variance", variance, "MWh" if reconciliation else "", "variance")}
+        {_metric("Expected margin", amount, margin.currency if margin else "", tone)}
+        </dl>
+        <p>Sale of {sale} MWh at {escape(rate)}.<br>
+        Fixed purchase need of {position.outstanding_purchase_mwh} MWh
+        at the DAM forecast of {escape(price)}.</p>
+        <p class="coverage"><b>{coverage}</b><br>
+        Variance triggers no automatic purchase.</p></section>"""
     explanation = ""
     if result.declared_consumption_available_at is not None:
         explanation = """<p class="note"><b>Operator-supplied synthetic consumption CSV.</b>
         The one-hour forecast uses the selected CSV.
         The 24-hour forecast uses a separate reference dataset.</p>"""
-        if reference:
-            explanation = """<p class="note"><b>Operator-supplied synthetic consumption CSV.</b>
-            Only the one-hour forecast uses this file.</p>"""
     return f"""<section aria-labelledby="overview">
     <div class="heading"><h2 id="overview">Commercial overview</h2>
     <span>{position.interval_start:%H:%M}–{position.interval_end:%H:%M} UTC
@@ -222,28 +272,35 @@ def _proposals(handoff: RiskAndBidProposalHandoff) -> str:
     <tbody>{"".join(rows)}</tbody></table>"""
 
 
-def _position(result: walkthrough._ScenarioResult) -> str:
-    handoff = result.handoff
-    if handoff is None:
-        return ""
-    position = result.position
-    success = handoff.forecasting_success
+def _hourly_readings(success: ForecastingSuccess) -> tuple[str, str]:
     loads, prices = success.consumer_load_forecast, success.dam_price_forecast
     load = f"{loads[0].value_mw} MW" if loads else "Missing"
     price = "Missing"
     if prices:
         dam = prices[0].price
         price = f"{_money(dam.amount_per_mwh)} {dam.currency}/MWh"
+    return load, price
+
+
+def _position(result: walkthrough._ScenarioResult, *, reference: bool = False) -> str:
+    handoff = result.handoff
+    if handoff is None:
+        return ""
+    position = result.position
+    load, price = _hourly_readings(handoff.forecasting_success)
     ceiling = cost = "Not evaluated" if not result.coverage_requested else "Unavailable"
     if result.coverage is not None:
         _, _, ceiling, cost = walkthrough._coverage_terms(result.coverage)
-    terms = (
-        ("Commercial evidence cutoff", _stamp(walkthrough._PROPOSAL_CUTOFF)),
-        ("One-hour load forecast", load),
-        ("One-hour DAM forecast", price),
-        ("Outstanding purchase need", f"{position.outstanding_purchase_mwh} MWh"),
-        ("Purchase ceiling", ceiling),
-        ("Full coverage at BUY limit", cost),
+    terms = [("Commercial evidence cutoff", _stamp(walkthrough._PROPOSAL_CUTOFF))]
+    if not reference:
+        terms.append(("One-hour load forecast", load))
+    terms.extend(
+        (
+            ("One-hour DAM forecast", price),
+            ("Outstanding purchase need", f"{position.outstanding_purchase_mwh} MWh"),
+            ("Purchase ceiling", ceiling),
+            ("Full coverage at BUY limit", cost),
+        )
     )
     facts = "".join(
         f"<div><dt>{label}</dt><dd>{escape(value)}</dd></div>" for label, value in terms
@@ -253,13 +310,46 @@ def _position(result: walkthrough._ScenarioResult) -> str:
         if result.coverage_requested
         else "Coverage was not requested. A coverage BUY is not applicable."
     )
+    explanation = "The purchase need is the stipulated uncovered portion of the confirmed sale."
+    if not reference:
+        explanation += """
+    Demand variance adds no automatic purchase requirement."""
     return f"""<section class="commercial">
     <div><h2>One-hour position</h2><dl class="terms">{facts}</dl>
-    <p>The purchase need is the stipulated uncovered portion of the confirmed sale.
-    Demand variance adds no automatic purchase requirement.</p></div>
+    <p>{explanation}</p></div>
     <div>{_proposals(handoff)}
     <p>Fixture policy supplies the independent SELL and any eligible coverage BUY.
     {coverage} Expected margin is an estimate, not realized profit.</p></div></section>"""
+
+
+def _headline(result: walkthrough._ScenarioResult) -> str:
+    if result.handoff is None:
+        if result.decision == "negative":
+            return "The operator declined offline ingestion."
+        return "No operator decision was supplied."
+    if result.reconciliation is None:
+        return "Demand variance is undetermined."
+    variance = result.reconciliation.signed_variance_mwh
+    if variance.is_zero():
+        return "Forecast demand matches the confirmed sale."
+    amount = walkthrough._format_reconciliation_energy(variance.copy_abs())
+    if variance < 0:
+        return f"Forecast demand is <em>{amount} MWh</em> below the confirmed sale."
+    return f"Forecast demand exceeds the sale by <em>{amount} MWh.</em>"
+
+
+def _editorial_title(result: walkthrough._ScenarioResult) -> str:
+    if result.handoff is None:
+        scenario = "Ingestion declined" if result.decision == "negative" else "Decision missing"
+    else:
+        loads = result.handoff.forecasting_success.consumer_load_forecast
+        load = "Load unavailable"
+        if loads:
+            power = walkthrough._format_reconciliation_energy(Decimal(str(loads[0].value_mw)))
+            load = f"{power} MW"
+        mode = "Coverage requested" if result.coverage_requested else "Standard"
+        scenario = f"{load} · {mode}"
+    return f"ARAM · {scenario} · {result.position.interval_start:%Y-%m-%d}"
 
 
 def _render(
@@ -272,7 +362,13 @@ def _render(
     with localcontext(Context(prec=50)):
         daily = _daily(fixture, day, reference=reference)
         overview = _overview(result, reference=reference)
-        position = _position(result)
+        position = _position(result, reference=reference)
+        headline = _headline(result) if reference else ""
+        title = (
+            _editorial_title(result)
+            if reference
+            else f"ARAM | Offline energy report · {_TARGETS[0]:%Y-%m-%d}"
+        )
     evidence = ""
     decision = ""
     if result.handoff is not None:
@@ -289,6 +385,11 @@ def _render(
                 "The independent market snapshot was available at 09:00 UTC."
             )
         history = "The CSV adapter normalized synthetic consumption."
+        if reference and declared is not None:
+            history = (
+                "Operator-supplied synthetic consumption CSV. "
+                "Only the one-hour forecast uses this file. " + history
+            )
         forecasts = "Separate persistence forecasts feed the walkthrough."
         evidence = f"""<p><b>One-hour evidence.</b> {history}
         A fixture supplied the market observation. {availability} {forecasts}
@@ -296,19 +397,42 @@ def _render(
         A prior confirmation supplies the sale. The assessment calculates expected margin
         from fixture terms and the DAM forecast. Risk and strategy use fixtures.
         Weather and news returned no records.</p>"""
-    return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>ARAM | Offline energy report · {_TARGETS[0]:%Y-%m-%d}</title>
-<style>{_STYLE}</style></head>
-<body><header><div class="wrap mast">
+    if reference:
+        start, end = result.position.interval_start, result.position.interval_end
+        if result.handoff is None:
+            lead = f"""<p>{escape(result.stop_message)}
+            Offline ingestion did not start. The independent full-day forecast follows.</p>"""
+            context = "One-hour walkthrough stopped"
+        else:
+            context = f"Commercial hour / {start:%H:%M}–{end:%H:%M} UTC"
+            lead = """<p>Operator authorized offline ingestion. The one-hour forecast uses
+            a synthetic CSV and a separate market observation.</p>"""
+        content = f"""<div class="mast"><div class="brand">
+        <svg width="34" height="30" viewBox="0 0 40 34" aria-hidden="true">
+        <path fill="currentColor" d="M0 32 17 2h7L7 32Zm12 0 14-24 14 24h-8l-6-11-6 11Z"/></svg>
+        ARAM</div><span>Day-ahead energy report</span>
+        <time>{start:%d %b %Y}</time></div>
+        <div class="context"><b>{context}</b>
+        <strong>Synthetic offline demonstration / No market execution</strong></div>
+        <h1>{headline}</h1>{lead}</header>
+        <main><div class="spread">{overview}{daily}</div>{position}"""
+        style = _EDITORIAL_STYLE
+    else:
+        style = _STYLE
+        content = f"""<div class="wrap mast">
 <div class="brand"><svg width="40" height="34" viewBox="0 0 40 34" aria-hidden="true">
 <path fill="#41e0ca" d="M0 32 17 2h7L7 32Zm12 0 14-24 14 24h-8l-6-11-6 11Z"/></svg>
 ARAM</div><span class="product">Energy Trading Decision Support</span>
 <span class="synthetic">Synthetic offline demonstration</span></div></header>
 <main class="wrap"><div class="title"><h1>Delivery day <time>{_TARGETS[0]:%d %B %Y}</time></h1>
-{decision}</div>{overview}{daily}{position}
+{decision}</div>{overview}{daily}{position}"""
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>{escape(title)}</title>
+<style>{style}</style></head>
+<body><header>{content}
 <footer><h2>Evidence and scope</h2>{evidence}
 <p>This synthetic report separates the daily forecast from the one-hour decision.
 Only the 16:00–17:00 UTC interval is in commercial scope.
@@ -316,6 +440,168 @@ No proposals were evaluated for the other 23 intervals.
 Operator permission covers offline ingestion only. No trade submission, fill,
 clearing or settlement.
 Partner-data calibration and market validation remain pending.</p></footer></main></body></html>
+"""
+
+
+_EDITORIAL_STYLE = """
+:root{--paper:#f8f8f2;--ink:#142927;--muted:#475957;--rule:#bfcbc4;--blue:#1352bd;
+ --warn:#804700;--mono:Consolas,"Liberation Mono",monospace;--serif:"Times New Roman",Georgia,serif}
+*{box-sizing:border-box}
+body{max-width:1440px;margin:auto;padding:32px min(4.2vw,60px) 48px;background:var(--paper);
+ color:var(--ink);font:1.0625rem/1.48 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;
+ overflow-wrap:anywhere}
+p,dl,dd,figure,h1,h2{margin:0}
+p,.heading span,summary span{color:var(--muted)}
+b{color:var(--ink)}
+.mast{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding-bottom:19px;
+ border-bottom:2px solid var(--ink);font:1rem var(--mono);text-transform:uppercase;
+ letter-spacing:.06em}
+.brand,.context,.heading,figcaption,dl>div,summary{display:flex;align-items:baseline;
+ justify-content:space-between;gap:12px}
+.brand{align-items:center;justify-content:start;font:bold 1.55rem/1 "Segoe UI",Arial,sans-serif;
+ letter-spacing:.08em}
+.brand svg,.variance,em,h2,figcaption span,summary,.buy,.price{color:var(--blue)}
+time{justify-self:end}
+.context{margin-top:18px;font-size:1rem;text-wrap:balance}
+.context strong,.loss{color:var(--warn)}
+h1,.metrics div:last-child dd{font:normal clamp(2.5rem,4.45vw,4rem)/1.12 var(--serif);
+ letter-spacing:-.025em}
+h1{margin:24px 0 16px;text-wrap:balance}
+em{font-style:normal;display:inline-block;max-width:100%}
+header{border-bottom:2px solid var(--muted);padding-bottom:29px}
+header p{font-size:1.06em}
+.spread,.commercial{display:grid;grid-template-columns:36% minmax(0,1fr);margin-top:24px}
+[aria-labelledby=daily]{display:contents}
+[aria-labelledby=overview],.analysis{padding-block:6px}
+[aria-labelledby=overview]{padding-right:clamp(20px,2.6vw,38px)}
+.analysis{padding-left:clamp(24px,3vw,44px);border-left:1px solid var(--rule)}
+:only-child>.analysis{grid-column:1/-1;padding-left:0;border:0}
+h2,caption{font:normal .96rem/1.6 var(--mono);letter-spacing:.065em;text-transform:uppercase}
+.heading span,.snap,footer,summary span{font-size:1rem}
+.intro{margin:15px 0}
+dl>div{border-bottom:1px solid var(--rule);padding:10px 0}
+dd,td,tbody th,figcaption span{font:1.04rem/1.45 var(--mono);text-align:right}
+small{font-size:inherit}
+.metrics div:last-child{display:block;border:0;padding:26px 0 10px;font-size:1.12em;font-weight:700}
+.metrics div:last-child dd{text-align:left;margin-top:6px}
+.metrics div:last-child small{font:1.4rem var(--mono);letter-spacing:0;vertical-align:16%}
+.coverage{border-top:1px solid var(--rule);margin-top:20px;padding-top:14px}
+figure{margin-top:30px;display:flow-root}
+figcaption{font-size:1.2em;font-weight:700;color:var(--ink)}
+figcaption i{display:none}
+.plot{height:136px;margin:24px 18px 32px 50px}
+.plot>svg{display:block;width:100%;height:100%;overflow:visible}
+.plot text{font:15px var(--mono);fill:var(--muted)}
+.plot .hour{fill:var(--blue);font-weight:bold}
+.plot line:nth-of-type(5){stroke-dasharray:none}
+.plot line{stroke:var(--rule);stroke-dasharray:3 4}
+.plot .guide{stroke:var(--blue)}
+.plot polygon,.axis{display:none}
+.plot polyline{stroke-width:2}
+.plot circle{fill:var(--paper);stroke:currentColor;stroke-width:1.7}
+.plot circle:not(.selected){r:2.5px}
+.plot .selected{fill:var(--blue);stroke:var(--paper);stroke-width:2}
+details,.snap{grid-column:1/-1}
+details{margin-top:14px;border-block:2px solid var(--muted)}
+summary{align-items:center;cursor:pointer;padding:19px 4px 19px 0;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary strong{margin-left:auto}
+summary::after{content:"";width:9px;height:9px;flex:none;border:solid currentColor;
+ border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px)}
+details[open] summary::after{transform:rotate(225deg) translateY(-2px)}
+summary:hover strong{text-decoration:underline}
+summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.snap{margin:14px 0}
+table{border-collapse:collapse;width:100%}
+caption{text-align:left}
+th,td{padding:9px 0 9px 10px;border-bottom:1px solid var(--rule);text-align:right}
+th:first-child{padding-left:0;text-align:left}
+tbody th{font-weight:600}
+tbody tr:hover{background:#e9eee9}
+.commercial{grid-template-columns:1fr 1.25fr;gap:5vw}
+.commercial p,footer p{margin-top:14px}
+footer{border-top:2px solid var(--ink);margin-top:30px;padding-top:20px}
+@media screen and (min-width:981px){
+ footer:has(p+p){display:grid;grid-template-columns:1.45fr 1fr;column-gap:5vw}
+ footer h2{grid-column:1/-1}
+}
+@media screen and (min-width:981px) and (max-height:920px){
+ body{padding-top:22px}
+ .mast{padding-bottom:13px}
+ .context,.intro{margin-top:12px}
+ h1{margin:16px 0 10px}
+ header{padding-bottom:20px}
+ .spread{margin-top:16px}
+ dl>div{padding:9px 0}
+ .metrics div:last-child{padding-top:18px}
+ .coverage{margin-top:14px;padding-top:10px}
+ figure{margin-top:22px}
+ .plot{height:clamp(106px,14vh,128px);margin-top:18px}
+}
+@media screen and (min-width:981px) and (max-height:800px){
+ body{padding-top:16px;font-size:1rem}
+ h1{font-size:min(4.15vw,3.6rem);margin:12px 0 8px}
+ header{padding-bottom:14px}
+ .spread{margin-top:10px}
+ dl>div{padding:7px 0}
+ figure{margin-top:16px}
+ .plot{margin-top:14px}
+ .metrics div:last-child dd{font-size:3.3rem}
+}
+@media screen and (max-width:980px){
+ body{padding:20px 5vw;font-size:1rem}
+ .spread,.commercial{display:block}
+ .analysis{padding-left:0;border:0}
+ [aria-labelledby=overview]{padding:0 0 24px;border-bottom:1px solid var(--muted);
+  margin-bottom:18px}
+ .commercial>div{margin-top:28px}
+ .context,.heading,figcaption,summary{flex-wrap:wrap;gap:4px 12px}
+ summary{row-gap:12px}
+ .plot{margin-bottom:42px}
+}
+@media screen and (max-width:640px){
+ .mast{grid-template-columns:1fr auto;font-size:.9rem;padding-bottom:12px;row-gap:12px}
+ .mast span{grid-area:2/1/3/-1}
+ .brand{font-size:1.25rem;gap:7px}
+ .brand svg{width:26px}
+ .context,header p{font-size:1rem}
+ h1{font-size:clamp(2rem,9.4vw,2.7rem);margin:18px 0 12px;text-wrap:pretty}
+ header{padding-bottom:18px}
+ .metrics div:last-child dd{font-size:3.15rem}
+ .metrics div:last-child{padding-top:18px}
+ .intro{margin:9px 0}
+ .plot{margin:18px 12px 42px 38px}
+ .plot text{font-size:13px}
+ figcaption span,figcaption{display:block}
+ dd,td,tbody th,figcaption span{font-size:1rem}
+ summary strong{margin-left:0}
+ summary span{width:100%}
+ th,td,tbody th{font-size:.86rem;padding-left:5px}
+ .terms>div{display:block}
+ .terms dd{text-align:left}
+}
+@media (forced-colors:active){
+ .plot text,.plot .hour,.plot .selected{fill:CanvasText}
+ .plot line,.plot circle,.plot polyline{stroke:CanvasText}
+ .plot circle:not(.selected){fill:Canvas}
+ .plot .selected{stroke:Canvas}
+ .brand svg{color:CanvasText}
+}
+@media print{
+ @page{margin:14mm}
+ body{background:white;padding:0;font-size:10pt}
+ .mast,.snap,.heading span,h2,caption,summary span,dd,td,tbody th,figcaption span,footer,
+ .context{font-size:9pt}
+ h1,.metrics div:last-child dd{font-size:25pt}
+ .plot{height:95px}
+ .plot text{font-size:12px}
+ figure,footer,details,.commercial>div,tr,header{break-inside:avoid}
+ .commercial{display:block;break-before:page}
+ .commercial>div{margin-top:16px}
+ details::details-content{display:block;content-visibility:visible}
+ summary::after{display:none}
+ th,td{padding:3px 0}
+}
 """
 
 

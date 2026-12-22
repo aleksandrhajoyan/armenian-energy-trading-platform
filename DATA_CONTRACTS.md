@@ -1082,6 +1082,14 @@ Each aware UTC key on 2026-09-30 occurs once per series. Complete load and DAM s
 
 ## Chunk 283 — Windows launcher
 
-Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 283 was published as `c875c4f39e0a7e30932a292bb71590fd08f638ce` with direct lightweight tag `chunk-283`, tree `357ad358b43899e493baa53886e5196f145d02e2` and sole parent `516128f9c1cf71fd37d0413263f3070c8448a5ac`.
 
 Under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) the four labels select `scenario-0mw.csv`, `scenario-2mw.csv`, `scenario-3mw.csv` or `scenario-7mw.csv` in the dedicated operator directory. Each prepared file follows the [existing single-observation contract](#operator-declared-synthetic-consumption-snapshot). Labels describe expected inputs. Only the gated adapter supplies the measurement. A positive decision requires the operator's separate declaration for `2026-10-01T09:00:00Z`. Neither stopped route supplies the CSV or declaration. The independent day retains all 24 approved observations and its original issue time.
+
+## Chunk 284 — ARAM Editorial
+
+Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+
+Under [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile), only `--daily-profile reference` selects the editorial presentation. No canonical types or input contracts change. A successful title uses returned average load, standard or coverage-requested mode, and delivery date. Stopped titles distinguish decline from missing permission. A request alone establishes no BUY eligibility.
+
+Signed MWh variance compares forecast energy to the confirmed sale. An unavailable comparison stays undetermined. Neither a deficit nor excess changes the stipulated purchase need or creates a trade. The assessment supplies expected margin and the handoff supplies the actual hypothetical sides. The daily 16:00 annotations come from the same validated points as the hourly table and remain independent of the commercial CSV and price.

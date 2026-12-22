@@ -454,6 +454,12 @@ The temporary batch approval ended at Chunk 281. Normal per-chunk publication re
 
 ## Chunk 283 — Windows launcher
 
-Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 283 was published as `c875c4f39e0a7e30932a292bb71590fd08f638ce` with direct lightweight tag `chunk-283`, tree `357ad358b43899e493baa53886e5196f145d02e2` and sole parent `516128f9c1cf71fd37d0413263f3070c8448a5ac`.
 
 The Windows launcher under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) makes the accepted fixture walkthrough repeatable for the December 25 meeting. The reference day and one-hour commercial scope remain independent. Five-phase production orchestration, partner data, calibration and daily commercial decisions remain open. Custom MW entry and runtime CSV generation are deferred.
+
+## Chunk 284 — ARAM Editorial
+
+Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+
+[ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile) prepares the reference report for the December 25 demonstration. The next step is technical and visual review before any publication decision. The presentation changes no delivery milestone for the underlying platform. Partner evidence, calibration, predictive evaluation, integration and operational workflows remain open. ADR-268 and ADR-269 remain prospective.

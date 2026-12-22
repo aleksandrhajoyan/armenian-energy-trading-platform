@@ -2,13 +2,21 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 284 — ARAM Editorial
+
+Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+
+The Windows launcher already selects `--daily-profile reference`. The [editorial report](scripts/run_offline_demo_report.py) leads with the signed comparison in words, keeps the confirmed sale and stipulated purchase need distinct, and pairs two daily charts with a 24-hour table. A decline or missing decision leaves the independent day visible without a commercial result. Reports generated without a profile retain their historical bytes under [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile).
+
+The published Chunk 283 baseline was 6,866 passes, 39 skips, one existing warning and 2,009 architecture passes. See the [December 25 rehearsal](PRESENTATION_NOTES.md#december-25-rehearsal) and [review checks](TESTING_STRATEGY.md#chunk-284--aram-editorial). Publication requires separate approval.
+
 ## Chunk 283 — Windows launcher
 
-Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 283 was published as `c875c4f39e0a7e30932a292bb71590fd08f638ce` with direct lightweight tag `chunk-283`, tree `357ad358b43899e493baa53886e5196f145d02e2` and sole parent `516128f9c1cf71fd37d0413263f3070c8448a5ac`.
 
 Double-click [launch_offline_demo.cmd](scripts/launch_offline_demo.cmd) on the prepared Windows laptop. The launcher runs the existing report with the reference day, four prepared consumption choices and a fresh decision. It opens the newly published file through Windows. See the [December rehearsal](PRESENTATION_NOTES.md#december-25-rehearsal) and [validation](TESTING_STRATEGY.md#chunk-283--windows-launcher).
 
-Chunk 282's accepted offline baseline was 6,836 passed, 39 skipped, one existing Starlette warning and 2,009 architecture passes. The expanded strict mypy comparison tracks 52 historical diagnostics in four files. Publication still requires separate approval.
+Chunk 282's accepted offline baseline was 6,836 passed, 39 skipped, one existing Starlette warning and 2,009 architecture passes. The expanded strict mypy comparison tracks 52 historical diagnostics in four files.
 
 ## Chunk 282 — Synthetic reference day
 

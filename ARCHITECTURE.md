@@ -2872,8 +2872,16 @@ Under [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day), the [re
 
 ## Chunk 283 — Windows launcher
 
-Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 283 was published as `c875c4f39e0a7e30932a292bb71590fd08f638ce` with direct lightweight tag `chunk-283`, tree `357ad358b43899e493baa53886e5196f145d02e2` and sole parent `516128f9c1cf71fd37d0413263f3070c8448a5ac`.
 
 The [Windows entry point](scripts/launch_offline_demo.cmd) starts the [Tk launcher](scripts/launch_offline_demo.py) with the checkout's Python interpreter. A single child process invokes the [existing report CLI](scripts/run_offline_demo_report.py) with fixed arguments and a limited environment. Tk polls the child on its event loop. Controls prevent duplicate launches and closing waits for completion. The launcher reuses the report's Windows path checks on every route, including ordinary stops. It requests opening only after a successful exit and verification of the expected new file.
 
 Under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) the presentation layer never acquires consumption, sequences phases, calculates results or parses terminal output. The report selects ADR-272 histories. The walkthrough retains ADR-271 acquisition after the existing gates. Provider runtimes, shared contracts, graph topology and the immutable handoff are unchanged.
+
+## Chunk 284 — ARAM Editorial
+
+Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+
+[ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile) changes the reference profile's HTML inside the [existing renderer](scripts/run_offline_demo_report.py). A single document carries embedded styles, inline SVG and a native disclosure under the existing restrictive content security policy. The launcher, CLI grammar, path checks, exclusive publication and decision ordering are unchanged.
+
+The one-hour headline reads the returned reconciliation. Load, contract terms, price, expected margin and hypothetical proposals remain with the one-hour evidence. Only the daily section reads the two validated 24-point series for chart coordinates, annotations and table cells. A shared page layout introduces no join between those executions. The renderer adds no acquisition, inference, assessment or financial calculation.
