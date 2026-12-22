@@ -449,7 +449,7 @@ An applicable 43.00 AMD/MWh cap produces a known 86.00 AMD full-coverage cost an
 
 ### Planned synthetic secured supply and allocation evidence
 
-Published Chunk 264 provides the existing one-hour demand comparison display under [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation). Published Chunk 265 defines the approved evidence semantics under [ADR-261](DECISIONS.md#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence). Published Chunk 266 provides standalone source qualification. Chunk 267 is local, unpublished and pending Architect review. It resolves assertions for one independently identified source under [ADR-262](DECISIONS.md#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source). Multi-source grouping and allocation remain planned.
+Published Chunk 264 provides the existing one-hour demand comparison display under [ADR-260](DECISIONS.md#adr-260--one-hour-synthetic-forecast-energy-and-signed-demand-reconciliation). Published Chunk 265 defines the approved evidence semantics under [ADR-261](DECISIONS.md#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence). Published Chunk 266 provides standalone source qualification. Chunk 267 is published at `42147ec486a1fb3ddee66ed647944ef793455f1a` under direct lightweight tag `chunk-267`. It resolves assertions for one independently identified source under [ADR-262](DECISIONS.md#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source). Chunk 273 adds standalone resolution for a caller-declared roster. Chunk 275 adds individual allocation qualification. Chunk 276 adds single-allocation assertion resolution. Chunk 277 adds allocation roster resolution under ADR-267. ADR-268 defines future evidence policy for completeness and conservation. Executable evaluation remains deferred.
 
 | Assertion | Required associations |
 | --- | --- |
@@ -520,7 +520,7 @@ The frozen result validates status and payload consistency. Qualification establ
 
 #### Chunk 267 one-source assertion resolution
 
-Chunk 267 is local, unpublished and pending Architect review. The synchronous application resolver in `energy_trading.application.synthetic_secured_supply` has this Python signature.
+Chunk 267 is published at `42147ec486a1fb3ddee66ed647944ef793455f1a` under direct lightweight tag `chunk-267`. The synchronous application resolver in `energy_trading.application.synthetic_secured_supply` has this Python signature.
 
 ```python
 def resolve_synthetic_secured_supply(
@@ -590,7 +590,442 @@ assert resolve_synthetic_secured_supply(
 ) == SyntheticSecuredSupplyConflict(source_id="fixture-source")
 ```
 
-Replay with the original cutoff retains the original visibility boundary. A later explicitly supplied cutoff may expose additional evidence. Multi-source grouping, alias or physical overlap resolution, allocation, conservation and remaining availability are deferred. See [ADR-262](DECISIONS.md#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source) and [Chunk 267 validation](TESTING_STRATEGY.md#chunk-267-one-source-assertion-resolution).
+Replay with the original cutoff retains the original visibility boundary. A later explicitly supplied cutoff may expose additional evidence. Alias or physical overlap resolution, allocation, conservation and remaining availability are deferred. See [ADR-262](DECISIONS.md#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source) and [Chunk 267 validation](TESTING_STRATEGY.md#chunk-267-one-source-assertion-resolution).
+
+#### Chunk 273 declared source roster resolution
+
+Chunk 273 is Architect-accepted, local, and unpublished as the second chunk of batch 272–281. [ADR-263](DECISIONS.md#adr-263--resolve-a-declared-roster-of-synthetic-secured-supply-sources-without-aggregation) defines the synchronous application operation and immutable wrapper.
+
+```python
+def resolve_synthetic_secured_supply_sources(
+    *,
+    source_ids: tuple[EntityId, ...],
+    assertions: tuple[SyntheticSecuredSupplyEvidence, ...],
+    context: SyntheticSecuredSupplyContext,
+) -> tuple[SyntheticSecuredSupplySourceResolution, ...]: ...
+```
+
+Each record carries its canonical source ID and an existing `SyntheticSecuredSupplyResult` or `SyntheticSecuredSupplyConflict`. Direct construction validates the ID and outcome type and requires any conflict or qualified evidence ID to match it. Original outcome and evidence objects are preserved. The wrapper identifies unknown and ineligible outcomes that carry no qualified evidence.
+
+Both tuples, their members and the shared context are validated before resolution. IDs strip surrounding whitespace, remain case-sensitive and preserve internal whitespace. Wrong argument, container, member or outcome types raise `TypeError`. Blank identities raise canonical `ValidationError`. Duplicate canonical roster IDs, assertions for undeclared IDs and inconsistent wrapper associations raise `ValueError`. Membership applies to late and ineligible assertions. An empty roster with empty assertions yields `()`. A declared ID without visible assertions receives `unknown`.
+
+Using `source` and `context` from the preceding example:
+
+```python
+from energy_trading.application.synthetic_secured_supply import (
+    SyntheticSecuredSupplyResult,
+    resolve_synthetic_secured_supply_sources,
+)
+
+present, missing = resolve_synthetic_secured_supply_sources(
+    source_ids=("fixture-source", "expected-other"),
+    assertions=(source,),
+    context=context,
+)
+assert isinstance(present.outcome, SyntheticSecuredSupplyResult)
+assert present.outcome.qualified_source is source
+assert missing.source_id == "expected-other"
+assert missing.outcome == SyntheticSecuredSupplyResult(status="unknown", qualified_source=None)
+```
+
+Results follow the roster order and inherit the published inclusive cutoff, UTC equivalence, conflict and Decimal representative rules. Conflicts remain source-local. The roster can be partial, and outcomes establish no population completeness or independence. Shared provenance can produce separate outcomes. The operation performs no quantity arithmetic or allocation.
+
+#### Chunk 274 one-source-pair relationship evidence
+
+Chunk 274 is Architect-accepted, local, and unpublished as the third chunk of batch 272–281. [ADR-264](DECISIONS.md#adr-264--qualify-synthetic-commercial-overlap-and-physical-backing-evidence-for-one-secured-supply-source-pair) defines the domain model `SyntheticSecuredSupplyRelationshipEvidence` and standalone application qualifier.
+
+```python
+def qualify_synthetic_secured_supply_relationship(
+    *,
+    source_ids: tuple[EntityId, EntityId],
+    assertions: tuple[SyntheticSecuredSupplyRelationshipEvidence, ...],
+    context: SyntheticSecuredSupplyContext,
+) -> SyntheticSecuredSupplyRelationshipResult: ...
+```
+
+The caller declares a target pair independently. Each assertion carries its own relationship reference, the pair, supplier, portfolio, market, delivery endpoints and first availability. The pair contains two distinct canonical IDs, sorted by case-sensitive string ordering after whitespace normalization. Evidence requires at least one axis. Commercial energy can be `disjoint`, `coextensive`, `partial_overlap`, or `overlap_unspecified`. Physical backing can be `separate_resources` or `shared_resource`. `None` leaves that axis unknown. Partial overlap includes proper containment without a quantity or direction.
+
+The complete invocation is validated before visibility or scope. Wrong argument, container or member types raise `TypeError`. Invalid cardinality, canonical self-pairs and foreign assertions raise `ValueError`, including foreign assertions that are late or out of scope. Blank IDs raise canonical `ValidationError`. The original inclusive cutoff and exact commercial scope determine which assertions are compared. No visible evidence yields `unknown`, visible but entirely out-of-scope evidence yields `ineligible`, and differing visible applicable evidence yields `conflict`. Exact repeats retain an original applicable object for `qualified`. Different references or first-availability instants produce conflict even if the claims agree. Complementary declarations are not merged.
+
+The frozen result stores the canonical pair, status and optional evidence. A directly constructed qualified result requires same-pair evidence, and all other statuses forbid evidence. Direct construction does not perform temporal or scope qualification.
+
+Using `context` from the preceding examples:
+
+```python
+from energy_trading.application.synthetic_secured_supply import (
+    qualify_synthetic_secured_supply_relationship,
+)
+from energy_trading.domain.models.synthetic_secured_supply import (
+    SyntheticSecuredSupplyRelationshipEvidence,
+)
+
+overlap = SyntheticSecuredSupplyRelationshipEvidence(
+    source_ids=("fixture-source", "expected-other"),
+    relationship_reference="fixture-overlap-assertion",
+    supplier_id=context.supplier_id,
+    portfolio_id=context.portfolio_id,
+    market_id=context.market_id,
+    delivery_start=context.delivery_start,
+    delivery_end=context.delivery_end,
+    first_available_at=context.proposal_cutoff,
+    commercial_relationship="partial_overlap",
+)
+result = qualify_synthetic_secured_supply_relationship(
+    source_ids=("expected-other", "fixture-source"),
+    assertions=(overlap,),
+    context=context,
+)
+assert result.status == "qualified"
+assert result.evidence is overlap
+assert result.evidence.physical_backing_relationship is None
+
+unknown = qualify_synthetic_secured_supply_relationship(
+    source_ids=("fixture-source", "another-source"),
+    assertions=(),
+    context=context,
+)
+assert unknown.status == "unknown"
+assert unknown.evidence is None
+```
+
+Qualification supports an explicit pair relationship only. In the example, it supports partial commercial overlap and leaves physical backing unknown. It supplies no amount of overlap, transitive claim, or permission to combine energy. Future consumers must establish applicability to the exact source evidence versions they intend to use, particularly after an entitlement changes. The operation does not qualify either source, establish completeness or joint feasibility, or authorize allocations.
+
+#### Chunk 275 one explicit synthetic supply allocation claim
+
+Chunk 275 is Architect-accepted, local, and unpublished as the fourth chunk of batch 272–281. [ADR-265](DECISIONS.md#adr-265--qualify-one-explicit-synthetic-supply-allocation-against-an-independently-resolved-source-and-obligation) adds two frozen canonical models. `SyntheticOutgoingObligationEvidence` carries the original `SyntheticSaleEvidence` as `sale`, canonical `portfolio_id`, `market_id`, `consumer_id`, `sale_revision_reference`, and the association's own UTC-normalized `first_available_at`. The sale carries the workflow, seller, `SELL`, commitment, both endpoints, source record reference, kind and sale availability. In this fixture the seller represents the supplier and `sale.source_reference` identifies the obligation. A changed term in the canonical declaration changes its binding. The caller must change the revision reference when unrepresented terms such as price change. The qualifier cannot observe an unrepresented change if that reference is reused.
+
+`SyntheticSupplyAllocationEvidence` carries canonical `allocation_id` and `assertion_reference`, aware `first_available_at`, strict finite nonnegative Decimal `allocated_mwh`, and nested `source` and `obligation` values. Intrinsic validation normalizes mathematical zero to unsigned Decimal zero and retains the representation of positive Decimal quantities. Unexpected fields and naive timestamps fail validation. A structurally valid claim can fail application qualification.
+
+`qualify_synthetic_supply_allocation` validates the full invocation. It then checks visibility, resolves the independently declared source, evaluates the independent obligation at the same cutoff, checks exact fixture scope and evidence binding, and finally checks both bounds. The claim cannot replace either independent input. Source and obligation comparison uses all canonical fields, including provenance and availability. The one-hour fixture scope and exact Decimal 2 MWh obligation bound apply only to this operation.
+
+The frozen slotted result carries `status`, a `reasons` tuple, and `evidence`. `locally_admissible` carries the original claim and an empty reasons tuple. `unknown` carries exactly one of `allocation_missing`, `allocation_late`, `source_unknown`, or `obligation_missing`. `source_conflict` carries the single reason of the same name. `ineligible` carries one of `source_ineligible`, `sale_ineligible`, `obligation_association_late`, `context_out_of_scope`, `obligation_out_of_scope`, `source_binding_mismatch`, `obligation_binding_mismatch`, `source_limit_exceeded`, or `obligation_limit_exceeded`. When both limits fail, the source reason precedes the obligation reason. Only the qualifier establishes admissibility. A locally admissible claim leaves competing claims, aggregate conservation and coverage unverified.
+
+```python
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from energy_trading.application.synthetic_secured_supply import SyntheticSecuredSupplyContext
+from energy_trading.application.synthetic_supply_allocation import (
+    qualify_synthetic_supply_allocation,
+)
+from energy_trading.domain.models.pricing_and_sales import SyntheticSaleEvidence
+from energy_trading.domain.models.synthetic_secured_supply import SyntheticSecuredSupplyEvidence
+from energy_trading.domain.models.synthetic_supply_allocation import (
+    SyntheticOutgoingObligationEvidence,
+    SyntheticSupplyAllocationEvidence,
+)
+
+start = datetime(2026, 10, 1, 16, tzinfo=UTC)
+end = datetime(2026, 10, 1, 17, tzinfo=UTC)
+cutoff = datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+context = SyntheticSecuredSupplyContext(
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    delivery_start=start,
+    delivery_end=end,
+    proposal_cutoff=cutoff,
+)
+source = SyntheticSecuredSupplyEvidence(
+    source_id="example-source",
+    confirmation_reference="example-source-confirmation",
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    confirmed_mwh=Decimal("1.50"),
+    delivery_start=start,
+    delivery_end=end,
+    first_available_at=cutoff,
+    source_kind="stipulated_synthetic_confirmation",
+    entitlement_confirmed=True,
+    delivery_applicable=True,
+    deliverability_confirmed=True,
+)
+sale = SyntheticSaleEvidence(
+    workflow_id="fixture-proposal-workflow",
+    seller_id="fixture-seller",
+    direction="SELL",
+    committed_mwh=2,
+    delivery_start=start,
+    delivery_end=end,
+    source_reference="fixture-sale-obligation",
+    first_available_at=cutoff,
+    source_kind="prior_confirmation",
+)
+obligation = SyntheticOutgoingObligationEvidence(
+    sale=sale,
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    consumer_id="fixture-consumer",
+    sale_revision_reference="example-sale-revision",
+    first_available_at=cutoff,
+)
+claim = SyntheticSupplyAllocationEvidence(
+    allocation_id="example-allocation",
+    assertion_reference="example-allocation-assertion",
+    allocated_mwh=Decimal("1.00"),
+    first_available_at=cutoff,
+    source=source,
+    obligation=obligation,
+)
+result = qualify_synthetic_supply_allocation(
+    allocation=claim,
+    source_id="example-source",
+    source_assertions=(source,),
+    obligation=obligation,
+    context=context,
+)
+assert result.status == "locally_admissible"
+assert result.reasons == () and result.evidence is claim
+
+missing = qualify_synthetic_supply_allocation(
+    allocation=claim,
+    source_id="example-source",
+    source_assertions=(source,),
+    obligation=None,
+    context=context,
+)
+assert missing.status == "unknown"
+assert missing.reasons == ("obligation_missing",) and missing.evidence is None
+```
+
+#### Chunk 276 one allocation assertion resolution
+
+Chunk 276 is Architect-accepted, local, and unpublished as the fifth increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-266](DECISIONS.md#adr-266--resolve-assertions-for-one-synthetic-supply-allocation) adds a pure application operation in `energy_trading.application.synthetic_supply_allocation`.
+
+```text
+def resolve_synthetic_supply_allocation(
+    *,
+    allocation_id: EntityId,
+    assertions: tuple[SyntheticSupplyAllocationEvidence, ...],
+    proposal_cutoff: datetime,
+) -> SyntheticSupplyAllocationResolution: ...
+```
+
+The caller supplies the allocation ID and aware cutoff independently. Validate argument types, canonical ID and all tuple members before applying inclusive visibility to the outer assertion timestamps. Wrong types raise `TypeError`, blank IDs raise `ValidationError`, and a non-aware cutoff or foreign assertion ID raises `ValueError`. Replay uses the same supplied cutoff. A later cutoff can expose a new contradiction.
+
+The result is a frozen, slotted, keyword-only record of `allocation_id`, `status` and `evidence`. Empty and late-only tuples yield `unknown`. Disagreement among visible assertions yields `conflict`. Both statuses forbid evidence. Visible agreement yields `resolved` and requires original evidence with the matching canonical ID. Direct construction enforces shape and identity. Only resolution evaluates visibility and agreement, and the separate Chunk 275 qualifier owns commercial admissibility.
+
+Canonical equality includes the outer `assertion_reference`, outer first availability, allocated MWh, and all nested source, obligation and sale fields including the sale revision. A change in provenance alone conflicts. Determine the original representative among equal assertions using lowest allocated Decimal exponent, then lowest source Decimal exponent, then positive sale float zero on an otherwise equal signed-zero tie. Neither Decimal quantity is converted or rounded. Exact representation ties can return either indistinguishable original. Distinct IDs are evaluated independently. Chunk 277 composes these outcomes for a declared population. Aggregate processing remains separate.
+
+```python
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from energy_trading.application.synthetic_secured_supply import SyntheticSecuredSupplyContext
+from energy_trading.application.synthetic_supply_allocation import (
+    qualify_synthetic_supply_allocation,
+    resolve_synthetic_supply_allocation,
+)
+from energy_trading.domain.models.pricing_and_sales import SyntheticSaleEvidence
+from energy_trading.domain.models.synthetic_secured_supply import SyntheticSecuredSupplyEvidence
+from energy_trading.domain.models.synthetic_supply_allocation import (
+    SyntheticOutgoingObligationEvidence,
+    SyntheticSupplyAllocationEvidence,
+)
+
+start = datetime(2026, 10, 1, 16, tzinfo=UTC)
+end = datetime(2026, 10, 1, 17, tzinfo=UTC)
+cutoff = datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+context = SyntheticSecuredSupplyContext(
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    delivery_start=start,
+    delivery_end=end,
+    proposal_cutoff=cutoff,
+)
+source = SyntheticSecuredSupplyEvidence(
+    source_id="example-source",
+    confirmation_reference="source-confirmation",
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    confirmed_mwh=Decimal("1.50"),
+    delivery_start=start,
+    delivery_end=end,
+    first_available_at=cutoff,
+    source_kind="stipulated_synthetic_confirmation",
+    entitlement_confirmed=True,
+    delivery_applicable=True,
+    deliverability_confirmed=True,
+)
+obligation = SyntheticOutgoingObligationEvidence(
+    sale=SyntheticSaleEvidence(
+        workflow_id="fixture-proposal-workflow",
+        seller_id="fixture-seller",
+        direction="SELL",
+        committed_mwh=2,
+        delivery_start=start,
+        delivery_end=end,
+        source_reference="fixture-sale-obligation",
+        first_available_at=cutoff,
+        source_kind="prior_confirmation",
+    ),
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    consumer_id="fixture-consumer",
+    sale_revision_reference="sale-revision",
+    first_available_at=cutoff,
+)
+
+
+def assertion(reference: str, quantity: str) -> SyntheticSupplyAllocationEvidence:
+    return SyntheticSupplyAllocationEvidence(
+        allocation_id="example-allocation",
+        assertion_reference=reference,
+        allocated_mwh=Decimal(quantity),
+        first_available_at=cutoff,
+        source=source,
+        obligation=obligation,
+    )
+
+
+first = assertion("allocation-assertion", "1.0")
+preferred = assertion("allocation-assertion", "1.00")
+resolved = resolve_synthetic_supply_allocation(
+    allocation_id="example-allocation", assertions=(first, preferred), proposal_cutoff=cutoff
+)
+assert resolved.status == "resolved" and resolved.evidence is preferred
+
+conflict = resolve_synthetic_supply_allocation(
+    allocation_id="example-allocation",
+    assertions=(first, assertion("other-provenance", "1.0")),
+    proposal_cutoff=cutoff,
+)
+assert conflict.status == "conflict" and conflict.evidence is None
+
+admissibility = qualify_synthetic_supply_allocation(
+    allocation=resolved.evidence,
+    source_id="example-source",
+    source_assertions=(source,),
+    obligation=obligation,
+    context=context,
+)
+assert admissibility.status == "locally_admissible" and admissibility.evidence is preferred
+```
+
+#### Chunk 277 declared allocation roster resolution
+
+Chunk 277 is Architect-accepted, local, and unpublished as the sixth increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-267](DECISIONS.md#adr-267--resolve-a-declared-roster-of-synthetic-supply-allocation-ids) defines this pure operation in `energy_trading.application.synthetic_supply_allocation`.
+
+```text
+def resolve_synthetic_supply_allocations(
+    *,
+    allocation_ids: tuple[EntityId, ...],
+    assertions: tuple[SyntheticSupplyAllocationEvidence, ...],
+    proposal_cutoff: datetime,
+) -> tuple[SyntheticSupplyAllocationResolution, ...]: ...
+```
+
+The caller independently supplies an ordered roster and original aware cutoff. Both inputs containing members must be tuples. Canonical IDs strip surrounding whitespace and preserve case and internal whitespace. Wrong argument or member types raise `TypeError`. Blank IDs raise canonical `ValidationError`. A non-aware cutoff, duplicate canonical IDs and assertions for undeclared IDs raise `ValueError`. Membership applies even to late assertions and members after a visible contradiction. All validation precedes delegation, including cutoff validation for empty inputs.
+
+Empty inputs return `()`. Partial rosters are valid. The operation groups original assertion objects in their relative input order, including late members, and delegates each group's tuple with the original cutoff object. Each declared ID gets the exact existing Chunk 276 result, including `unknown` for empty and late-only groups. Result order follows the roster and conflicts stay local. Same-ID provenance differences, exact UTC and Decimal comparisons, representative selection, and original-cutoff replay follow ADR-266.
+
+```python
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from energy_trading.application.synthetic_supply_allocation import (
+    resolve_synthetic_supply_allocations,
+)
+from energy_trading.domain.models.pricing_and_sales import SyntheticSaleEvidence
+from energy_trading.domain.models.synthetic_secured_supply import SyntheticSecuredSupplyEvidence
+from energy_trading.domain.models.synthetic_supply_allocation import (
+    SyntheticOutgoingObligationEvidence,
+    SyntheticSupplyAllocationEvidence,
+)
+
+start = datetime(2026, 10, 1, 16, tzinfo=UTC)
+end = datetime(2026, 10, 1, 17, tzinfo=UTC)
+cutoff = datetime(2026, 10, 1, 10, 30, tzinfo=UTC)
+source = SyntheticSecuredSupplyEvidence(
+    source_id="example-source",
+    confirmation_reference="example-confirmation",
+    supplier_id="fixture-seller",
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    confirmed_mwh=Decimal("3.00"),
+    delivery_start=start,
+    delivery_end=end,
+    first_available_at=cutoff,
+    source_kind="stipulated_synthetic_confirmation",
+    entitlement_confirmed=True,
+    delivery_applicable=True,
+    deliverability_confirmed=True,
+)
+obligation = SyntheticOutgoingObligationEvidence(
+    sale=SyntheticSaleEvidence(
+        workflow_id="fixture-proposal-workflow",
+        seller_id="fixture-seller",
+        direction="SELL",
+        committed_mwh=2,
+        source_reference="fixture-sale-obligation",
+        source_kind="prior_confirmation",
+        delivery_start=start,
+        delivery_end=end,
+        first_available_at=cutoff,
+    ),
+    portfolio_id="fixture-portfolio",
+    market_id="fixture-market",
+    consumer_id="fixture-consumer",
+    sale_revision_reference="example-sale-revision",
+    first_available_at=cutoff,
+)
+
+
+def assertion(allocation_id: str, reference: str) -> SyntheticSupplyAllocationEvidence:
+    return SyntheticSupplyAllocationEvidence(
+        allocation_id=allocation_id,
+        assertion_reference=reference,
+        allocated_mwh=Decimal("1.75"),
+        first_available_at=cutoff,
+        source=source,
+        obligation=obligation,
+    )
+
+
+agreed = assertion("accepted-assertion", "reference-1")
+conflicting = assertion("disputed-assertion", "reference-1")
+repeated_with_other_provenance = assertion("disputed-assertion", "reference-2")
+results = resolve_synthetic_supply_allocations(
+    allocation_ids=("disputed-assertion", "missing-assertion", " accepted-assertion "),
+    assertions=(agreed, conflicting, repeated_with_other_provenance),
+    proposal_cutoff=cutoff,
+)
+assert tuple((result.allocation_id, result.status) for result in results) == (
+    ("disputed-assertion", "conflict"),
+    ("missing-assertion", "unknown"),
+    ("accepted-assertion", "resolved"),
+)
+assert results[2].evidence is agreed
+assert results[0].evidence is results[1].evidence is None
+```
+
+These results describe assertion agreement for the requested IDs. Shared source, obligation or provenance across IDs establishes neither aliasing nor independence. The tuple conveys no commercial qualification, claim-set completeness, aggregate conservation, coverage or remaining supply.
+
+#### Planned synthetic allocation claim-set completeness
+
+Chunk 278 is Architect-accepted, documentation-only, local, and unpublished as the seventh increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-268](DECISIONS.md#adr-268--synthetic-allocation-claim-set-completeness-and-aggregate-conservation-evidence) defines semantic evidence requirements for future evaluation of the existing one-sale fixture.
+
+| Evidence | Required meaning |
+| --- | --- |
+| Independent declaration | Identify the issuer, declaration reference or revision, first availability, stable namespace, supplier, portfolio, market, exact delivery endpoints and independently supplied original cutoff. Declare the exact population and its expected allocation identities, relevant source and obligation endpoints, explicitly empty populations and relevant competing or boundary-crossing claims. A roster or Boolean flag alone is insufficient. |
+| Applicable revisions | Bind the relevant source identity to canonical qualifying evidence and a confirmation or applicable revision, the obligation to its exact sale confirmation revision, and each allocation identity to applicable assertion evidence. Preserve quantities, timing, provenance and the revision evidence for terms outside the canonical models. |
+| Visibility and consistency | Use the original inclusive cutoff in UTC. A late declaration or a late-only expected assertion cannot establish original completeness. Missing, contradictory, unexplained, stale or mismatched evidence blocks dependent findings. Preserve the existing distinction between invalid roster input and a well-formed submission with insufficient evidence. A later evaluation establishes its own applicability. |
+| Endpoint closure | A source-side pass requires all relevant eligible outgoing allocations, including claims to other obligations or across the chosen boundary. An obligation-side pass requires all relevant eligible incoming allocations. A combined conclusion requires each boundary on which it depends. An explicitly complete empty population establishes zero allocation only within its scope. |
+| Prospective quantitative findings | With adequate closure and settled eligible membership, an exact total at or below the applicable bound can pass. A settled subset of distinct eligible claims above a fixed applicable bound establishes a violation before closure. Otherwise the evidence is insufficient. Remaining supply requires an applicable qualified source and source-side closure. Aggregation and residuals require a separate exact numerical policy. |
+
+A future evaluator can assess consistency of a caller-stipulated synthetic population. Authoritative commercial completeness, source overlap, physical backing and simultaneous deliverability require separate evidence. These requirements introduce no schema, public API, executable arithmetic or operational authority. The [prospective acceptance matrix](TESTING_STRATEGY.md#chunk-278-prospective-claim-set-and-conservation-acceptance) distinguishes current executable capabilities from later evaluation.
+
+#### Minimum declaration for one exact endpoint revision
+
+Chunk 279 is Architect-accepted, documentation-only, local and unpublished as the eighth increment of batch 272–281. Chunk 271 remains the latest confirmed published checkpoint. Chunk 277 was the latest executable increment through Chunk 279. [ADR-269](DECISIONS.md#adr-269--minimum-synthetic-allocation-completeness-declaration-for-one-exact-endpoint-revision) requires the offline caller to identify the issuer and declaration reference or revision, the namespace and fixture scope, first availability and original cutoff, and one exact source revision for outgoing uses or one exact obligation revision for incoming claims.
+
+Chunk 280 is Architect-accepted as the ninth local, unpublished increment of batch 272–281. Chunk 271 remains the latest confirmed published checkpoint. The report consumes `ForecastingSuccess` and a script-local frozen `_ScenarioResult`. The latter associates the decision, fixture position, original optional handoff, coverage opt-in and observed coverage and reconciliation findings. The daily series must each match all 24 hourly UTC targets on 2026-10-01, the 2026-09-30 23:30 UTC issue and AMD price currency. Daily and hourly results have independent provenance. The one-hour issue is 10:00 UTC on delivery day and the inclusive commercial cutoff is 10:30 UTC. Zero is a determined value. An undetermined comparison, unavailable margin, missing observation, unevaluated coverage and inapplicable BUY remain distinct. Ordinary stops omit one-hour commercial results. The report introduces no public schema or allocation evidence.
+
+The declaration binds each unique expected allocation identity to its complete canonical assertion evidence and accounts for other relevant uses or contributions. Keep the endpoint binding for an empty expected population. Express absence, known unsupported uses, and remaining uncertainty carry different meanings. Expected snapshots state the issuer's expectations. Future closure depends on independent evidence and an independent evaluation context. See the [prospective declaration cases](TESTING_STRATEGY.md#chunk-279-prospective-endpoint-declaration-acceptance).
+
 
 ### Armenian wholesale market source evidence
 
@@ -603,3 +1038,9 @@ On 12 December 2026, the Architect checked both official ARLIS records. Both dis
 - **Source B — Model Agreement (Offer) for the Wholesale Electricity Market of the Republic of Armenia**, PSRC Decision No. 518-Ն of 25 December 2019. **Paragraph 2(5)** requires participants to perform concluded electricity or capacity transactions. Source A supplies the DAM interval and simple-order energy unit. [Official Armenian text](https://www.arlis.am/hy/acts/234215)
 
 The reviewed material contains neither a completed participant transaction record nor a verified direct-contract delivery schedule.
+
+## Operator-declared synthetic consumption snapshot
+
+Chunk 281 is the tenth and final local, unpublished increment of batch 272–281, pending AramArch8 technical and visual review. Chunk 271 remains the latest confirmed published checkpoint. [ADR-271](DECISIONS.md#adr-271--operator-supplied-synthetic-consumption-for-the-offline-report) applies only when both report options are present. The UTF-8 CSV (optional BOM, at most 4096 bytes) has the required destinations `consumer_id,timestamp,value_mw`. The existing MW-safe `Consumption_MW` alias is supported. Supply exactly one nonblank data row, canonical consumer `fixture-consumer`, an aware ISO datetime equal to `2026-09-30T16:00:00Z` after UTC normalization and finite nonnegative MW. Equivalent explicit offsets qualify. The existing adapter owns mapping, conversion and duplicate detection. Canonical float conversion can lose source precision.
+
+The operator must separately declare the entire synthetic snapshot available at exactly `2026-10-01T09:00:00Z`. Observation time, file metadata and commercial cutoff cannot supply that declaration. Warnings, errors, rejected rows or DLQ metadata disqualify the alternative. The original ADR-258 route retains its warning and informational policy. The independent market snapshot, 10:00 UTC issue, 10:30 UTC commercial cutoff and 16:00–17:00 UTC delivery on 1 October 2026 are unchanged.

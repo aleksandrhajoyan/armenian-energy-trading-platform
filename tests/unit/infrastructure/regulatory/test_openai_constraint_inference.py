@@ -338,10 +338,18 @@ async def test_evidence_references_to_supplied_chunks_succeed() -> None:
     assert result[0].constraint_id == "synthetic-limit-1"
 
 
-async def test_unknown_evidence_chunk_id_fails_closed() -> None:
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        pytest.param(("chunk-unknown",), id="unknown-only"),
+        pytest.param((_CHUNK_ID, "chunk-unknown"), id="mixed-known-and-unknown"),
+        pytest.param((_CHUNK_ID.upper(),), id="citation-case-differs"),
+    ],
+)
+async def test_unknown_evidence_chunk_id_fails_closed(evidence: tuple[str, ...]) -> None:
     client = _FakeOpenAIClient()
     client.responses.response = _parsed_response(
-        _envelope((_candidate(evidence_chunk_ids=("chunk-unknown",)),))
+        _envelope((_candidate(evidence_chunk_ids=evidence),))
     )
     adapter = _adapter(client)
 
@@ -529,7 +537,10 @@ def _sdk_response(*output: dict[str, object], **fields: object) -> dict[str, obj
 
 
 async def _infer_with_sdk(
-    payload: dict[str, object], requests: list[httpx2.Request]
+    payload: dict[str, object],
+    requests: list[httpx2.Request],
+    *,
+    chunks: tuple[ExtractedDocumentChunk, ...] | None = None,
 ) -> tuple[RegulatoryConstraint, ...]:
     def respond(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
@@ -547,7 +558,7 @@ async def _infer_with_sdk(
         ) as client,
     ):
         adapter = OpenAIRegulatoryConstraintInferenceAdapter(client=client, model=_MODEL)
-        return await adapter.infer(chunks=(_chunk(),))
+        return await adapter.infer(chunks=(_chunk(),) if chunks is None else chunks)
 
 
 async def _assert_sdk_response_unavailable(
@@ -564,6 +575,123 @@ async def _assert_sdk_response_unavailable(
     assert _PROVIDER_LEAK not in caught.value.message
     assert _CHUNK_TEXT_SENTINEL not in caught.value.message
     return caught.value
+
+
+@pytest.mark.parametrize(
+    ("second_chunk_id", "evidence", "source", "expected_source"),
+    [
+        pytest.param(_CHUNK_ID, (_CHUNK_ID,), "doc-other", "doc-other", id="shared-id-with-source"),
+        pytest.param(_CHUNK_ID, (_CHUNK_ID,), None, None, id="shared-id-with-null-source"),
+        pytest.param("chunk-beta", (_CHUNK_ID,), None, None, id="null-source"),
+        pytest.param(
+            "chunk-beta",
+            (_CHUNK_ID, "chunk-beta"),
+            "doc-other",
+            "doc-other",
+            id="cross-document-with-source",
+        ),
+        pytest.param(
+            "chunk-beta",
+            (_CHUNK_ID, "chunk-beta"),
+            None,
+            None,
+            id="cross-document-with-null-source",
+        ),
+        pytest.param(
+            "chunk-beta", (_CHUNK_ID, _CHUNK_ID), _DOCUMENT_ID, _DOCUMENT_ID, id="repeated-evidence"
+        ),
+        pytest.param(
+            "chunk-beta",
+            (f" {_CHUNK_ID} ",),
+            f" {_DOCUMENT_ID} ",
+            _DOCUMENT_ID,
+            id="trimmed-identifiers",
+        ),
+    ],
+)
+async def test_sdk_accepts_compatible_source_evidence(
+    second_chunk_id: str,
+    evidence: tuple[str, ...],
+    source: str | None,
+    expected_source: str | None,
+) -> None:
+    candidate = _candidate(evidence_chunk_ids=evidence, source_document_id=source)
+    message = _sdk_message(_sdk_output_text(candidate), status="completed")
+    requests: list[httpx2.Request] = []
+
+    (constraint,) = await _infer_with_sdk(
+        _sdk_response(message, status="completed"),
+        requests,
+        chunks=(_chunk(), _chunk(document_id="doc-other", chunk_id=second_chunk_id, ordinal=1)),
+    )
+
+    assert constraint.source_document_id == expected_source
+    assert len(requests) == 1
+
+
+async def test_candidate_with_omitted_source_preserves_none() -> None:
+    client = _FakeOpenAIClient()
+    candidate = _ProviderConstraintCandidate.model_validate(
+        _candidate().model_dump(exclude={"source_document_id"})
+    )
+    client.responses.response = _parsed_response(_envelope((candidate,)))
+
+    (constraint,) = await _adapter(client).infer(chunks=(_chunk(),))
+
+    assert constraint.source_document_id is None
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param("doc-not-retrieved", id="absent-from-retrieval"),
+        pytest.param("doc-other", id="retrieved-but-uncited"),
+        pytest.param(_DOCUMENT_ID.upper(), id="source-case-differs"),
+    ],
+)
+async def test_sdk_rejects_source_without_matching_evidence(source: str) -> None:
+    candidate = _candidate(source_document_id=source, description=_PROVIDER_LEAK)
+    message = _sdk_message(_sdk_output_text(candidate), status="completed")
+    requests: list[httpx2.Request] = []
+
+    with pytest.raises(DependencyUnavailableError) as caught:
+        await _infer_with_sdk(
+            _sdk_response(message, status="completed"),
+            requests,
+            chunks=(_chunk(), _chunk(document_id="doc-other", chunk_id="chunk-beta", ordinal=1)),
+        )
+
+    assert caught.value.code == "dependency_unavailable"
+    assert caught.value.message == _UNAVAILABLE_MESSAGE
+    assert str(caught.value) == _UNAVAILABLE_MESSAGE
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "first_citation",
+    [
+        pytest.param(_CHUNK_ID, id="valid-first-candidate"),
+        pytest.param("chunk-beta", id="earlier-candidate-cites-declared-source"),
+    ],
+)
+async def test_sdk_rejects_envelope_with_inconsistent_later_candidate(first_citation: str) -> None:
+    first = _candidate(
+        evidence_chunk_ids=(first_citation,),
+        source_document_id=_DOCUMENT_ID if first_citation == _CHUNK_ID else "doc-other",
+    )
+    second = _candidate(constraint_id="synthetic-limit-2", source_document_id="doc-other")
+    message = _sdk_message(_sdk_output_text(first, second), status="completed")
+    requests: list[httpx2.Request] = []
+
+    with pytest.raises(DependencyUnavailableError) as caught:
+        await _infer_with_sdk(
+            _sdk_response(message, status="completed"),
+            requests,
+            chunks=(_chunk(), _chunk(document_id="doc-other", chunk_id="chunk-beta", ordinal=1)),
+        )
+
+    assert caught.value.message == _UNAVAILABLE_MESSAGE
+    assert len(requests) == 1
 
 
 @pytest.mark.parametrize(

@@ -4025,3 +4025,183 @@ async def test_walkthrough_stops_on_graph_returned_ingestion_failure() -> None:
     ingestion_write.assert_not_called()
     forecast_execute.assert_not_called()
     continuation.assert_not_called()
+
+
+def test_shared_scenario_preserves_one_chief_handoff_and_forecast_read() -> None:
+    results: list[ChiefOrchestratorResult] = []
+    with ExitStack() as spies:
+        run = _watch_async(
+            spies,
+            ChiefOrchestratorAgent,
+            "run",
+            forward=_record_async_result(ChiefOrchestratorAgent.run, results),
+        )
+        read = _watch_async(spies, InMemoryForecastingReadAfterWriteContext, "get_success")
+        qualify = spies.enter_context(
+            patch.object(walkthrough, "qualify_synthetic_sale", wraps=qualify_synthetic_sale)
+        )
+        result = walkthrough._run_scenario(
+            decision_outcome="positive", show_coverage=True, print_reconciliation=True
+        )
+    run.assert_awaited_once()
+    read.assert_awaited_once()
+    qualify.assert_called_once()
+    assert result.handoff is results[0].proposal_handoff
+    assert result.handoff is not None and result.reconciliation is not None
+    assert (
+        result.reconciliation.forecast
+        is result.handoff.forecasting_success.consumer_load_forecast[0]
+    )
+    assert result.coverage is not None
+
+
+def _declared_csv(tmp_path: Path) -> walkthrough._DeclaredConsumption:
+    path = tmp_path / "declared.csv"
+    _write_consumption_csv(path, "fixture-consumer,2026-09-30T16:00:00Z,7.0\n")
+    return walkthrough._DeclaredConsumption(
+        resolve_path=lambda: path, available_at=datetime(2026, 10, 1, 9, tzinfo=UTC)
+    )
+
+
+def test_declared_csv_preserves_workflow_and_batch(tmp_path: Path) -> None:
+    declaration = _declared_csv(tmp_path)
+    batches: list[StructuredIngestionResult[ConsumptionRecord]] = []
+    results: list[ChiefOrchestratorResult] = []
+    with ExitStack() as spies:
+        chief = _watch_async(
+            spies,
+            ChiefOrchestratorAgent,
+            "run",
+            forward=_record_async_result(ChiefOrchestratorAgent.run, results),
+        )
+        acquire = _watch_async(
+            spies,
+            ConsumptionCsvAdapter,
+            "ingest",
+            forward=_record_async_result(ConsumptionCsvAdapter.ingest, batches),
+        )
+        load = _watch_async(spies, PreviousDayPersistenceConsumerLoadForecastModel, "forecast")
+        read = _watch_async(spies, InMemoryForecastingReadAfterWriteContext, "get_success")
+        qualify = spies.enter_context(
+            patch.object(walkthrough, "qualify_synthetic_sale", wraps=qualify_synthetic_sale)
+        )
+        result = walkthrough._run_scenario(
+            decision_outcome="positive",
+            show_coverage=True,
+            print_reconciliation=True,
+            consumption=declaration,
+        )
+    for call in (chief, acquire, load, read):
+        call.assert_awaited_once()
+    qualify.assert_called_once()
+    (batch,) = batches
+    (loaded,) = load.await_args_list
+    assert loaded.kwargs["request"].history is batch.records
+    assert result.handoff is results[0].proposal_handoff
+    assert result.handoff is not None and result.reconciliation is not None
+    assert (
+        result.reconciliation.forecast
+        is result.handoff.forecasting_success.consumer_load_forecast[0]
+    )
+    assert result.declared_consumption_available_at == declaration.available_at
+    assert result.position.sale_price.amount_per_mwh == Decimal("45.00")
+    assert result.position.committed_mwh == result.position.outstanding_purchase_mwh == 2
+    assert result.reconciliation.signed_variance_mwh == 5
+    stock = walkthrough._run_scenario(
+        decision_outcome="positive", show_coverage=True, print_reconciliation=True
+    )
+    assert stock.declared_consumption_available_at is None
+    assert stock.reconciliation is not None and stock.reconciliation.signed_variance_mwh == 1
+
+
+@pytest.mark.parametrize(
+    "fault", ["state", "batch", "source", "consumer", "declaration", "missing", "shifted"]
+)
+def test_declared_csv_requires_exact_snapshot(tmp_path: Path, fault: str) -> None:
+    selected = _declared_csv(tmp_path)
+    factory = walkthrough._consumption_snapshot
+
+    def altered(
+        *,
+        state: WorkflowState,
+        source: StructuredIngestionPort[ConsumptionRecord],
+        batch: StructuredIngestionResult[ConsumptionRecord],
+        declaration: walkthrough._DeclaredConsumption,
+    ) -> walkthrough._SyntheticConsumptionSnapshot:
+        assert selected is declaration
+        snapshot = factory(state=state, source=source, batch=batch, declaration=declaration)
+        if fault == "state":
+            return replace(snapshot, state=replace(state))
+        if fault == "batch":
+            return replace(snapshot, batch=replace(batch))
+        if fault == "source":
+            return replace(
+                snapshot,
+                source=ConsumptionCsvAdapter(
+                    path=selected.resolve_path(), source_name=source.source_name
+                ),
+            )
+        if fault == "consumer":
+            return replace(snapshot, consumer_id="other")
+        if fault == "declaration":
+            return replace(snapshot, declaration=replace(selected))
+        return replace(
+            snapshot,
+            available_at=None
+            if fault == "missing"
+            else selected.available_at - timedelta(minutes=1),
+        )
+
+    with (
+        patch.object(walkthrough, "_consumption_snapshot", side_effect=altered),
+        patch.object(walkthrough, "run_forecasting_graph") as graph,
+        pytest.raises(InvalidRequestError, match="matching consumption snapshot"),
+    ):
+        walkthrough._run_scenario(
+            decision_outcome="positive",
+            show_coverage=False,
+            print_reconciliation=True,
+            consumption=selected,
+        )
+    graph.assert_not_called()
+
+
+@pytest.mark.parametrize("gate", ["commercial", "ingestion", "market"])
+def test_declared_csv_earlier_gate_failure(gate: str) -> None:
+    def forbidden() -> Path:
+        pytest.fail("Input accessed before authorization and market checks")
+
+    selected = walkthrough._DeclaredConsumption(
+        resolve_path=forbidden, available_at=datetime(2026, 10, 1, 9, tzinfo=UTC)
+    )
+    with ExitStack() as spies:
+        if gate == "commercial":
+            spies.enter_context(
+                patch.object(walkthrough, "_qualify_fixture_sale", return_value=None)
+            )
+        elif gate == "ingestion":
+            spies.enter_context(
+                patch.object(
+                    walkthrough._FixtureMarketPriceSource,
+                    "fetch",
+                    side_effect=InvalidRequestError("failed"),
+                )
+            )
+        else:
+            original = walkthrough._market_snapshot
+
+            def late(
+                *, workflow_id: str, request: MarketMonitoringRequest
+            ) -> walkthrough._SyntheticMarketSnapshot:
+                return replace(
+                    original(workflow_id=workflow_id, request=request), available_at=None
+                )
+
+            spies.enter_context(patch.object(walkthrough, "_market_snapshot", side_effect=late))
+        with pytest.raises(InvalidRequestError):
+            walkthrough._run_scenario(
+                decision_outcome="positive",
+                show_coverage=False,
+                print_reconciliation=True,
+                consumption=selected,
+            )

@@ -115,12 +115,20 @@ def _to_constraints(
 ) -> tuple[RegulatoryConstraint, ...]:
     _require_completed_response(response)
     envelope = _require_envelope(response)
-    known_chunk_ids = frozenset(chunk.chunk_id for chunk in chunks)
+    known_pairs = frozenset((chunk.document_id, chunk.chunk_id) for chunk in chunks)
+    known_chunk_ids = frozenset(chunk_id for _, chunk_id in known_pairs)
     converted: list[RegulatoryConstraint] = []
     for candidate in envelope.constraints:
         if not _evidence_is_known(candidate.evidence_chunk_ids, known_chunk_ids):
             raise DependencyUnavailableError(_MSG_UNAVAILABLE)
-        converted.append(_to_canonical(candidate))
+        constraint = _to_canonical(candidate)
+        source_document_id = candidate.source_document_id
+        if source_document_id is not None and not any(
+            (source_document_id, chunk_id) in known_pairs
+            for chunk_id in candidate.evidence_chunk_ids
+        ):
+            raise DependencyUnavailableError(_MSG_UNAVAILABLE)
+        converted.append(constraint)
     return tuple(converted)
 
 

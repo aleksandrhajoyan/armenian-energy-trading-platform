@@ -1,4 +1,4 @@
-"""Canonical evidence for one caller-stipulated synthetic supply source."""
+"""Canonical synthetic secured supply evidence for a source or a source pair."""
 
 from decimal import Decimal
 from typing import Annotated, Literal, Self
@@ -41,5 +41,41 @@ class SyntheticSecuredSupplyEvidence(CanonicalModel):
     def validate_delivery_interval(self) -> Self:
         if self.delivery_end <= self.delivery_start:
             msg = "delivery_end must be after delivery_start"
+            raise ValueError(msg)
+        return self
+
+
+class SyntheticSecuredSupplyRelationshipEvidence(CanonicalModel):
+    """One caller-stipulated relationship for an exact commercial scope."""
+
+    source_ids: tuple[EntityId, EntityId]
+    relationship_reference: EntityId
+    supplier_id: EntityId
+    portfolio_id: EntityId
+    market_id: EntityId
+    delivery_start: UtcDateTime
+    delivery_end: UtcDateTime
+    first_available_at: UtcDateTime
+    commercial_relationship: (
+        Literal["disjoint", "coextensive", "partial_overlap", "overlap_unspecified"] | None
+    ) = None
+    physical_backing_relationship: Literal["separate_resources", "shared_resource"] | None = None
+
+    @field_validator("source_ids")
+    @classmethod
+    def normalize_pair(cls, source_ids: tuple[EntityId, EntityId]) -> tuple[EntityId, EntityId]:
+        first, second = source_ids
+        if first == second:
+            msg = "source_ids must identify two distinct sources"
+            raise ValueError(msg)
+        return (first, second) if first < second else (second, first)
+
+    @model_validator(mode="after")
+    def validate_relationship(self) -> Self:
+        if self.delivery_end <= self.delivery_start:
+            msg = "delivery_end must be after delivery_start"
+            raise ValueError(msg)
+        if self.commercial_relationship is None and self.physical_backing_relationship is None:
+            msg = "at least one relationship declaration is required"
             raise ValueError(msg)
         return self

@@ -241,12 +241,19 @@ class _SyntheticMarketSnapshot:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class _DeclaredConsumption:
+    resolve_path: Callable[[], Path]
+    available_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _SyntheticConsumptionSnapshot:
     state: WorkflowState
     consumer_id: str
     source: StructuredIngestionPort[ConsumptionRecord]
     batch: StructuredIngestionResult[ConsumptionRecord]
     available_at: datetime | None
+    declaration: _DeclaredConsumption | None = None
 
 
 def _consumption_snapshot(
@@ -254,13 +261,17 @@ def _consumption_snapshot(
     state: WorkflowState,
     source: StructuredIngestionPort[ConsumptionRecord],
     batch: StructuredIngestionResult[ConsumptionRecord],
+    declaration: _DeclaredConsumption | None = None,
 ) -> _SyntheticConsumptionSnapshot:
     return _SyntheticConsumptionSnapshot(
         state=state,
         consumer_id=_CONSUMER_ID,
         source=source,
         batch=batch,
-        available_at=datetime(2026, 10, 1, 9, tzinfo=UTC),
+        available_at=(
+            declaration.available_at if declaration else datetime(2026, 10, 1, 9, tzinfo=UTC)
+        ),
+        declaration=declaration,
     )
 
 
@@ -836,15 +847,20 @@ def _build_proposal_execution(
 async def _execute_walkthrough(
     *,
     decision_outcome: Literal["positive", "negative", "absent"] | None,
+    position: _SyntheticPosition | None = None,
     strategy_position: _SyntheticPosition | None,
     purchase_cap: _SyntheticPurchaseCap | None,
     observe_purchase_coverage: Callable[[_PurchaseCoverageFinding | None], None] | None,
     relationships: tuple[_SyntheticConsumerSaleRelationship, ...] = (),
     observe_reconciliation: Callable[[_DemandReconciliationFinding | None], None] | None = None,
+    consumption: _DeclaredConsumption | None = None,
 ) -> RiskAndBidProposalHandoff | None:
+    if consumption is not None and decision_outcome is None:
+        raise InvalidRequestError("Declared consumption requires the decision-aware workflow.")
     state = _initial_workflow_state()
     workflow_id = state.workflow_id
-    position = _synthetic_position()
+    if position is None:
+        position = _synthetic_position()
     ingestion_plan = _ingestion_plan()
     market_request = ingestion_plan.market_monitoring
     market_snapshot = _market_snapshot(workflow_id=workflow_id, request=market_request)
@@ -914,8 +930,13 @@ async def _execute_walkthrough(
         ):
             raise InvalidRequestError("A matching market snapshot must be available before issue.")
 
+        # File selection and metadata checks belong behind both workflow gates.
+        if consumption is None:
+            path, name = _CONSUMPTION_HISTORY_PATH, "fixture-consumption"
+        else:
+            path, name = consumption.resolve_path(), "operator-synthetic-consumption"
         source: StructuredIngestionPort[ConsumptionRecord] = ConsumptionCsvAdapter(
-            path=_CONSUMPTION_HISTORY_PATH, source_name="fixture-consumption"
+            path=path, source_name=name
         )
         batch = await source.ingest()
         if batch.dlq_records or any(
@@ -923,7 +944,19 @@ async def _execute_walkthrough(
         ):
             raise InvalidRequestError("The consumption snapshot contains rejected source data.")
 
-        snapshot = _consumption_snapshot(state=forecasting_state, source=source, batch=batch)
+        if consumption is None:
+            snapshot = _consumption_snapshot(state=forecasting_state, source=source, batch=batch)
+        else:
+            if (
+                batch.source_name != name
+                or any(d.severity is DiagnosticSeverity.WARNING for d in batch.diagnostics)
+                or len(batch.records) != 1
+                or batch.records[0].timestamp != _DELIVERY_AT - timedelta(days=1)
+            ):
+                raise InvalidRequestError("Expected a single clean synthetic lag observation.")
+            snapshot = _consumption_snapshot(
+                state=forecasting_state, source=source, batch=batch, declaration=consumption
+            )
         consumption_available_at = snapshot.available_at
         # Object associations also distinguish repeated workflow keys and empty batches.
         if (
@@ -931,6 +964,14 @@ async def _execute_walkthrough(
             or snapshot.consumer_id != _CONSUMER_ID
             or snapshot.source is not source
             or snapshot.batch is not batch
+            or snapshot.declaration is not consumption
+            or (
+                consumption is not None
+                and (
+                    consumption_available_at != consumption.available_at
+                    or consumption_available_at != datetime(2026, 10, 1, 9, tzinfo=UTC)
+                )
+            )
             or consumption_available_at is None
             or consumption_available_at.utcoffset() is None
             or consumption_available_at >= _GENERATED_AT
@@ -1073,11 +1114,8 @@ def _print_handoff(handoff: RiskAndBidProposalHandoff) -> None:
         )
 
 
-def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
-    if finding is None:
-        print("Synthetic purchase coverage: unavailable")
-        return
-
+def _coverage_terms(finding: _PurchaseCoverageFinding) -> tuple[Decimal, Decimal, str, str]:
+    """Return the published duration, power, ceiling and cost at the limit."""
     start = finding.interval_start.astimezone(UTC)
     end = finding.interval_end.astimezone(UTC)
     hours = _delivery_interval_hours(start, end)
@@ -1091,6 +1129,18 @@ def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
         ceiling_text = f"{ceiling.amount_per_mwh:.2f} {ceiling.currency}/MWh"
         coverage_cost = energy * ceiling.amount_per_mwh
         coverage_cost_text = f"{coverage_cost:.2f} {ceiling.currency}"
+    return hours, average_mw, ceiling_text, coverage_cost_text
+
+
+def _print_purchase_coverage(finding: _PurchaseCoverageFinding | None) -> None:
+    if finding is None:
+        print("Synthetic purchase coverage: unavailable")
+        return
+
+    start = finding.interval_start.astimezone(UTC)
+    end = finding.interval_end.astimezone(UTC)
+    hours, average_mw, ceiling_text, coverage_cost_text = _coverage_terms(finding)
+    energy = finding.outstanding_purchase_mwh
     print(
         f"Synthetic purchase coverage: {finding.obligation_id} | "
         f"{energy:f} MWh over {hours:f} h | {average_mw:f} MW | "
@@ -1130,24 +1180,35 @@ def _print_demand_reconciliation(finding: _DemandReconciliationFinding | None) -
     )
 
 
-def _main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, add_help=False)
-    parser.add_argument("--show-coverage", action="store_true")
-    parser.add_argument(
-        "--decision-aware", nargs="?", choices=("positive", "negative"), default=argparse.SUPPRESS
-    )
-    args, residual = parser.parse_known_args()
-    # Keep the exact opt-in outside argparse's long-option abbreviations and usage.
-    if any(token != "--print-reconciliation" for token in residual):
-        parser.parse_args()
-    print_reconciliation = bool(residual)
-    decision_outcome: Literal["positive", "negative", "absent"] | None = None
-    if hasattr(args, "decision_aware"):
-        parsed_decision: Literal["positive", "negative"] | None = args.decision_aware
-        decision_outcome = parsed_decision or "absent"
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _ScenarioResult:
+    decision: Literal["positive", "negative", "absent"] | None
+    position: _SyntheticPosition
+    handoff: RiskAndBidProposalHandoff | None
+    coverage_requested: bool
+    coverage: _PurchaseCoverageFinding | None
+    reconciliation: _DemandReconciliationFinding | None
+    declared_consumption_available_at: datetime | None = None
 
+    @property
+    def stop_message(self) -> str:
+        if self.decision == "negative":
+            return "CONTRACT stopped: the operator declined ingestion."
+        if self.decision == "absent":
+            return "CONTRACT stopped: the operator decision is missing."
+        raise RuntimeError("Unexpected walkthrough stop")
+
+
+def _run_scenario(
+    *,
+    decision_outcome: Literal["positive", "negative", "absent"] | None,
+    show_coverage: bool,
+    print_reconciliation: bool,
+    consumption: _DeclaredConsumption | None = None,
+) -> _ScenarioResult:
+    position = _synthetic_position()
     purchase_cap = None
-    if args.show_coverage:
+    if show_coverage:
         purchase_cap = _SyntheticPurchaseCap(
             obligation_id="fixture-sale-obligation",
             interval_start=datetime(2026, 10, 1, 16, tzinfo=UTC),
@@ -1178,30 +1239,64 @@ def _main() -> None:
     handoff = asyncio.run(
         _execute_walkthrough(
             decision_outcome=decision_outcome,
-            strategy_position=_synthetic_position() if args.show_coverage else None,
+            position=position,
+            strategy_position=position if show_coverage else None,
             purchase_cap=purchase_cap,
-            observe_purchase_coverage=observations.append if args.show_coverage else None,
+            observe_purchase_coverage=observations.append if show_coverage else None,
             relationships=relationships,
             observe_reconciliation=reconciliations.append if print_reconciliation else None,
+            consumption=consumption,
         )
     )
-    if handoff is None:
-        if decision_outcome == "negative":
-            print("CONTRACT stopped: the operator declined ingestion.")
-        else:
-            print("CONTRACT stopped: the operator decision is missing.")
+    if handoff is not None:
+        if print_reconciliation and len(reconciliations) != 1:
+            raise RuntimeError("Expected exactly one demand reconciliation observation")
+        if show_coverage and len(observations) != 1:
+            raise RuntimeError("Expected exactly one purchase coverage observation")
+    return _ScenarioResult(
+        decision=decision_outcome,
+        position=position,
+        handoff=handoff,
+        coverage_requested=show_coverage,
+        coverage=observations[0] if observations else None,
+        reconciliation=reconciliations[0] if reconciliations else None,
+        declared_consumption_available_at=(
+            consumption.available_at if handoff is not None and consumption is not None else None
+        ),
+    )
+
+
+def _main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, add_help=False)
+    parser.add_argument("--show-coverage", action="store_true")
+    parser.add_argument(
+        "--decision-aware", nargs="?", choices=("positive", "negative"), default=argparse.SUPPRESS
+    )
+    args, residual = parser.parse_known_args()
+    # Keep the exact opt-in outside argparse's long-option abbreviations and usage.
+    if any(token != "--print-reconciliation" for token in residual):
+        parser.parse_args()
+    print_reconciliation = bool(residual)
+    decision_outcome: Literal["positive", "negative", "absent"] | None = None
+    if hasattr(args, "decision_aware"):
+        parsed_decision: Literal["positive", "negative"] | None = args.decision_aware
+        decision_outcome = parsed_decision or "absent"
+
+    result = _run_scenario(
+        decision_outcome=decision_outcome,
+        show_coverage=args.show_coverage,
+        print_reconciliation=print_reconciliation,
+    )
+    if result.handoff is None:
+        print(result.stop_message)
         return
-    if print_reconciliation and len(reconciliations) != 1:
-        raise RuntimeError("Expected exactly one demand reconciliation observation")
     if decision_outcome is not None:
         print("CONTRACT decision: operator authorized ingestion.")
-    _print_handoff(handoff)
+    _print_handoff(result.handoff)
     if args.show_coverage:
-        if len(observations) != 1:
-            raise RuntimeError("Expected exactly one purchase coverage observation")
-        _print_purchase_coverage(observations[0])
+        _print_purchase_coverage(result.coverage)
     if print_reconciliation:
-        _print_demand_reconciliation(reconciliations[0])
+        _print_demand_reconciliation(result.reconciliation)
 
 
 if __name__ == "__main__":

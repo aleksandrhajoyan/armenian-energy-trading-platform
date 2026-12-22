@@ -1,4 +1,4 @@
-"""Qualify and resolve synthetic assertions about one supply source."""
+"""Qualify and resolve synthetic supply assertions by declared source identity."""
 
 from dataclasses import dataclass
 from typing import Literal, Self
@@ -6,7 +6,10 @@ from typing import Literal, Self
 from pydantic import model_validator
 
 from energy_trading.domain.models.base import CanonicalModel
-from energy_trading.domain.models.synthetic_secured_supply import SyntheticSecuredSupplyEvidence
+from energy_trading.domain.models.synthetic_secured_supply import (
+    SyntheticSecuredSupplyEvidence,
+    SyntheticSecuredSupplyRelationshipEvidence,
+)
 from energy_trading.domain.value_objects.quantities import EntityId
 from energy_trading.domain.value_objects.time import UtcDateTime
 
@@ -117,6 +120,199 @@ def resolve_synthetic_secured_supply(
             exponent = candidate_exponent
 
     return qualify_synthetic_secured_supply(evidence=representative, context=context)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SyntheticSecuredSupplySourceResolution:
+    """Associate an existing outcome with its independently declared source."""
+
+    source_id: EntityId
+    outcome: SyntheticSecuredSupplyResult | SyntheticSecuredSupplyConflict
+
+    def __post_init__(self) -> None:
+        source_id = _validate_source_id(self.source_id)
+        _validate_resolution_outcome(source_id, self.outcome)
+        object.__setattr__(self, "source_id", source_id)
+
+
+def resolve_synthetic_secured_supply_sources(
+    *,
+    source_ids: tuple[EntityId, ...],
+    assertions: tuple[SyntheticSecuredSupplyEvidence, ...],
+    context: SyntheticSecuredSupplyContext,
+) -> tuple[SyntheticSecuredSupplySourceResolution, ...]:
+    """Resolve each declared source in roster order using the shared context."""
+    _validate_context(context)
+    groups = _group_source_assertions(source_ids, assertions)
+    return tuple(
+        SyntheticSecuredSupplySourceResolution(
+            source_id=source_id,
+            outcome=resolve_synthetic_secured_supply(
+                source_id=source_id, assertions=tuple(group), context=context
+            ),
+        )
+        for source_id, group in groups.items()
+    )
+
+
+def _group_source_assertions(
+    source_ids: object, assertions: object
+) -> dict[EntityId, list[SyntheticSecuredSupplyEvidence]]:
+    if not isinstance(source_ids, tuple):
+        msg = "source_ids must be an immutable tuple"
+        raise TypeError(msg)
+    if not isinstance(assertions, tuple):
+        msg = "assertions must be an immutable tuple"
+        raise TypeError(msg)
+
+    groups: dict[EntityId, list[SyntheticSecuredSupplyEvidence]] = {}
+    for raw_source_id in source_ids:
+        source_id = _validate_source_id(raw_source_id)
+        if source_id in groups:
+            msg = "source_ids must not contain duplicate canonical identities"
+            raise ValueError(msg)
+        groups[source_id] = []
+
+    for assertion in assertions:
+        if not isinstance(assertion, SyntheticSecuredSupplyEvidence):
+            msg = "assertions must contain SyntheticSecuredSupplyEvidence values"
+            raise TypeError(msg)
+        group = groups.get(assertion.source_id)
+        if group is None:
+            msg = "assertion source_id must belong to the declared source roster"
+            raise ValueError(msg)
+        group.append(assertion)
+
+    return groups
+
+
+def _validate_resolution_outcome(source_id: EntityId, outcome: object) -> None:
+    if isinstance(outcome, SyntheticSecuredSupplyConflict):
+        if outcome.source_id != source_id:
+            msg = "conflict source_id must match the resolution source_id"
+            raise ValueError(msg)
+    elif isinstance(outcome, SyntheticSecuredSupplyResult):
+        source = outcome.qualified_source
+        if source is not None and source.source_id != source_id:
+            msg = "qualified evidence source_id must match the resolution source_id"
+            raise ValueError(msg)
+    else:
+        msg = "outcome must be SyntheticSecuredSupplyResult or SyntheticSecuredSupplyConflict"
+        raise TypeError(msg)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SyntheticSecuredSupplyRelationshipResult:
+    """An evidence outcome for a pair of independently declared source identities."""
+
+    source_ids: tuple[EntityId, EntityId]
+    status: Literal["qualified", "unknown", "ineligible", "conflict"]
+    evidence: SyntheticSecuredSupplyRelationshipEvidence | None
+
+    def __post_init__(self) -> None:
+        pair = _validate_relationship_pair(self.source_ids)
+        _validate_relationship_result(pair, self.status, self.evidence)
+        object.__setattr__(self, "source_ids", pair)
+
+
+def qualify_synthetic_secured_supply_relationship(
+    *,
+    source_ids: tuple[EntityId, EntityId],
+    assertions: tuple[SyntheticSecuredSupplyRelationshipEvidence, ...],
+    context: SyntheticSecuredSupplyContext,
+) -> SyntheticSecuredSupplyRelationshipResult:
+    """Qualify visible, in-scope relationship evidence for the declared pair."""
+    _validate_context(context)
+    pair = _validate_relationship_pair(source_ids)
+    _validate_relationship_assertions(assertions, pair)
+    visible = tuple(
+        assertion
+        for assertion in assertions
+        if assertion.first_available_at <= context.proposal_cutoff
+    )
+    if not visible:
+        return SyntheticSecuredSupplyRelationshipResult(
+            source_ids=pair, status="unknown", evidence=None
+        )
+
+    applicable = (
+        assertion
+        for assertion in visible
+        if assertion.supplier_id == context.supplier_id
+        and assertion.portfolio_id == context.portfolio_id
+        and assertion.market_id == context.market_id
+        and assertion.delivery_start == context.delivery_start
+        and assertion.delivery_end == context.delivery_end
+    )
+    representative = next(applicable, None)
+    if representative is None:
+        return SyntheticSecuredSupplyRelationshipResult(
+            source_ids=pair, status="ineligible", evidence=None
+        )
+    if any(assertion != representative for assertion in applicable):
+        return SyntheticSecuredSupplyRelationshipResult(
+            source_ids=pair, status="conflict", evidence=None
+        )
+    return SyntheticSecuredSupplyRelationshipResult(
+        source_ids=pair, status="qualified", evidence=representative
+    )
+
+
+def _validate_relationship_pair(source_ids: object) -> tuple[EntityId, EntityId]:
+    if not isinstance(source_ids, tuple):
+        msg = "source_ids must be an immutable tuple"
+        raise TypeError(msg)
+    if len(source_ids) != 2:
+        msg = "source_ids must contain exactly two identities"
+        raise ValueError(msg)
+    first = _validate_source_id(source_ids[0])
+    second = _validate_source_id(source_ids[1])
+    if first == second:
+        msg = "source_ids must identify two distinct sources"
+        raise ValueError(msg)
+    return (first, second) if first < second else (second, first)
+
+
+def _validate_relationship_assertions(assertions: object, pair: tuple[EntityId, EntityId]) -> None:
+    if not isinstance(assertions, tuple):
+        msg = "assertions must be an immutable tuple"
+        raise TypeError(msg)
+    for assertion in assertions:
+        if not isinstance(assertion, SyntheticSecuredSupplyRelationshipEvidence):
+            msg = "assertions must contain SyntheticSecuredSupplyRelationshipEvidence values"
+            raise TypeError(msg)
+        if assertion.source_ids != pair:
+            msg = "assertion source_ids must match the declared source pair"
+            raise ValueError(msg)
+
+
+def _validate_relationship_result(
+    pair: tuple[EntityId, EntityId], status: object, evidence: object
+) -> None:
+    if not isinstance(status, str) or status not in (
+        "qualified",
+        "unknown",
+        "ineligible",
+        "conflict",
+    ):
+        msg = "unsupported synthetic secured supply relationship status"
+        raise ValueError(msg)
+    if evidence is not None and not isinstance(
+        evidence, SyntheticSecuredSupplyRelationshipEvidence
+    ):
+        msg = "evidence must be SyntheticSecuredSupplyRelationshipEvidence or None"
+        raise TypeError(msg)
+    if status != "qualified":
+        if evidence is not None:
+            msg = "an unqualified relationship result cannot carry evidence"
+            raise ValueError(msg)
+        return
+    if evidence is None:
+        msg = "a qualified relationship result requires evidence"
+        raise ValueError(msg)
+    if evidence.source_ids != pair:
+        msg = "evidence source_ids must match the result source pair"
+        raise ValueError(msg)
 
 
 def _assertion_fields(assertion: SyntheticSecuredSupplyEvidence) -> tuple[object, ...]:
