@@ -594,7 +594,7 @@ Replay with the original cutoff retains the original visibility boundary. A late
 
 #### Chunk 273 declared source roster resolution
 
-Chunk 273 is Architect-accepted, local, and unpublished as the second chunk of batch 272–281. [ADR-263](DECISIONS.md#adr-263--resolve-a-declared-roster-of-synthetic-secured-supply-sources-without-aggregation) defines the synchronous application operation and immutable wrapper.
+Chunk 273 was published in the combined batch 272–281. [ADR-263](DECISIONS.md#adr-263--resolve-a-declared-roster-of-synthetic-secured-supply-sources-without-aggregation) defines the synchronous application operation and immutable wrapper.
 
 ```python
 def resolve_synthetic_secured_supply_sources(
@@ -632,7 +632,7 @@ Results follow the roster order and inherit the published inclusive cutoff, UTC 
 
 #### Chunk 274 one-source-pair relationship evidence
 
-Chunk 274 is Architect-accepted, local, and unpublished as the third chunk of batch 272–281. [ADR-264](DECISIONS.md#adr-264--qualify-synthetic-commercial-overlap-and-physical-backing-evidence-for-one-secured-supply-source-pair) defines the domain model `SyntheticSecuredSupplyRelationshipEvidence` and standalone application qualifier.
+Chunk 274 was published in the combined batch 272–281. [ADR-264](DECISIONS.md#adr-264--qualify-synthetic-commercial-overlap-and-physical-backing-evidence-for-one-secured-supply-source-pair) defines the domain model `SyntheticSecuredSupplyRelationshipEvidence` and standalone application qualifier.
 
 ```python
 def qualify_synthetic_secured_supply_relationship(
@@ -692,7 +692,7 @@ Qualification supports an explicit pair relationship only. In the example, it su
 
 #### Chunk 275 one explicit synthetic supply allocation claim
 
-Chunk 275 is Architect-accepted, local, and unpublished as the fourth chunk of batch 272–281. [ADR-265](DECISIONS.md#adr-265--qualify-one-explicit-synthetic-supply-allocation-against-an-independently-resolved-source-and-obligation) adds two frozen canonical models. `SyntheticOutgoingObligationEvidence` carries the original `SyntheticSaleEvidence` as `sale`, canonical `portfolio_id`, `market_id`, `consumer_id`, `sale_revision_reference`, and the association's own UTC-normalized `first_available_at`. The sale carries the workflow, seller, `SELL`, commitment, both endpoints, source record reference, kind and sale availability. In this fixture the seller represents the supplier and `sale.source_reference` identifies the obligation. A changed term in the canonical declaration changes its binding. The caller must change the revision reference when unrepresented terms such as price change. The qualifier cannot observe an unrepresented change if that reference is reused.
+Chunk 275 was published in the combined batch 272–281. [ADR-265](DECISIONS.md#adr-265--qualify-one-explicit-synthetic-supply-allocation-against-an-independently-resolved-source-and-obligation) adds two frozen canonical models. `SyntheticOutgoingObligationEvidence` carries the original `SyntheticSaleEvidence` as `sale`, canonical `portfolio_id`, `market_id`, `consumer_id`, `sale_revision_reference`, and the association's own UTC-normalized `first_available_at`. The sale carries the workflow, seller, `SELL`, commitment, both endpoints, source record reference, kind and sale availability. In this fixture the seller represents the supplier and `sale.source_reference` identifies the obligation. A changed term in the canonical declaration changes its binding. The caller must change the revision reference when unrepresented terms such as price change. The qualifier cannot observe an unrepresented change if that reference is reused.
 
 `SyntheticSupplyAllocationEvidence` carries canonical `allocation_id` and `assertion_reference`, aware `first_available_at`, strict finite nonnegative Decimal `allocated_mwh`, and nested `source` and `obligation` values. Intrinsic validation normalizes mathematical zero to unsigned Decimal zero and retains the representation of positive Decimal quantities. Unexpected fields and naive timestamps fail validation. A structurally valid claim can fail application qualification.
 
@@ -791,7 +791,7 @@ assert missing.reasons == ("obligation_missing",) and missing.evidence is None
 
 #### Chunk 276 one allocation assertion resolution
 
-Chunk 276 is Architect-accepted, local, and unpublished as the fifth increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-266](DECISIONS.md#adr-266--resolve-assertions-for-one-synthetic-supply-allocation) adds a pure application operation in `energy_trading.application.synthetic_supply_allocation`.
+Chunk 276 was published in the combined batch 272–281. [ADR-266](DECISIONS.md#adr-266--resolve-assertions-for-one-synthetic-supply-allocation) adds a pure application operation in `energy_trading.application.synthetic_supply_allocation`.
 
 ```text
 def resolve_synthetic_supply_allocation(
@@ -907,7 +907,7 @@ assert admissibility.status == "locally_admissible" and admissibility.evidence i
 
 #### Chunk 277 declared allocation roster resolution
 
-Chunk 277 is Architect-accepted, local, and unpublished as the sixth increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-267](DECISIONS.md#adr-267--resolve-a-declared-roster-of-synthetic-supply-allocation-ids) defines this pure operation in `energy_trading.application.synthetic_supply_allocation`.
+Chunk 277 was published in the combined batch 272–281. [ADR-267](DECISIONS.md#adr-267--resolve-a-declared-roster-of-synthetic-supply-allocation-ids) defines this pure operation in `energy_trading.application.synthetic_supply_allocation`.
 
 ```text
 def resolve_synthetic_supply_allocations(
@@ -1006,7 +1006,7 @@ These results describe assertion agreement for the requested IDs. Shared source,
 
 #### Planned synthetic allocation claim-set completeness
 
-Chunk 278 is Architect-accepted, documentation-only, local, and unpublished as the seventh increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-268](DECISIONS.md#adr-268--synthetic-allocation-claim-set-completeness-and-aggregate-conservation-evidence) defines semantic evidence requirements for future evaluation of the existing one-sale fixture.
+Documentation-only Chunk 278 was published in the combined batch 272–281. [ADR-268](DECISIONS.md#adr-268--synthetic-allocation-claim-set-completeness-and-aggregate-conservation-evidence) defines semantic evidence requirements for future evaluation of the existing one-sale fixture.
 
 | Evidence | Required meaning |
 | --- | --- |
@@ -1020,9 +1020,9 @@ A future evaluator can assess consistency of a caller-stipulated synthetic popul
 
 #### Minimum declaration for one exact endpoint revision
 
-Chunk 279 is Architect-accepted, documentation-only, local and unpublished as the eighth increment of batch 272–281. Chunk 271 remains the latest confirmed published checkpoint. Chunk 277 was the latest executable increment through Chunk 279. [ADR-269](DECISIONS.md#adr-269--minimum-synthetic-allocation-completeness-declaration-for-one-exact-endpoint-revision) requires the offline caller to identify the issuer and declaration reference or revision, the namespace and fixture scope, first availability and original cutoff, and one exact source revision for outgoing uses or one exact obligation revision for incoming claims.
+Documentation-only Chunk 279 was published in the combined batch 272–281. Chunk 277 was the latest executable increment through Chunk 279. [ADR-269](DECISIONS.md#adr-269--minimum-synthetic-allocation-completeness-declaration-for-one-exact-endpoint-revision) requires the offline caller to identify the issuer and declaration reference or revision, the namespace and fixture scope, first availability and original cutoff, and one exact source revision for outgoing uses or one exact obligation revision for incoming claims.
 
-Chunk 280 is Architect-accepted as the ninth local, unpublished increment of batch 272–281. Chunk 271 remains the latest confirmed published checkpoint. The report consumes `ForecastingSuccess` and a script-local frozen `_ScenarioResult`. The latter associates the decision, fixture position, original optional handoff, coverage opt-in and observed coverage and reconciliation findings. The daily series must each match all 24 hourly UTC targets on 2026-10-01, the 2026-09-30 23:30 UTC issue and AMD price currency. Daily and hourly results have independent provenance. The one-hour issue is 10:00 UTC on delivery day and the inclusive commercial cutoff is 10:30 UTC. Zero is a determined value. An undetermined comparison, unavailable margin, missing observation, unevaluated coverage and inapplicable BUY remain distinct. Ordinary stops omit one-hour commercial results. The report introduces no public schema or allocation evidence.
+Chunk 280 was published in the combined batch 272–281. The report consumes `ForecastingSuccess` and a script-local frozen `_ScenarioResult`. The latter associates the decision, fixture position, original optional handoff, coverage opt-in and observed coverage and reconciliation findings. The daily series must each match all 24 hourly UTC targets on 2026-10-01, the 2026-09-30 23:30 UTC issue and AMD price currency. Daily and hourly results have independent provenance. The one-hour issue is 10:00 UTC on delivery day and the inclusive commercial cutoff is 10:30 UTC. Zero is a determined value. An undetermined comparison, unavailable margin, missing observation, unevaluated coverage and inapplicable BUY remain distinct. Ordinary stops omit one-hour commercial results. The report introduces no public schema or allocation evidence.
 
 The declaration binds each unique expected allocation identity to its complete canonical assertion evidence and accounts for other relevant uses or contributions. Keep the endpoint binding for an empty expected population. Express absence, known unsupported uses, and remaining uncertainty carry different meanings. Expected snapshots state the issuer's expectations. Future closure depends on independent evidence and an independent evaluation context. See the [prospective declaration cases](TESTING_STRATEGY.md#chunk-279-prospective-endpoint-declaration-acceptance).
 
@@ -1041,6 +1041,41 @@ The reviewed material contains neither a completed participant transaction recor
 
 ## Operator-declared synthetic consumption snapshot
 
-Chunk 281 is the tenth and final local, unpublished increment of batch 272–281, pending AramArch8 technical and visual review. Chunk 271 remains the latest confirmed published checkpoint. [ADR-271](DECISIONS.md#adr-271--operator-supplied-synthetic-consumption-for-the-offline-report) applies only when both report options are present. The UTF-8 CSV (optional BOM, at most 4096 bytes) has the required destinations `consumer_id,timestamp,value_mw`. The existing MW-safe `Consumption_MW` alias is supported. Supply exactly one nonblank data row, canonical consumer `fixture-consumer`, an aware ISO datetime equal to `2026-09-30T16:00:00Z` after UTC normalization and finite nonnegative MW. Equivalent explicit offsets qualify. The existing adapter owns mapping, conversion and duplicate detection. Canonical float conversion can lose source precision.
+Chunk 281 was published in the combined batch 272–281. [ADR-271](DECISIONS.md#adr-271--operator-supplied-synthetic-consumption-for-the-offline-report) applies only when both report options are present. The UTF-8 CSV (optional BOM, at most 4096 bytes) has the required destinations `consumer_id,timestamp,value_mw`. The existing MW-safe `Consumption_MW` alias is supported. Supply exactly one nonblank data row, canonical consumer `fixture-consumer`, an aware ISO datetime equal to `2026-09-30T16:00:00Z` after UTC normalization and finite nonnegative MW. Equivalent explicit offsets qualify. The existing adapter owns mapping, conversion and duplicate detection. Canonical float conversion can lose source precision.
 
 The operator must separately declare the entire synthetic snapshot available at exactly `2026-10-01T09:00:00Z`. Observation time, file metadata and commercial cutoff cannot supply that declaration. Warnings, errors, rejected rows or DLQ metadata disqualify the alternative. The original ADR-258 route retains its warning and informational policy. The independent market snapshot, 10:00 UTC issue, 10:30 UTC commercial cutoff and 16:00–17:00 UTC delivery on 1 October 2026 are unchanged.
+
+## Synthetic reference day
+
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+
+The [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day) builder `build_reference_day_forecast_fixture()` supplies the following invented inputs in two independent immutable sequences. Load uses finite nonnegative canonical float MW for `fixture-consumer`. DAM uses `EnergyPrice` from exact Decimal strings in AMD/MWh for `fixture-market`. The run identifiers are `fixture-reference-day-load-forecast` and `fixture-reference-day-price-forecast`. These values describe no actual consumer, country, tariff or market.
+
+Each aware UTC key on 2026-09-30 occurs once per series. Complete load and DAM snapshots are declared available at 23:10 and 23:20 UTC respectively. Both forecasts issue at 23:30 UTC that day for the 24 hourly starts on 2026-10-01 UTC. Each model uses its own T − 24 h observation. The 16:00 pair belongs only to this reference day. The commercial scenario retains separate evidence and a 10:00 UTC issue on delivery day.
+
+| Hour UTC | Load MW | DAM AMD/MWh |
+|---|---:|---:|
+| 00:00 | 1.875 | 31.00 |
+| 01:00 | 1.625 | 29.00 |
+| 02:00 | 1.500 | 27.50 |
+| 03:00 | 1.375 | 26.00 |
+| 04:00 | 1.375 | 25.00 |
+| 05:00 | 1.625 | 28.00 |
+| 06:00 | 2.125 | 35.00 |
+| 07:00 | 2.875 | 44.00 |
+| 08:00 | 3.500 | 51.00 |
+| 09:00 | 3.750 | 47.00 |
+| 10:00 | 3.500 | 41.00 |
+| 11:00 | 3.250 | 37.00 |
+| 12:00 | 3.375 | 33.00 |
+| 13:00 | 3.125 | 30.00 |
+| 14:00 | 3.000 | 34.00 |
+| 15:00 | 3.250 | 39.00 |
+| 16:00 | 3.625 | 48.00 |
+| 17:00 | 4.125 | 63.00 |
+| 18:00 | 4.750 | 58.00 |
+| 19:00 | 5.125 | 54.00 |
+| 20:00 | 4.875 | 56.00 |
+| 21:00 | 4.125 | 49.00 |
+| 22:00 | 3.250 | 40.00 |
+| 23:00 | 2.500 | 34.00 |

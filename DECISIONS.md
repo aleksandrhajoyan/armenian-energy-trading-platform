@@ -1235,7 +1235,7 @@ Log of significant decisions. Status values: **Proposed**, **Accepted**, **Super
 
 At the published Chunk 271 checkpoint, source-document identity validation, ambiguous evidence IDs across documents, production constraint identifier stability and its replay implications, and the first-envelope policy for multiple completed structured outputs were deferred. [Chunk 271 checkpoint and offline verification](TESTING_STRATEGY.md#chunk-271-regulatory-inference-completion-and-error-translation)
 
-**Chunk 272 clarification approved by Alex.** Chunk 272 is Architect-accepted, local, and unpublished as the first chunk of batch 272–281. Every cited bare chunk ID must exist in the retrieved chunks. An explicit source requires at least one matching retrieved document/chunk pair among that candidate’s citations. An absent or null source stays `None`. Cross-document and repeated citations remain permitted. Collisions between bare chunk IDs remain unresolved. A mismatch rejects the whole inference with the existing sanitized `DependencyUnavailableError`. Evidence stays in the private provider candidate. The canonical result retains its existing optional source field. Provider completion and evidence identity do not establish semantic correctness, extraction completeness, or regulatory clearance. No additional live OpenAI request occurred. Production constraint identifier stability and the first-envelope policy remain deferred. [Chunk 272 offline verification](TESTING_STRATEGY.md#chunk-272-regulatory-source-document-consistency)
+**Chunk 272 clarification approved by Alex.** Chunk 272 was published in the combined batch 272–281. Every cited bare chunk ID must exist in the retrieved chunks. An explicit source requires at least one matching retrieved document/chunk pair among that candidate’s citations. An absent or null source stays `None`. Cross-document and repeated citations remain permitted. Collisions between bare chunk IDs remain unresolved. A mismatch rejects the whole inference with the existing sanitized `DependencyUnavailableError`. Evidence stays in the private provider candidate. The canonical result retains its existing optional source field. Provider completion and evidence identity do not establish semantic correctness, extraction completeness, or regulatory clearance. No additional live OpenAI request occurred. Production constraint identifier stability and the first-envelope policy remain deferred. [Chunk 272 offline verification](TESTING_STRATEGY.md#chunk-272-regulatory-source-document-consistency)
 
 ---
 
@@ -4020,7 +4020,7 @@ Under ADR-259 and ADR-260, the default 3 MWh forecast demand overlaps the 2 MWh 
 
 ## ADR-263 — Resolve a declared roster of synthetic secured supply sources without aggregation
 
-**Status.** Alex approved the application contract and result integrity rules below. Chunk 273 is Architect-accepted, local, and unpublished as the second chunk of batch 272–281.
+**Status.** Alex approved the application contract and result integrity rules below. Chunk 273 was published in the combined batch 272–281.
 
 **Input and rationale.** The caller supplies an ordered tuple of expected source identities in one declared synthetic namespace, a flat tuple of assertions, and one independently supplied validated context. An independent roster represents missing evidence and gives the application a membership boundary. Explicit groups would shift grouping to callers. Discovery from assertions would omit expected sources with no evidence. A partial roster is valid and describes the requested sources only.
 
@@ -4034,7 +4034,7 @@ Under ADR-259 and ADR-260, the default 3 MWh forecast demand overlaps the 2 MWh 
 
 ## ADR-264 — Qualify synthetic commercial overlap and physical backing evidence for one secured supply source pair
 
-**Status.** Alex approved the standalone synthetic pair contract and direct result integrity below. Chunk 274 is Architect-accepted, local, and unpublished as the third chunk of batch 272–281.
+**Status.** Alex approved the standalone synthetic pair contract and direct result integrity below. Chunk 274 was published in the combined batch 272–281.
 
 **Evidence and scope.** The caller declares one pair in an existing synthetic identity namespace and supplies separately referenced relationship evidence. Equal or distinct source confirmation references establish neither duplicate energy nor separation. Domain evidence carries the canonical unordered pair, its own relationship reference, supplier, portfolio, market, both aware delivery endpoints and first availability. Normalize IDs before sorting the distinct pair by case-sensitive string ordering. At least one relationship axis is declared.
 
@@ -4050,7 +4050,7 @@ Under ADR-259 and ADR-260, the default 3 MWh forecast demand overlaps the 2 MWh 
 
 ## ADR-265 — Qualify one explicit synthetic supply allocation against an independently resolved source and obligation
 
-**Status.** AramArch7 reviewed the scope and Alex approved these decisions. Chunk 275 is Architect-accepted, local, and unpublished as the fourth chunk of batch 272–281. Chunk 271 remains the published checkpoint.
+**Status.** AramArch7 reviewed the scope and Alex approved these decisions. Chunk 275 was published in the combined batch 272–281.
 
 **Independent evidence.** The caller supplies the original cutoff and expected commercial scope, the declared source ID and its assertions, and an outgoing obligation declaration independently of the claim. The declaration carries the original canonical sale, the portfolio, market and consumer association, its own first availability and an immutable reference to the sale confirmation revision. For this fixture the sale seller represents the supplier and the sale source reference identifies the outgoing obligation. The sale contracts carry neither the association nor the revision reference.
 
@@ -4068,7 +4068,7 @@ Under ADR-259 and ADR-260, the default 3 MWh forecast demand overlaps the 2 MWh 
 
 ## ADR-266 — Resolve assertions for one synthetic supply allocation
 
-**Status.** Alex approved these eight decisions after AramArch7’s review. Chunk 276 is Architect-accepted, local, and unpublished as the fifth increment of batch 272–281. Chunk 271 remains the latest published checkpoint.
+**Status.** Alex approved these eight decisions after AramArch7’s review. Chunk 276 was published in the combined batch 272–281.
 
 1. **Independent identity.** The offline caller declares one allocation ID and one proposal cutoff independently of an immutable assertion tuple. Canonical ID validation strips surrounding whitespace and preserves case and internal whitespace. Incorrect types raise `TypeError`, blank IDs raise canonical `ValidationError`, and non-aware cutoffs or foreign allocation IDs raise `ValueError`. Validate every ordinarily constructed canonical member before visibility filtering, including late members and members after an apparent conflict.
 2. **Visibility and outcomes.** Normalize the cutoff to UTC and include assertions whose own first availability is at or before it. Empty and late-only tuples yield `unknown`. Visible agreement yields `resolved`, and any visible disagreement yields `conflict`. Replay with the original cutoff preserves its visibility boundary. A separately supplied later cutoff may expose a contradiction.
@@ -4085,7 +4085,7 @@ Under ADR-259 and ADR-260, the default 3 MWh forecast demand overlaps the 2 MWh 
 
 ## ADR-267 — Resolve a declared roster of synthetic supply allocation IDs
 
-**Status.** Alex approved Option A and the ten decisions below after reviewing the prospective scope. Chunk 277 is Architect-accepted, local, and unpublished as the sixth increment of batch 272–281. Chunk 271 remains the latest published checkpoint.
+**Status.** Alex approved Option A and the ten decisions below after reviewing the prospective scope. Chunk 277 was published in the combined batch 272–281.
 
 1. **Independent ordered roster.** The offline caller supplies an ordered tuple of expected allocation IDs, a flat tuple of canonical allocation assertions and one independent aware proposal cutoff. Use existing EntityId rules. Strip surrounding whitespace and preserve case and internal whitespace. A roster independent of evidence lets the resolver represent missing assertions.
 2. **Empty and partial rosters.** A roster may describe any requested subset. Return an empty tuple for two empty tuples, after validating the cutoff. Produce one outcome for every declared identity, including identities with missing or late-only evidence.
@@ -4104,7 +4104,7 @@ Under ADR-259 and ADR-260, the default 3 MWh forecast demand overlaps the 2 MWh 
 
 ## ADR-268 — Synthetic allocation claim-set completeness and aggregate conservation evidence
 
-**Status.** Alex approved the ten decisions below. Chunk 278 is Architect-accepted, documentation-only, local, and unpublished as the seventh increment of batch 272–281. Chunk 277 is Architect-accepted as the sixth local, unpublished increment. Chunk 271 remains the latest published checkpoint.
+**Status.** Alex approved the ten decisions below. Documentation-only Chunk 278 was published in the combined batch 272–281.
 
 **Context.** [ADR-261](#adr-261--minimum-synthetic-secured-supply-and-allocation-evidence) sets the two inclusive conservation limits. For each source, distinct eligible outgoing allocations may total at most its confirmed secured MWh. For each outgoing obligation, distinct eligible incoming allocations may total at most its confirmed committed MWh. [ADR-262](#adr-262--resolve-assertions-for-one-synthetic-secured-supply-source) and [ADR-263](#adr-263--resolve-a-declared-roster-of-synthetic-secured-supply-sources-without-aggregation) resolve source assertions and declared source rosters. [ADR-264](#adr-264--qualify-synthetic-commercial-overlap-and-physical-backing-evidence-for-one-secured-supply-source-pair) qualifies two separate source-pair relationship axes. [ADR-265](#adr-265--qualify-one-explicit-synthetic-supply-allocation-against-an-independently-resolved-source-and-obligation) qualifies one claim against independent source and obligation evidence. [ADR-266](#adr-266--resolve-assertions-for-one-synthetic-supply-allocation) and [ADR-267](#adr-267--resolve-a-declared-roster-of-synthetic-supply-allocation-ids) resolve assertions for one allocation ID and then for a caller-declared roster. The following decisions set evidence prerequisites and the strongest conclusions for a later evaluation.
 
@@ -4161,7 +4161,7 @@ The current source and allocation evidence uses strict, finite, nonnegative Deci
 
 ## ADR-269 — Minimum synthetic allocation completeness declaration for one exact endpoint revision
 
-**Status.** Alex approved these eight semantic decisions following AramArch8 review. Chunk 279 is Architect-accepted, documentation-only, local and unpublished as the eighth increment of batch 272–281. Chunk 271 remains the latest confirmed published checkpoint. Chunk 277 was the latest executable increment through Chunk 279.
+**Status.** Alex approved these eight semantic decisions following AramArch8 review. Documentation-only Chunk 279 was published in the combined batch 272–281. Chunk 277 was the latest executable increment through Chunk 279.
 
 **Context.** [ADR-268](#adr-268--synthetic-allocation-claim-set-completeness-and-aggregate-conservation-evidence) governs completeness and aggregate conservation evidence. This decision specifies the minimum evidence the offline caller stipulates for one endpoint within ADR-268's existing one-sale fixture and original inclusive cutoff. [ADR-265](#adr-265--qualify-one-explicit-synthetic-supply-allocation-against-an-independently-resolved-source-and-obligation) continues to govern individual commercial qualification.
 
@@ -4216,7 +4216,7 @@ Replay retains the original inclusive UTC cutoff and applicable evidence binding
 
 ## ADR-270 — Standalone offline demonstration report
 
-**Status.** Alex approved the presentation decisions and implementation scope following AramArch8 review. Chunk 280 is Architect-accepted as the ninth local, unpublished increment of batch 272–281. Chunk 271 remains the latest confirmed published checkpoint.
+**Status.** Alex approved the presentation decisions and implementation scope following AramArch8 review. Chunk 280 was published in the combined batch 272–281.
 
 **Context.** The operator needs a portable demonstration for prospective data and API providers before partner data is available. The existing daily forecast and decision-aware walkthrough use independent evidence and issue times. Combining their results in a document does not join their executions.
 
@@ -4232,7 +4232,7 @@ The day uses synthetic histories. The hour uses normalized fixture CSV consumpti
 
 ## ADR-271 — Operator-supplied synthetic consumption for the offline report
 
-**Status.** Alex approved these four decisions following AramArch8 review. Chunk 281 is the tenth and final local, unpublished increment of batch 272–281, pending AramArch8 technical and visual review. Chunk 271 remains the latest confirmed published checkpoint.
+**Status.** Alex approved these four decisions following AramArch8 review. Chunk 281 was published in the combined batch 272–281.
 
 1. **Authority and scope.** Extend only the [ADR-270 report](scripts/run_offline_demo_report.py) with the paired options `--synthetic-consumption-csv NAME.csv` and `--declare-consumption-available-at 2026-10-01T09:00:00Z`. Omission preserves the tracked fixture. Each option may occur once. Only successful decision-aware ingestion and market validation permit alternative file access. Refusal and missing authority retain the independent day and their ordinary stops.
 2. **Availability.** The operator stipulates complete synthetic availability at that exact UTC instant, before the 10:00 issue. Bind it to the invocation's graph-returned state, consumer, source and batch. Disclose the declaration and the separate reference day without private file details. The declaration establishes no real receipt time.
@@ -4240,3 +4240,11 @@ The day uses synthetic histories. The hour uses normalized fixture CSV consumpti
 4. **Local files.** Require a plain sibling CSV filename in an operator-controlled directory outside the checkout on a verified local Windows volume. Reject remote or unverified mappings, traversal, device and stream names, redirection, nonregular inputs, files over 4096 bytes and collisions. Preserve exclusive hard-link publication. The operator must keep the directory stable throughout execution. The path-based adapter cannot guarantee protection against adversarial concurrent replacement.
 
 **Consequences.** The reference day retains ADR-251 history. One-hour demand may differ even at the same delivery target. ADR-268 and ADR-269 remain prospective. No aggregation, allocation closure, procurement, execution or settlement authority follows.
+
+## ADR-272 — Optional synthetic reference day
+
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+
+**Decision.** Alex approved one deterministic, report-only `--daily-profile reference` selection following AramArch8 review. Omission keeps the stock builder and historical output. Invalid and repeated selections fail before execution. The [reference builder](scripts/run_full_day_forecast.py) constructs canonical histories from two immutable sequences of [approved observations](DATA_CONTRACTS.md#synthetic-reference-day) with distinct deterministic load and price run IDs. It retains ADR-251 timing and availability checks. The existing parallel executor runs both previous-day persistence models. A failure aborts publication without fallback.
+
+**Presentation and authority.** The [HTML report](scripts/run_offline_demo_report.py) labels the selected day and discloses the invented histories. Each chart and table cell uses returned forecast evidence. The separately issued one-hour forecast uses its own CSV and market observation. The two synthetic scenarios can differ at 16:00. Neither supersedes the other. Ordinary stops retain the independent day without commercial results. The operator CSV remains subject to ADR-271. Commercial terms, coverage, proposal identity and authority remain unchanged. No calibration, measured performance, procurement, execution or settlement follows. See the [operator commands](TESTING_STRATEGY.md#chunk-282-reference-day-validation).

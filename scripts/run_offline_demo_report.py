@@ -23,6 +23,7 @@ from scripts import run_proposal_walkthrough as walkthrough
 from scripts.run_full_day_forecast import (
     FullDayForecastFixture,
     build_full_day_forecast_fixture,
+    build_reference_day_forecast_fixture,
     run_full_day_forecast,
 )
 
@@ -105,7 +106,9 @@ def _chart(
     {"".join(dots)}</svg></div><div class="axis">Delivery hour (UTC)</div></figure>"""
 
 
-def _daily(fixture: FullDayForecastFixture, day: ForecastingSuccess) -> str:
+def _daily(
+    fixture: FullDayForecastFixture, day: ForecastingSuccess, *, reference: bool = False
+) -> str:
     load = day.consumer_load_forecast
     prices = day.dam_price_forecast
     for series in (load, prices):
@@ -122,9 +125,15 @@ def _daily(fixture: FullDayForecastFixture, day: ForecastingSuccess) -> str:
         f'<tr><th scope="row">{t:%H:%M}</th><td>{mw}</td><td>{_money(amount)}</td></tr>'
         for t, mw, amount in zip(targets, power, amounts, strict=True)
     )
+    disclosure = ""
+    if reference:
+        disclosure = """
+    <p class="note"><b>Synthetic reference day.</b> These 24 forecasts use invented histories.
+    The one-hour scenario has separate evidence, so values at 16:00 may differ.
+    Predictive performance has not been measured.</p>"""
     return f"""<section aria-labelledby="daily">
     <div class="heading"><h2 id="daily">Full-day market forecast</h2>
-    <span>Issued {_stamp(load[0].generated_at)}</span></div>
+    <span>Issued {_stamp(load[0].generated_at)}</span></div>{disclosure}
     <div class="panel">
     <div class="charts">
     {_chart("load", "Consumer load forecast", "MW", targets, power)}
@@ -149,7 +158,7 @@ def _metric(label: str, value: str, unit: str, tone: str = "") -> str:
     )
 
 
-def _overview(result: walkthrough._ScenarioResult) -> str:
+def _overview(result: walkthrough._ScenarioResult, *, reference: bool = False) -> str:
     handoff = result.handoff
     if handoff is None:
         return f"""<section class="stop panel"><h2>One-hour walkthrough stopped</h2>
@@ -181,6 +190,9 @@ def _overview(result: walkthrough._ScenarioResult) -> str:
         explanation = """<p class="note"><b>Operator-supplied synthetic consumption CSV.</b>
         The one-hour forecast uses the selected CSV.
         The 24-hour forecast uses a separate reference dataset.</p>"""
+        if reference:
+            explanation = """<p class="note"><b>Operator-supplied synthetic consumption CSV.</b>
+            Only the one-hour forecast uses this file.</p>"""
     return f"""<section aria-labelledby="overview">
     <div class="heading"><h2 id="overview">Commercial overview</h2>
     <span>{position.interval_start:%H:%M}–{position.interval_end:%H:%M} UTC
@@ -251,11 +263,15 @@ def _position(result: walkthrough._ScenarioResult) -> str:
 
 
 def _render(
-    fixture: FullDayForecastFixture, day: ForecastingSuccess, result: walkthrough._ScenarioResult
+    fixture: FullDayForecastFixture,
+    day: ForecastingSuccess,
+    result: walkthrough._ScenarioResult,
+    *,
+    reference: bool = False,
 ) -> str:
     with localcontext(Context(prec=50)):
-        daily = _daily(fixture, day)
-        overview = _overview(result)
+        daily = _daily(fixture, day, reference=reference)
+        overview = _overview(result, reference=reference)
         position = _position(result)
     evidence = ""
     decision = ""
@@ -523,6 +539,12 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
     )
     parser.add_argument("--show-coverage", action="store_true")
+    parser.add_argument(
+        "--daily-profile",
+        choices=("reference",),
+        action="append",
+        help="Use invented reference histories for the independent 24-hour forecast only.",
+    )
     parser.add_argument("--output", required=True, type=Path, action="append")
     parser.add_argument(
         "--synthetic-consumption-csv",
@@ -537,6 +559,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Required with the CSV. Declare exactly 2026-10-01T09:00:00Z.",
     )
     args = parser.parse_args(argv)
+    if args.daily_profile and len(args.daily_profile) != 1:
+        parser.error("Specify at most one daily profile.")
+    reference = args.daily_profile is not None
     if len(args.decision_aware) != 1 or len(args.output) != 1:
         parser.error("Specify exactly one decision and one destination.")
     names = args.synthetic_consumption_csv or []
@@ -565,7 +590,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         with localcontext(Context(prec=28)):
-            fixture = build_full_day_forecast_fixture()
+            fixture = (
+                build_reference_day_forecast_fixture()
+                if reference
+                else build_full_day_forecast_fixture()
+            )
             day = asyncio.run(run_full_day_forecast(fixture=fixture))
             result = walkthrough._run_scenario(
                 decision_outcome=args.decision_aware[0] or "absent",
@@ -573,7 +602,7 @@ def main(argv: list[str] | None = None) -> int:
                 print_reconciliation=True,
                 consumption=consumption,
             )
-            document = _render(fixture, day, result).encode("utf-8")
+            document = _render(fixture, day, result, reference=reference).encode("utf-8")
     except Exception:
         print(
             "Offline execution or result validation failed. No report published.", file=sys.stderr

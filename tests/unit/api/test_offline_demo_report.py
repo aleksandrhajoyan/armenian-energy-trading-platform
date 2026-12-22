@@ -14,7 +14,11 @@ from unittest.mock import patch
 import pytest
 from scripts import run_offline_demo_report as report
 from scripts import run_proposal_walkthrough as walkthrough
-from scripts.run_full_day_forecast import build_full_day_forecast_fixture, run_full_day_forecast
+from scripts.run_full_day_forecast import (
+    build_full_day_forecast_fixture,
+    build_reference_day_forecast_fixture,
+    run_full_day_forecast,
+)
 
 from energy_trading.application.agents.market_monitoring import MarketMonitoringRequest
 from energy_trading.application.orchestration.forecasting_success import ForecastingSuccess
@@ -388,13 +392,17 @@ def test_operator_csv_changes_only_the_hour(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("operator_storage")
-@pytest.mark.parametrize(("mw", "variance"), [("3", "+1"), ("7", "+5"), ("2", "0")])
+@pytest.mark.parametrize("reference", [False, True])
+@pytest.mark.parametrize(("mw", "variance"), [("3", "+1"), ("7", "+5"), ("2", "0"), ("0", "-2")])
 @pytest.mark.parametrize("coverage", [False, True])
-def test_operator_csv_matrix(tmp_path: Path, mw: str, variance: str, coverage: bool) -> None:
+def test_operator_csv_matrix(
+    tmp_path: Path, mw: str, variance: str, coverage: bool, reference: bool
+) -> None:
     target = tmp_path / "selected.html"
     (tmp_path / "private.csv").write_bytes(_HEADER + _ROW + mw.encode() + b".0\n")
     default = tmp_path / "default.html"
-    assert report.main(["--decision-aware", "positive", "--output", str(default)]) == 0
+    profile = _REFERENCE if reference else []
+    assert report.main(["--decision-aware", "positive", *profile, "--output", str(default)]) == 0
     with (
         patch.object(report, "run_full_day_forecast", wraps=run_full_day_forecast) as daily,
         patch.object(
@@ -402,12 +410,19 @@ def test_operator_csv_matrix(tmp_path: Path, mw: str, variance: str, coverage: b
         ) as hour,
         patch.object(report, "_consumption_path", wraps=report._consumption_path) as select,
     ):
-        assert report.main(_alternative(target) + (["--show-coverage"] if coverage else [])) == 0
+        assert (
+            report.main(_alternative(target) + profile + (["--show-coverage"] if coverage else []))
+            == 0
+        )
     daily.assert_awaited_once()
     hour.assert_awaited_once()
     select.assert_called_once()
     html = target.read_text(encoding="utf-8")
     assert report_section(html) == report_section(default.read_text(encoding="utf-8"))
+    if reference:
+        assert ">16:00</th><td>3.625</td><td>48.00</td>" in html
+        assert html.count("Synthetic reference day") == 1
+        assert "Only the one-hour forecast uses this file." in html
     assert "Forecast demand</dt>" in html
     assert f">{mw} <small>MWh" in html and f">{variance} <small>MWh" in html
     assert "Undetermined" not in html and f">{mw}.0 MW</dd>" in html
@@ -621,3 +636,216 @@ def test_operator_csv_windows_reparse(tmp_path: Path) -> None:
         with pytest.raises(SystemExit):
             report.main(args)
     assert not output.exists()
+
+
+_REFERENCE = ["--daily-profile", "reference"]
+
+
+def test_reference_report(tmp_path: Path) -> None:
+    args = ["--decision-aware", "positive", "--show-coverage", *_REFERENCE]
+    first, second = tmp_path / "one.html", tmp_path / "two.html"
+    with (
+        patch.object(report, "build_full_day_forecast_fixture") as stock,
+        patch.object(report, "run_full_day_forecast", wraps=run_full_day_forecast) as daily,
+        patch.object(walkthrough, "_run_scenario", wraps=walkthrough._run_scenario) as hour,
+    ):
+        assert report.main([*args, "--output", str(first)]) == 0
+        stock.assert_not_called()
+        daily.assert_awaited_once()
+        hour.assert_called_once()
+    assert report.main([*args, "--output", str(second)]) == 0
+    assert first.read_bytes() == second.read_bytes()
+    html = first.read_text(encoding="utf-8")
+    assert "Synthetic reference day" in report_section(html)
+    assert "16:00" in report_section(html).split("<figure")[0]
+    assert "2026-09-30 23:30 UTC" in html and "2026-10-01 10:00 UTC" in html
+    assert "T − 24 h" in html
+    assert ">16:00</th><td>3.625</td><td>48.00</td>" in html
+    assert "3.0 MW</dd>" in html and "42.00 AMD/MWh</dd>" in html
+    assert "+6.00" in html and "88.00 AMD" in html
+    assert html.index(">SELL<") < html.index(">BUY<")
+    for token in ("<script", "http:", "https:", "src=", "href=", "url(", "@import", "file:"):
+        assert token not in html.lower()
+    with pytest.raises(SystemExit, match="2"):
+        report.main([*args, "--output", str(first)])
+    assert first.read_bytes() == second.read_bytes()
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        ["--daily-profile", "stock"],
+        ["--daily-profile"],
+        [*_REFERENCE, *_REFERENCE],
+        ["--daily-prof", "reference"],
+        ["--daily-profile", "Reference"],
+    ],
+)
+def test_profile_usage_errors_precede_execution(tmp_path: Path, selection: list[str]) -> None:
+    target = tmp_path / "bad.html"
+    with (
+        patch.object(report, "run_full_day_forecast") as daily,
+        patch.object(walkthrough, "_run_scenario") as hour,
+        pytest.raises(SystemExit, match="2"),
+    ):
+        report.main(["--decision-aware", "positive", "--output", str(target), *selection])
+    daily.assert_not_called()
+    hour.assert_not_called()
+    assert not target.exists()
+
+
+@pytest.mark.usefixtures("operator_storage")
+@pytest.mark.parametrize(
+    ("decision", "reason"),
+    [
+        (["negative"], "the operator declined ingestion."),
+        ([], "the operator decision is missing."),
+    ],
+)
+def test_reference_stops(tmp_path: Path, decision: list[str], reason: str) -> None:
+    output = tmp_path / "stop.html"
+    args = _alternative(output)
+    args[1:2] = decision
+    with (
+        patch.object(report, "_consumption_path") as resolve,
+        patch.object(ConsumptionCsvAdapter, "ingest") as ingest,
+        patch.object(walkthrough, "run_ingestion_graph") as graph,
+    ):
+        assert report.main([*_REFERENCE, *args]) == 0
+    for call in (resolve, ingest, graph):
+        call.assert_not_called()
+    html = output.read_text(encoding="utf-8")
+    assert reason in html and "Synthetic reference day" in html
+    assert ">16:00</th><td>3.625</td><td>48.00</td>" in html
+    for text in (
+        "Commercial overview",
+        "One-hour position",
+        "Hypothetical market proposals",
+        "Operator-supplied",
+        "2026-10-01 10:00 UTC",
+        "Expected margin",
+    ):
+        assert text not in html
+
+
+def test_failed_reference_does_not_fall_back(tmp_path: Path) -> None:
+    fixture = build_reference_day_forecast_fixture()
+    plan = fixture.plan
+    load = plan.consumer_load_request
+    damaged = replace(plan, consumer_load_request=replace(load, history=load.history[:-1]))
+    target = tmp_path / "missing.html"
+    with (
+        patch.object(
+            report,
+            "build_reference_day_forecast_fixture",
+            return_value=replace(fixture, plan=damaged),
+        ),
+        patch.object(report, "build_full_day_forecast_fixture") as stock,
+        patch.object(walkthrough, "_run_scenario") as hour,
+    ):
+        assert (
+            report.main([*_REFERENCE, "--decision-aware", "positive", "--output", str(target)]) == 1
+        )
+    stock.assert_not_called()
+    hour.assert_not_called()
+    assert not target.exists()
+
+
+def _check_reference_chart_and_table(html: str, day: ForecastingSuccess) -> None:
+    rows = re.findall(r'<tr><th scope="row">(.*?)</th><td>(.*?)</td><td>(.*?)</td></tr>', html)
+    powers = [Decimal(str(point.value_mw)) for point in day.consumer_load_forecast]
+    prices = [point.price.amount_per_mwh for point in day.dam_price_forecast]
+    assert len(rows) == 24
+    for hour, (time, power, amount) in enumerate(rows):
+        assert time == f"{hour:02d}:00"
+        assert (Decimal(power), Decimal(amount)) == (powers[hour], prices[hour])
+    figures = re.findall(r"<figure .*?</figure>", html, re.DOTALL)
+    for figure, values, top in zip(figures, (powers, prices), (5.2, 64.0), strict=True):
+        (line,) = re.findall(r'<polyline points="([^"]+)"', figure)
+        circles = re.findall(r'<circle cx="([^"]+)%" cy="([^"]+)%"', figure)
+        assert len(circles) == 24
+        for hour, (pair, dot, value) in enumerate(zip(line.split(), circles, values, strict=True)):
+            assert pair == ",".join(dot)
+            x, y = map(Decimal, dot)
+            tolerance = Decimal("0.000005")
+            assert abs(x - Decimal(100 * hour) / 23) <= tolerance
+            assert abs(y - 100 * (1 - value / Decimal(str(top)))) <= tolerance
+    assert powers[3] == powers[4] == min(powers)
+    assert powers[9] == max(powers[:12])
+    assert powers.index(max(powers)) == 19
+    assert prices.index(min(prices)) == 4
+    assert prices.index(max(prices)) == 17
+    assert prices[19] < prices[20] > prices[21]
+
+
+@pytest.mark.parametrize("series", ["load", "price"])
+def test_independent_reference_perturbation(tmp_path: Path, series: str) -> None:
+    original = build_reference_day_forecast_fixture()
+    plan = original.plan
+    load = plan.consumer_load_request
+    price = plan.dam_price_request
+    if series == "load":
+        power = load.history[16].model_copy(update={"value_mw": 3.875})
+        changed = replace(
+            plan,
+            consumer_load_request=replace(
+                load, history=(*load.history[:16], power, *load.history[17:])
+            ),
+        )
+    else:
+        amount = price.history[16].price.model_copy(update={"amount_per_mwh": Decimal("49.25")})
+        dam = price.history[16].model_copy(update={"price": amount})
+        changed = replace(
+            plan,
+            dam_price_request=replace(
+                price, history=(*price.history[:16], dam, *price.history[17:])
+            ),
+        )
+    documents = []
+    forecasts = []
+    for index, fixture in enumerate((original, replace(original, plan=changed))):
+        target = tmp_path / f"case-{index}.html"
+        with (
+            patch.object(
+                report, "build_reference_day_forecast_fixture", return_value=fixture
+            ) as build,
+            patch.object(report, "_render", wraps=report._render) as render,
+        ):
+            assert (
+                report.main(
+                    [
+                        *_REFERENCE,
+                        "--decision-aware",
+                        "positive",
+                        "--show-coverage",
+                        "--output",
+                        str(target),
+                    ]
+                )
+                == 0
+            )
+        build.assert_called_once_with()
+        day: ForecastingSuccess = render.call_args.args[1]
+        html = target.read_text(encoding="utf-8")
+        _check_reference_chart_and_table(html, day)
+        documents.append(html.replace(report_section(html), ""))
+        forecasts.append((*day.consumer_load_forecast, *day.dam_price_forecast))
+    assert documents[0] == documents[1]
+    before, after = forecasts
+    assert [i for i in range(48) if before[i] != after[i]] == [16 if series == "load" else 40]
+    if series == "load":
+        assert day.consumer_load_forecast[16].value_mw == 3.875
+    else:
+        assert day.dam_price_forecast[16].price.amount_per_mwh == Decimal("49.25")
+
+
+def test_reference_zero_load_chart() -> None:
+    fixture = build_reference_day_forecast_fixture()
+    load = fixture.plan.consumer_load_request
+    zero = tuple(p.model_copy(update={"value_mw": 0.0}) for p in load.history)
+    plan = replace(fixture.plan, consumer_load_request=replace(load, history=zero))
+    fixture = replace(fixture, plan=plan)
+    day = asyncio.run(run_full_day_forecast(fixture=fixture))
+    html = report._daily(fixture, day, reference=True)
+    assert html.count("<td>0.0</td>") == 24
+    assert html.split("</figure>")[0].count('cy="50.00000%"') == 24

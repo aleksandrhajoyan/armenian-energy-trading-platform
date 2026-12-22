@@ -2091,7 +2091,7 @@ On the Chunk 270 baseline adapter, all 21 focused cases failed for the intended 
 
 ## Chunk 272 regulatory source-document consistency
 
-Chunk 272 is Architect-accepted, local, and unpublished as the first chunk of batch 272–281. Every cited bare chunk ID must exist in the retrieved chunks. An explicit source requires at least one matching retrieved document/chunk pair among that candidate’s citations. An absent or null source stays `None`. Cross-document and repeated citations remain permitted. Collisions between bare chunk IDs remain unresolved. Evidence stays in the private provider candidate. The canonical result retains its existing optional source field. Provider completion and evidence identity do not establish semantic correctness, extraction completeness, or regulatory clearance. No additional live OpenAI request occurred.
+Chunk 272 was published in the combined batch 272–281. Every cited bare chunk ID must exist in the retrieved chunks. An explicit source requires at least one matching retrieved document/chunk pair among that candidate’s citations. An absent or null source stays `None`. Cross-document and repeated citations remain permitted. Collisions between bare chunk IDs remain unresolved. Evidence stays in the private provider candidate. The canonical result retains its existing optional source field. Provider completion and evidence identity do not establish semantic correctness, extraction completeness, or regulatory clearance. No additional live OpenAI request occurred.
 
 The accepted Chunk 272 patch against Chunk 271 contains 41,385 bytes, 169 insertions and 16 deletions. SHA-256 is `cb5cae49fd26d955c7d865c8f061dfc7df30c841b6736016f07e0e16e078dc9f`.
 
@@ -2232,7 +2232,7 @@ Use the qualifying position for `fixture-sale-obligation` over 2026-10-01 16:00�
 
 ## Chunk 273 declared source roster resolution
 
-Chunk 273 is Architect-accepted, local, and unpublished as the second chunk of batch 272–281. [ADR-263](DECISIONS.md#adr-263--resolve-a-declared-roster-of-synthetic-secured-supply-sources-without-aggregation) defines this application contract. Chunk 271 remains the last published checkpoint.
+Chunk 273 was published in the combined batch 272–281. [ADR-263](DECISIONS.md#adr-263--resolve-a-declared-roster-of-synthetic-secured-supply-sources-without-aggregation) defines this application contract.
 
 The test-first run exited 2 during collection on the missing public result record. With the minimal public surface available, the behavioral run exited 1 with 31 failed and 2 passed. The implemented collection suite passed 33 cases. The corrected focused run passed 219 cases across the collection, existing supply domain, qualifier, one-source resolver and historical boundary. All nine fresh-process import checks and the Python contract examples passed.
 
@@ -2242,7 +2242,7 @@ Ruff lint and format, both clean strict mypy selections and cache-free offline u
 
 ## Chunk 274 one-source-pair relationship validation
 
-Chunk 274 is Architect-accepted, local, and unpublished as the third chunk of batch 272–281. [ADR-264](DECISIONS.md#adr-264--qualify-synthetic-commercial-overlap-and-physical-backing-evidence-for-one-secured-supply-source-pair) qualifies explicit synthetic relationship evidence for one unordered source pair. Commercial overlap and physical backing remain independent. The standalone operation confers no permission to combine energy. Chunk 271 remains the latest published checkpoint.
+Chunk 274 was published in the combined batch 272–281. [ADR-264](DECISIONS.md#adr-264--qualify-synthetic-commercial-overlap-and-physical-backing-evidence-for-one-secured-supply-source-pair) qualifies explicit synthetic relationship evidence for one unordered source pair. Commercial overlap and physical backing remain independent. The standalone operation confers no permission to combine energy.
 
 The test-first command exited 2 during collection on the missing result record. The public stub produced 50 failing and 16 passing behavioral cases. The completed relationship suite passed all 66 cases. The focused supply and historical boundary suites passed 285 cases, including all 33 accepted roster cases. All nine fresh-process import orders and the three successive Python examples passed.
 
@@ -2346,7 +2346,7 @@ The regression selection and full suite each reported the Starlette `testclient.
 
 ## Chunk 275 local synthetic supply allocation validation
 
-Chunk 275 is Architect-accepted, local, and unpublished as the fourth chunk of batch 272–281. The unit suites cover intrinsic validation, exact source and obligation binding, stable identity reuse, the original cutoff and evaluation precedence, explicit zero, both local bounds under restrictive Decimal contexts, and frozen result integrity. Cases with competing claims verify that separate invocations yield individual evidence decisions. The Python example exercises a locally admissible claim and a claim lacking independent obligation evidence.
+Chunk 275 was published in the combined batch 272–281. The unit suites cover intrinsic validation, exact source and obligation binding, stable identity reuse, the original cutoff and evaluation precedence, explicit zero, both local bounds under restrictive Decimal contexts, and frozen result integrity. Cases with competing claims verify that separate invocations yield individual evidence decisions. The Python example exercises a locally admissible claim and a claim lacking independent obligation evidence.
 
 The original historical importer assertion failed at `assert violations == []` with three reported imports. It reported the allocation application path twice for the canonical supply and resolver imports and the allocation domain path once for canonical supply. The amended suite adds separate inward dependency checks for both allocation modules and an importer check for the allocation capability. The prior supply allowlists and no-I/O checks continue to apply.
 
@@ -2354,7 +2354,7 @@ The offline review checks include the full domain and architecture suites, Prici
 
 ## Chunk 276 local allocation assertion resolution validation
 
-Chunk 276 is Architect-accepted, local, and unpublished as the fifth increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-266](DECISIONS.md#adr-266--resolve-assertions-for-one-synthetic-supply-allocation) adds one standalone resolver for an independently declared allocation ID. The acceptance cases exercise full invocation validation before visibility, inclusive cutoff and replay, provenance-only conflict, differences in nested source and obligation bindings, and changed sale revisions. They also exercise deterministic original-object selection, restrictive Decimal contexts, signed zeros, extreme exponents, frozen result integrity and independent allocation identities.
+Chunk 276 was published in the combined batch 272–281. [ADR-266](DECISIONS.md#adr-266--resolve-assertions-for-one-synthetic-supply-allocation) adds one standalone resolver for an independently declared allocation ID. The acceptance cases exercise full invocation validation before visibility, inclusive cutoff and replay, provenance-only conflict, differences in nested source and obligation bindings, and changed sale revisions. They also exercise deterministic original-object selection, restrictive Decimal contexts, signed zeros, extreme exponents, frozen result integrity and independent allocation identities.
 
 Composition tests resolve before calling the existing qualifier with independent source and obligation evidence. They cover resolved evidence that fails individual qualification and verify that commercial operations cannot influence resolution. The prior single-claim, source and relationship tests remain in place.
 
@@ -2364,7 +2364,7 @@ The unchanged architecture suite passed 2,009 tests. Full offline pytest passed 
 
 ## Chunk 277 local allocation roster validation
 
-Chunk 277 is Architect-accepted, local, and unpublished as the sixth increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-267](DECISIONS.md#adr-267--resolve-a-declared-roster-of-synthetic-supply-allocation-ids) covers an independently declared allocation roster.
+Chunk 277 was published in the combined batch 272–281. [ADR-267](DECISIONS.md#adr-267--resolve-a-declared-roster-of-synthetic-supply-allocation-ids) covers an independently declared allocation roster.
 
 The allocation unit suite checks empty and partial rosters, validation before any resolver call, foreign late evidence, invalid later members, canonical identity collisions, roster and group ordering, unchanged object identities and local conflict isolation. It exercises inclusive visibility and original-cutoff replay, provenance and nested conflicts, assertion and roster permutations, exact representation ties, extreme Decimals and signed zero in restrictive contexts, and shared source, obligation and provenance across distinct IDs. Competing claims can resolve even when their combined amounts exceed a shared source or obligation. Individually inadmissible evidence can resolve. Spies check that the operation never invokes commercial qualification.
 
@@ -2374,7 +2374,7 @@ Ruff lint and format, both targeted strict mypy selections, offline lock verific
 
 ## Chunk 278 prospective claim-set and conservation acceptance
 
-Chunk 278 is Architect-accepted, documentation-only, local, and unpublished as the seventh increment of batch 272–281. Chunk 271 remains the latest published checkpoint. [ADR-268](DECISIONS.md#adr-268--synthetic-allocation-claim-set-completeness-and-aggregate-conservation-evidence) sets future evidence policy. The matrix below defines prospective outcomes. Current executable coverage describes what the accepted operations can establish today. Regression results for those operations are recorded separately in the review package.
+Documentation-only Chunk 278 was published in the combined batch 272–281. [ADR-268](DECISIONS.md#adr-268--synthetic-allocation-claim-set-completeness-and-aggregate-conservation-evidence) sets future evidence policy. The matrix below defines prospective outcomes. Current executable coverage describes what the accepted operations can establish today. Regression results for those operations are recorded separately in the review package.
 
 Use the exact fixture and original inclusive cutoff in ADR-268 unless the row varies that condition. Assume timely, distinct, individually eligible evidence bound to the applicable revisions unless the row introduces uncertainty. A numerical outcome in this matrix assumes a later approved exact quantity policy. Cases with additional obligations remain prospective and require independent competing-obligation qualification.
 
@@ -2415,7 +2415,7 @@ Use the exact fixture and original inclusive cutoff in ADR-268 unless the row va
 
 ## Chunk 279 prospective endpoint declaration acceptance
 
-Chunk 279 is Architect-accepted, documentation-only, local and unpublished as the eighth increment of batch 272–281. Chunk 271 remains the latest confirmed published checkpoint. Chunk 277 was the latest executable increment through Chunk 279. These prospective requirements apply [ADR-269](DECISIONS.md#adr-269--minimum-synthetic-allocation-completeness-declaration-for-one-exact-endpoint-revision) within the existing [ADR-268 matrix](#chunk-278-prospective-claim-set-and-conservation-acceptance). They are documentation cases. Executed regressions are recorded in the review package.
+Documentation-only Chunk 279 was published in the combined batch 272–281. Chunk 277 was the latest executable increment through Chunk 279. These prospective requirements apply [ADR-269](DECISIONS.md#adr-269--minimum-synthetic-allocation-completeness-declaration-for-one-exact-endpoint-revision) within the existing [ADR-268 matrix](#chunk-278-prospective-claim-set-and-conservation-acceptance). They are documentation cases. Executed regressions are recorded in the review package.
 
 Assume the existing one-sale scope and original inclusive 10:30 UTC cutoff unless the case varies them. Where a row assumes closure, independent evidence and the other applicable requirements are satisfied for that endpoint.
 
@@ -2448,7 +2448,7 @@ Assume the existing one-sale scope and original inclusive 10:30 UTC cutoff unles
 
 ## Chunk 280 offline demonstration report
 
-Chunk 280 is Architect-accepted as the ninth local, unpublished increment of batch 272–281. Chunk 271 remains the latest confirmed published checkpoint.
+Chunk 280 was published in the combined batch 272–281.
 
 Run these commands from the repository root in the locked offline environment. Each line generates a separate self-contained report. Use a fresh filename on each run. The guarded review runs used the same arguments with an isolated directory under `$env:TEMP`.
 
@@ -2471,7 +2471,7 @@ The guarded architecture run passed 2,009 tests. Full offline pytest passed 6,75
 
 ## Chunk 281 operator CSV validation
 
-Chunk 281 is the tenth and final local, unpublished increment of batch 272–281, pending AramArch8 technical and visual review. Chunk 271 remains the latest confirmed published checkpoint. See [ADR-271](DECISIONS.md#adr-271--operator-supplied-synthetic-consumption-for-the-offline-report). Use a trusted local Windows directory outside the checkout on a hard-link-capable volume. Keep the directory and files stable. For the example, place a UTF-8 file named `scenario-7mw.csv` in the output directory with these two lines.
+Chunk 281 was published in the combined batch 272–281. See [ADR-271](DECISIONS.md#adr-271--operator-supplied-synthetic-consumption-for-the-offline-report). Use a trusted local Windows directory outside the checkout on a hard-link-capable volume. Keep the directory and files stable. For the example, place a UTF-8 file named `scenario-7mw.csv` in the output directory with these two lines.
 
 ```csv
 consumer_id,timestamp,value_mw
@@ -2494,3 +2494,29 @@ The name is relative to the output directory. Supply each new option exactly onc
 Check determined zero separately from undetermined evidence. Compare both charts and all 24 reference pairs. Verify the fixed 2 MWh sale at 45.00 AMD/MWh, 2 MWh purchase need at forecast 42.00 AMD/MWh, revenue 90.00 AMD and forecast cost 84.00 AMD. Expect SELL 5.0 MW at 46.00 AMD/MWh. Coverage adds BUY 2.0 MW at the 44.00 AMD/MWh ceiling and 88.00 AMD hypothetical limit cost. Without coverage both terms remain unevaluated.
 
 The [report tests](tests/unit/api/test_offline_demo_report.py) check the operator interface, rejection, stable reference day, disclosure and publication. The [walkthrough tests](tests/unit/api/test_proposal_walkthrough.py) check gate ordering, exact snapshot identity, one acquisition, one forecast read and the original handoff. Compare all four original CLI documents with the accepted Chunk 280 archive and review the selected and stopped reports offline at desktop and mobile widths.
+
+## Chunk 282 reference day validation
+
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+
+From the checkout root, use the locked environment with a local Windows temporary directory outside the checkout on a volume that supports hard links. These PowerShell commands create a fresh directory and exercise [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day). Use the 7 MW CSV example from [Chunk 281](#chunk-281-operator-csv-validation) or create it as shown.
+
+```powershell
+$demo = Join-Path $env:TEMP ("Aram-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $demo | Out-Null
+$python = '.\.venv\Scripts\python.exe'
+$report = 'scripts/run_offline_demo_report.py'
+& $python -B $report --daily-profile reference --decision-aware positive --show-coverage --output "$demo\Aram-reference-positive.html"
+& $python -B $report --daily-profile reference --decision-aware positive --output "$demo\Aram-reference-standard.html"
+& $python -B $report --daily-profile reference --decision-aware negative --output "$demo\Aram-reference-negative.html"
+& $python -B $report --daily-profile reference --decision-aware --output "$demo\Aram-reference-missing.html"
+foreach ($mw in 3,7,2,0) {
+    $name = "scenario-${mw}mw.csv"
+    @("consumer_id,timestamp,value_mw","fixture-consumer,2026-09-30T16:00:00Z,${mw}.0") | Set-Content -Encoding ascii -LiteralPath "$demo\$name"
+    & $python -B $report --daily-profile reference --decision-aware positive --show-coverage --synthetic-consumption-csv $name --declare-consumption-available-at 2026-10-01T09:00:00Z --output "$demo\Aram-reference-${mw}mw.html"
+}
+```
+
+Check all 24 pairs against the [approved observations](DATA_CONTRACTS.md#synthetic-reference-day). Expect 1.375 MW at 03:00 and 04:00, a 3.750 MW morning peak at 09:00 and 5.125 MW at 19:00. DAM reaches 25.00 at 04:00 and 63.00 AMD/MWh at 17:00, then rises again at 20:00. Check both axes and every marker, expand the table with Tab and Enter and inspect desktop and mobile layouts offline. These synthetic persistence forecasts establish no measured performance.
+
+The day shows 3.625 MW and 48.00 AMD/MWh at 16:00. The separate commercial forecast retains 42.00 AMD/MWh and +6.00 AMD expected margin. CSV cases in command order give +1, +5, 0 and −2 MWh variance. Refusal and missing authority retain the separate day without resolving the CSV. Omit the profile to compare the eight original documents byte for byte. Unknown, missing, abbreviated or repeated selections must exit 2. Daily execution failure must leave no report.
