@@ -4261,10 +4261,16 @@ Prepare `AramOfflineDemo` under the Windows user profile outside all worktrees o
 
 ## ADR-274 — Editorial presentation for the reference profile
 
-Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direct lightweight tag `chunk-284`, tree `694b03bbbfc86e2ad620e6c50b798868cc4ec669` and sole parent `c875c4f39e0a7e30932a292bb71590fd08f638ce`.
 
 Alex approved a separate visual treatment for the optional synthetic reference day introduced by ADR-272. The seven launcher scenarios need distinguishable titles and a readable interpretation of the commercial hour. Changing all historical documents would break the established reproducibility boundary.
 
 Select the editorial layout only with `--daily-profile reference`. Those HTML bytes may change. All eight established invocations without a profile must remain byte-identical. Keep the standalone document, restrictive content security policy, inline charts and native table disclosure. Preserve ADR-271 acquisition and ADR-273 launcher behavior.
 
 Derive the headline from returned reconciliation and the title from the delivery date, decision and, on success, returned load and requested mode. Preserve the signed value separately. A request does not establish BUY eligibility. Stops show their exact explanation and the independent day without commercial results. Only the daily section may present daily values, including both highlighted 16:00 points. No additional workflow, financial calculation, execution authority or prediction claim follows. ADR-268 and ADR-269 remain prospective.
+
+## Chunk 285 — Partner data intake and ML pilot preparation
+
+Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+
+The [partner request](PARTNER_DATA_REQUEST.md) records open questions without adopting an exchange contract or changing ADR-271 through ADR-274. ADR-268 and ADR-269 remain prospective. No new architectural decision is required.

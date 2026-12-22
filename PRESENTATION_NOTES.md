@@ -2,7 +2,9 @@
 
 Chunk 283 was published as `c875c4f39e0a7e30932a292bb71590fd08f638ce` with direct lightweight tag `chunk-283`, tree `357ad358b43899e493baa53886e5196f145d02e2` and sole parent `516128f9c1cf71fd37d0413263f3070c8448a5ac`.
 
-Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direct lightweight tag `chunk-284`, tree `694b03bbbfc86e2ad620e6c50b798868cc4ec669` and sole parent `c875c4f39e0a7e30932a292bb71590fd08f638ce`.
+
+Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
 
 ## December 25 rehearsal
 
@@ -31,3 +33,25 @@ Only 16:00–17:00 UTC has commercial evidence. The prior-confirmed 2 MWh sale a
 ## What remains open
 
 Partner observation histories, actual receipt times, market rules, contract terms and API details are needed for integration and evaluation. Predictive performance is unmeasured. No bid is submitted. No clearing, delivery, settlement or realized profit is demonstrated.
+
+## Five-minute presentation
+
+| Elapsed time | Show | Explain |
+| --- | --- | --- |
+| 0:00–0:30 | Open the local launcher | Everything shown is synthetic. The operator authorizes offline ingestion only. |
+| 0:30–1:20 | Runs 1 and 2 | Compare the same 3 MW forecast with and without hypothetical coverage. Point out the independent SELL. |
+| 1:20–2:10 | Run 3 | Follow 7 MW over one hour to 7 MWh and the +5 MWh comparison. The stipulated purchase and estimated margin stay fixed. |
+| 2:10–2:50 | Runs 4 and 5 | Show equality and a real zero in the synthetic input. Neither changes the purchase need. |
+| 2:50–3:30 | Expand all 24 hours | The day has its own history and issue time. Both forecast runs copy observations from exactly 24 hours earlier. |
+| 3:30–4:15 | Runs 6 and 7 | Contrast a refusal with an absent decision. Both stop the commercial workflow and leave the independent day visible. |
+| 4:15–5:00 | Open the [meeting worksheet](PARTNER_DATA_REQUEST.md#meeting-worksheet) | Ask which historical measurements and market releases could actually be seen when a forecast was due. |
+
+If local generation fails, say so. Open a previously generated synthetic report only as a clearly labelled **earlier sample**. Identify its scenario and explain that the current attempt failed. If only automatic opening failed, use the newly named file as described above.
+
+## From demonstration to data discovery
+
+> Could we follow one delivery interval through your records? What was available before the forecast deadline, what changed later, and which value became final?
+
+Use the [partner request](PARTNER_DATA_REQUEST.md) to agree on a feasible scope, permissions and one next step. Share only the partner-facing sections. Keep the internal appendix with the engineering team.
+
+ARAM can fit and compare ordinary least squares models offline using the previous day alone or the previous day and week together. The demo runs persistence. A future authorized study would compare forecasts on the same historical cases, using only evidence available at issue and scoring against final actuals. Synthetic results establish neither predictive accuracy nor commercial performance.

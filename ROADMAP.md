@@ -460,6 +460,12 @@ The Windows launcher under [ADR-273](DECISIONS.md#adr-273--interactive-windows-l
 
 ## Chunk 284 — ARAM Editorial
 
-Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direct lightweight tag `chunk-284`, tree `694b03bbbfc86e2ad620e6c50b798868cc4ec669` and sole parent `c875c4f39e0a7e30932a292bb71590fd08f638ce`.
 
-[ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile) prepares the reference report for the December 25 demonstration. The next step is technical and visual review before any publication decision. The presentation changes no delivery milestone for the underlying platform. Partner evidence, calibration, predictive evaluation, integration and operational workflows remain open. ADR-268 and ADR-269 remain prospective.
+[ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile) prepares the reference report for the December 25 demonstration. The presentation changes no delivery milestone for the underlying platform. Partner evidence, calibration, predictive evaluation, integration and operational workflows remain open. ADR-268 and ADR-269 remain prospective.
+
+## Chunk 285 — Partner data intake and ML pilot preparation
+
+Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+
+The [discovery worksheet](PARTNER_DATA_REQUEST.md#meeting-worksheet) prepares for authorized data acquisition and normalization. Real-data evaluation, model selection, forecasting integration, commercial policy, regulatory integration, operational controls and trading authorization remain open.

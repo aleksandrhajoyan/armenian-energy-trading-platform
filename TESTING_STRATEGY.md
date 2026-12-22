@@ -2533,8 +2533,14 @@ Start the CMD file from another working directory. Check Tab and Space, visible 
 
 ## Chunk 284 — ARAM Editorial
 
-Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direct lightweight tag `chunk-284`, tree `694b03bbbfc86e2ad620e6c50b798868cc4ec669` and sole parent `c875c4f39e0a7e30932a292bb71590fd08f638ce`.
 
 Run the [report tests](tests/unit/api/test_offline_demo_report.py) under the guarded offline harness. Check evidence-based titles and headlines, zero demand, missing evidence, ineligible BUY, changed prices and margin, both stops, Decimal isolation, single acquisition and execution, and the eight no-profile SHA-256 fixtures. Change daily points and commercial input separately and compare the unaffected HTML byte for byte. Preserve chart geometry, marker counts, tied extrema and all 24 table pairs.
 
 For [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile), compare each of the [seven rehearsal cases](PRESENTATION_NOTES.md#december-25-rehearsal) against a separate CLI output in fresh local directories. Review each at 390 × 844, 1366 × 768, 1440 × 900, 1920 × 1080 and 2560 × 1600. Check keyboard focus and disclosure, reading order, axes, units, contrast, zoom, forced colors, reduced motion, browser errors and external requests. Inspect print output with backgrounds on and off and the disclosure open and closed. Keep automated evidence distinct from physical-device and assistive-technology testing.
+
+## Chunk 285 — Partner data intake and ML pilot preparation
+
+Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+
+Check the [sample exchanges](PARTNER_DATA_REQUEST.md#illustrative-exchange-examples) for units, revision order and availability before issue. Preserve the seven rehearsal cases and historical executable examples. The [proposed experiment](PARTNER_DATA_REQUEST.md#proposed-experiment-after-authorization) requires separate approval. Offline regressions do not measure partner forecast accuracy.

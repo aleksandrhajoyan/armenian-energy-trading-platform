@@ -2880,8 +2880,14 @@ Under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-stand
 
 ## Chunk 284 — ARAM Editorial
 
-Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direct lightweight tag `chunk-284`, tree `694b03bbbfc86e2ad620e6c50b798868cc4ec669` and sole parent `c875c4f39e0a7e30932a292bb71590fd08f638ce`.
 
 [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile) changes the reference profile's HTML inside the [existing renderer](scripts/run_offline_demo_report.py). A single document carries embedded styles, inline SVG and a native disclosure under the existing restrictive content security policy. The launcher, CLI grammar, path checks, exclusive publication and decision ordering are unchanged.
 
 The one-hour headline reads the returned reconciliation. Load, contract terms, price, expected margin and hypothetical proposals remain with the one-hour evidence. Only the daily section reads the two validated 24-point series for chart coordinates, annotations and table cells. A shared page layout introduces no join between those executions. The renderer adds no acquisition, inference, assessment or financial calculation.
+
+## Chunk 285 — Partner data intake and ML pilot preparation
+
+Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+
+The [proposed pilot](PARTNER_DATA_REQUEST.md#mapping-to-the-current-implementation) keeps external evidence behind the [Anti-Corruption Layer](#anti-corruption-layer). The worksheet adds no adapter, model selection, runtime wiring or change to immutable handoffs.

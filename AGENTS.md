@@ -280,9 +280,15 @@ The [launcher](scripts/launch_offline_demo.py) under [ADR-273](DECISIONS.md#adr-
 
 ## Chunk 284 — ARAM Editorial
 
-Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direct lightweight tag `chunk-284`, tree `694b03bbbfc86e2ad620e6c50b798868cc4ec669` and sole parent `c875c4f39e0a7e30932a292bb71590fd08f638ce`.
 
 Under [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile), the [report](scripts/run_offline_demo_report.py) presents the Chief Orchestrator Agent's one-hour result separately from the independent reference day. The renderer consumes returned values only. This change adds no agent, invocation, model selection or execution authority.
+
+## Chunk 285 — Partner data intake and ML pilot preparation
+
+Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+
+The [pilot notes](PARTNER_DATA_REQUEST.md#internal-aram-engineering-appendix) describe the existing Consumer Load Forecast Agent and DAM Price Forecast Agent. Both still use previous-day persistence in the demonstration. No agent responsibility or authority changes.
 
 ## Phase mapping (reference)
 

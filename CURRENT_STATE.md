@@ -2,13 +2,19 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 285 — Partner data intake and ML pilot preparation
+
+Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+
+The [partner request and worksheet](PARTNER_DATA_REQUEST.md) prepare the December 25, 2026 discussion. No partner records or confirmed API specifications are available. Data access, training and publication each require separate approval.
+
 ## Chunk 284 — ARAM Editorial
 
-Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direct lightweight tag `chunk-284`, tree `694b03bbbfc86e2ad620e6c50b798868cc4ec669` and sole parent `c875c4f39e0a7e30932a292bb71590fd08f638ce`.
 
 The Windows launcher already selects `--daily-profile reference`. The [editorial report](scripts/run_offline_demo_report.py) leads with the signed comparison in words, keeps the confirmed sale and stipulated purchase need distinct, and pairs two daily charts with a 24-hour table. A decline or missing decision leaves the independent day visible without a commercial result. Reports generated without a profile retain their historical bytes under [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile).
 
-The published Chunk 283 baseline was 6,866 passes, 39 skips, one existing warning and 2,009 architecture passes. See the [December 25 rehearsal](PRESENTATION_NOTES.md#december-25-rehearsal) and [review checks](TESTING_STRATEGY.md#chunk-284--aram-editorial). Publication requires separate approval.
+The published subject was `feat: add editorial presentation for synthetic reference-day reports`. The accepted Chunk 284 baseline was 6,884 passes, 39 skips, one existing warning, 2,009 architecture passes and 52 accepted expanded strict mypy diagnostics in four files. See the [December 25 rehearsal](PRESENTATION_NOTES.md#december-25-rehearsal) and [review checks](TESTING_STRATEGY.md#chunk-284--aram-editorial).
 
 ## Chunk 283 — Windows launcher
 

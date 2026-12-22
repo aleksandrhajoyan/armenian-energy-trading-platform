@@ -1088,8 +1088,14 @@ Under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-stand
 
 ## Chunk 284 — ARAM Editorial
 
-Chunk 284 is local, unpublished and pending AramArch8 technical and visual review.
+Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direct lightweight tag `chunk-284`, tree `694b03bbbfc86e2ad620e6c50b798868cc4ec669` and sole parent `c875c4f39e0a7e30932a292bb71590fd08f638ce`.
 
 Under [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-profile), only `--daily-profile reference` selects the editorial presentation. No canonical types or input contracts change. A successful title uses returned average load, standard or coverage-requested mode, and delivery date. Stopped titles distinguish decline from missing permission. A request alone establishes no BUY eligibility.
 
 Signed MWh variance compares forecast energy to the confirmed sale. An unavailable comparison stays undetermined. Neither a deficit nor excess changes the stipulated purchase need or creates a trade. The assessment supplies expected margin and the handoff supplies the actual hypothetical sides. The daily 16:00 annotations come from the same validated points as the hourly table and remain independent of the commercial CSV and price.
+
+## Chunk 285 — Partner data intake and ML pilot preparation
+
+Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+
+The [illustrative exchange examples](PARTNER_DATA_REQUEST.md#illustrative-exchange-examples) are discussion material only. The canonical models and [operator-declared synthetic input](#operator-declared-synthetic-consumption-snapshot) remain unchanged.
