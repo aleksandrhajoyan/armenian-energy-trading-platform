@@ -2497,7 +2497,7 @@ The [report tests](tests/unit/api/test_offline_demo_report.py) check the operato
 
 ## Chunk 282 reference day validation
 
-Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. AramArch8 accepted Chunk 282, published as `516128f9c1cf71fd37d0413263f3070c8448a5ac` with direct lightweight tag `chunk-282`, tree `43a4dde0a6ebe0ebf8787852c1cd25085f3f9cc1` and sole parent `06e17d6fc637f53bac126f2322e29beb5a64e16a`.
 
 From the checkout root, use the locked environment with a local Windows temporary directory outside the checkout on a volume that supports hard links. These PowerShell commands create a fresh directory and exercise [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day). Use the 7 MW CSV example from [Chunk 281](#chunk-281-operator-csv-validation) or create it as shown.
 
@@ -2520,3 +2520,13 @@ foreach ($mw in 3,7,2,0) {
 Check all 24 pairs against the [approved observations](DATA_CONTRACTS.md#synthetic-reference-day). Expect 1.375 MW at 03:00 and 04:00, a 3.750 MW morning peak at 09:00 and 5.125 MW at 19:00. DAM reaches 25.00 at 04:00 and 63.00 AMD/MWh at 17:00, then rises again at 20:00. Check both axes and every marker, expand the table with Tab and Enter and inspect desktop and mobile layouts offline. These synthetic persistence forecasts establish no measured performance.
 
 The day shows 3.625 MW and 48.00 AMD/MWh at 16:00. The separate commercial forecast retains 42.00 AMD/MWh and +6.00 AMD expected margin. CSV cases in command order give +1, +5, 0 and −2 MWh variance. Refusal and missing authority retain the separate day without resolving the CSV. Omit the profile to compare the eight original documents byte for byte. Unknown, missing, abbreviated or repeated selections must exit 2. Daily execution failure must leave no report.
+
+## Chunk 283 — Windows launcher
+
+Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+
+Before rehearsal, verify the four approved 73-byte CSVs from the Chunk 282 visual archive's `demo/` directory in `%USERPROFILE%\AramOfflineDemo`. Keep their original bytes. Use a stable, unredirected local Windows directory outside all worktrees with hard-link support. The launcher does not check CSV content in advance. See [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) and the [operator rehearsal](PRESENTATION_NOTES.md#december-25-rehearsal).
+
+Run `.\.venv\Scripts\python.exe -B -m pytest -q tests/unit/api/test_offline_demo_launcher.py` under the guarded offline environment. [Launcher tests](tests/unit/api/test_offline_demo_launcher.py) cover headless selection, authority, lifecycle, storage, failure and opening contracts. The Windows process test compares real report bytes with a direct invocation. Repeat the report, walkthrough, full-day, Chief, graph, forecasting, adapter, commercial, architecture and full offline suites. Preserve the historical expanded mypy diagnostic multiset.
+
+Start the CMD file from another working directory. Check Tab and Space, visible focus, no default consent, scenario changes, coverage, declaration, duplicate activation and closing during a run. Verify fresh consent after each outcome. Compare all four covered scenarios, the uncovered baseline and both stops with equivalent direct CLI reports. Test missing input in isolated storage and simulate an opening failure after successful publication. Keep every prior report. Review all 24 pairs, charts, disclosures and the keyboard-expanded table in offline Chromium. Check external requests and overflow separately from Windows opening dispatch.

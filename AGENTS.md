@@ -268,9 +268,15 @@ Documentation-only Chunk 255 was published at `8f266f586b4d297903df9893d965406f9
 
 ## Chunk 282 — Synthetic reference day
 
-Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. AramArch8 accepted Chunk 282, published as `516128f9c1cf71fd37d0413263f3070c8448a5ac` with direct lightweight tag `chunk-282`, tree `43a4dde0a6ebe0ebf8787852c1cd25085f3f9cc1` and sole parent `06e17d6fc637f53bac126f2322e29beb5a64e16a`.
 
 The [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day) option changes the historical inputs for the independent day. The Consumer Load Forecast Agent and DAM Price Forecast Agent still delegate to their existing previous-day persistence models. The Chief Orchestrator Agent receives no daily profile or daily output.
+
+## Chunk 283 — Windows launcher
+
+Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+
+The [launcher](scripts/launch_offline_demo.py) under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) passes selections to the standalone report CLI. The Chief Orchestrator Agent still delegates the decision gate, ingestion, forecasting and proposal continuation. Both forecast agents retain their persistence models. No agent, authority or invocation contract changes.
 
 ## Phase mapping (reference)
 

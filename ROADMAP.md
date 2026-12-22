@@ -448,6 +448,12 @@ Three planning data levels (not implemented by this chunk):
 
 ## Chunk 282 — Synthetic reference day
 
-Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. AramArch8 accepted Chunk 282, published as `516128f9c1cf71fd37d0413263f3070c8448a5ac` with direct lightweight tag `chunk-282`, tree `43a4dde0a6ebe0ebf8787852c1cd25085f3f9cc1` and sole parent `06e17d6fc637f53bac126f2322e29beb5a64e16a`.
 
 The temporary batch approval ended at Chunk 281. Normal per-chunk publication resumes after Architect acceptance and Alex's approval. The [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day) demonstration adds a selectable synthetic day to the [operator commands](TESTING_STRATEGY.md#chunk-282-reference-day-validation). Partner calibration, operational acquisition, daily commercial positions and production orchestration remain open. ADR-268 and ADR-269 remain prospective.
+
+## Chunk 283 — Windows launcher
+
+Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+
+The Windows launcher under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) makes the accepted fixture walkthrough repeatable for the December 25 meeting. The reference day and one-hour commercial scope remain independent. Five-phase production orchestration, partner data, calibration and daily commercial decisions remain open. Custom MW entry and runtime CSV generation are deferred.

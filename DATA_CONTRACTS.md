@@ -1047,7 +1047,7 @@ The operator must separately declare the entire synthetic snapshot available at 
 
 ## Synthetic reference day
 
-Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. AramArch8 accepted Chunk 282, published as `516128f9c1cf71fd37d0413263f3070c8448a5ac` with direct lightweight tag `chunk-282`, tree `43a4dde0a6ebe0ebf8787852c1cd25085f3f9cc1` and sole parent `06e17d6fc637f53bac126f2322e29beb5a64e16a`.
 
 The [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day) builder `build_reference_day_forecast_fixture()` supplies the following invented inputs in two independent immutable sequences. Load uses finite nonnegative canonical float MW for `fixture-consumer`. DAM uses `EnergyPrice` from exact Decimal strings in AMD/MWh for `fixture-market`. The run identifiers are `fixture-reference-day-load-forecast` and `fixture-reference-day-price-forecast`. These values describe no actual consumer, country, tariff or market.
 
@@ -1079,3 +1079,9 @@ Each aware UTC key on 2026-09-30 occurs once per series. Complete load and DAM s
 | 21:00 | 4.125 | 49.00 |
 | 22:00 | 3.250 | 40.00 |
 | 23:00 | 2.500 | 34.00 |
+
+## Chunk 283 — Windows launcher
+
+Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+
+Under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) the four labels select `scenario-0mw.csv`, `scenario-2mw.csv`, `scenario-3mw.csv` or `scenario-7mw.csv` in the dedicated operator directory. Each prepared file follows the [existing single-observation contract](#operator-declared-synthetic-consumption-snapshot). Labels describe expected inputs. Only the gated adapter supplies the measurement. A positive decision requires the operator's separate declaration for `2026-10-01T09:00:00Z`. Neither stopped route supplies the CSV or declaration. The independent day retains all 24 approved observations and its original issue time.

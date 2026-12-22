@@ -2,11 +2,19 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 283 — Windows launcher
+
+Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+
+Double-click [launch_offline_demo.cmd](scripts/launch_offline_demo.cmd) on the prepared Windows laptop. The launcher runs the existing report with the reference day, four prepared consumption choices and a fresh decision. It opens the newly published file through Windows. See the [December rehearsal](PRESENTATION_NOTES.md#december-25-rehearsal) and [validation](TESTING_STRATEGY.md#chunk-283--windows-launcher).
+
+Chunk 282's accepted offline baseline was 6,836 passed, 39 skipped, one existing Starlette warning and 2,009 architecture passes. The expanded strict mypy comparison tracks 52 historical diagnostics in four files. Publication still requires separate approval.
+
 ## Chunk 282 — Synthetic reference day
 
-Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. AramArch8 accepted Chunk 282, published as `516128f9c1cf71fd37d0413263f3070c8448a5ac` with direct lightweight tag `chunk-282`, tree `43a4dde0a6ebe0ebf8787852c1cd25085f3f9cc1` and sole parent `06e17d6fc637f53bac126f2322e29beb5a64e16a`.
 
-The published tree is `351aa50c448571c5004c7997db7b656d54cafd3e`. Its sole parent is Chunk 271, `dd495a17b850518c304bc8052bc976fbe415bfe6`. The temporary publication exception ended. Future chunks require individual Architect acceptance and Alex's publication approval.
+The combined Chunks 272–281 tree is `351aa50c448571c5004c7997db7b656d54cafd3e`. Its sole parent is Chunk 271, `dd495a17b850518c304bc8052bc976fbe415bfe6`. The temporary publication exception ended. Future chunks require individual Architect acceptance and Alex's publication approval.
 
 Use the [operator commands](TESTING_STRATEGY.md#chunk-282-reference-day-validation) to show the [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day) reference day. Selecting `--daily-profile reference` varies only the daily histories. Omitting it preserves the original reports. Neither scenario establishes predictive performance.
 

@@ -2866,6 +2866,14 @@ Docker Compose is the intended local/dev packaging for PostgreSQL/TimescaleDB, R
 
 ## Chunk 282 — Synthetic reference day
 
-Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. AramArch8 accepted Chunk 282, published as `516128f9c1cf71fd37d0413263f3070c8448a5ac` with direct lightweight tag `chunk-282`, tree `43a4dde0a6ebe0ebf8787852c1cd25085f3f9cc1` and sole parent `06e17d6fc637f53bac126f2322e29beb5a64e16a`.
 
 Under [ADR-272](DECISIONS.md#adr-272--optional-synthetic-reference-day), the [report command](scripts/run_offline_demo_report.py) selects one daily fixture before calling `run_full_day_forecast(fixture=...)` once. Both [builders](scripts/run_full_day_forecast.py) use the same UTC roster, canonical requests and snapshot declarations. The reference builder owns the [approved observations](DATA_CONTRACTS.md#synthetic-reference-day). Only the script selects models. The executor runs both agents, and the renderer reads the returned `ForecastingSuccess` for both plots and the table. The selection changes the evidence note only on the reference path. It never enters the separate walkthrough, CSV resolver, graph, proposal handoff or production composition.
+
+## Chunk 283 — Windows launcher
+
+Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+
+The [Windows entry point](scripts/launch_offline_demo.cmd) starts the [Tk launcher](scripts/launch_offline_demo.py) with the checkout's Python interpreter. A single child process invokes the [existing report CLI](scripts/run_offline_demo_report.py) with fixed arguments and a limited environment. Tk polls the child on its event loop. Controls prevent duplicate launches and closing waits for completion. The launcher reuses the report's Windows path checks on every route, including ordinary stops. It requests opening only after a successful exit and verification of the expected new file.
+
+Under [ADR-273](DECISIONS.md#adr-273--interactive-windows-launcher-for-the-standalone-synthetic-offline-report) the presentation layer never acquires consumption, sequences phases, calculates results or parses terminal output. The report selects ADR-272 histories. The walkthrough retains ADR-271 acquisition after the existing gates. Provider runtimes, shared contracts, graph topology and the immutable handoff are unchanged.

@@ -1,51 +1,23 @@
-# Presentation Notes
+# ARAM | Partner demonstration
 
-Tracking what is demo-ready versus still conceptual. Update when architecture, ML, or UX becomes showable.
+Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
 
-## Current presentation-worthy points (conceptual)
+## December 25 rehearsal
 
-These can be spoken to from documentation and (for contracts) from executable domain models; there is **no running trading demo**.
+1. Double-click [launch_offline_demo.cmd](scripts/launch_offline_demo.cmd). Choose **3 MW — Baseline** and **Authorize offline ingestion**. Confirm the synthetic snapshot was available at 09:00 UTC on 1 October 2026. Select **Run and open report**.
+2. Show the two daily charts. Use Tab and Enter to expand all 24 hours. The models copy the observations from exactly one day earlier. The daily forecast issued at 23:30 UTC on September 30. At 16:00 it shows 3.625 MW and 48.00 AMD/MWh.
+3. Return to the launcher. Authorize the baseline again, select hypothetical coverage and confirm availability last. The separate one-hour forecast issued at 10:00 UTC on October 1 uses the selected CSV and an independent 42.00 AMD/MWh market observation.
+4. Repeat at 7, 2 and 0 MW. The signed demand variance moves from +1 MWh at baseline to +5, 0 and −2 MWh. The confirmed sale, purchase need and daily charts stay fixed.
+5. Choose **Decline offline ingestion**, then run **Demonstrate missing decision** separately. Show each explanation and the independent daily forecast. Neither stop acquires consumption.
 
-- **13-agent architecture** covering regulation, pricing, weather/renewables, hydro, availability, news, market monitoring, ML load and price forecasts, risk, strategy, settlement, and a Chief Orchestrator Agent.
-- **Clean Architecture** with a strict dependency rule (`domain` isolated; infrastructure behind ports).
-- **Anti-Corruption Layer** so CSV/Excel/PDF/API/scrape schemas never reach agents or models.
-- **Canonical contracts:** External data variability is isolated by mapping everything into strict canonical contracts before agents/ML see it.
-- **Resilience:** Every API failure receives a correlation ID that links a sanitized client response to internal structured logs.
-- **ML vs LLM separation:** forecasts from XGBoost/LightGBM (optional Prophet); LLMs for regulatory/news reasoning only.
-- **Data-agnostic ingestion strategy:** schema detection and semantic mapping into canonical contracts (MW, UTC timestamps, Decimal money).
-- **DLQ / resilience:** unnormalizable records park instead of crashing the DAM workflow.
-- **Record-level adapter isolation:** Adapters can fail record-by-record without poisoning the full ingestion batch: valid canonical records continue, failed records are isolated by DLQ references.
-- **Armenian DAM business flow:** five phases — contract/regulatory alignment → parallel ingestion → forecasting → portfolio/risk/strategy → clearing/billing/settlement.
+Each attempt clears consent. Reports accumulate in `%USERPROFILE%\AramOfflineDemo`. If opening fails, open the named HTML there. If generation fails, check the prepared inputs and local folder. Never present a prior file as the current result.
 
-## Placeholders (not yet available)
+## What the audience is seeing
 
-| Artifact | Status |
-| --- | --- |
-| Architecture screenshots | Placeholder — add after diagrams exist |
-| Canonical contract diagram | Placeholder — Messy external schemas → Adapter Layer → Canonical Pydantic Contracts → Agents / ML |
-| Structured ingestion split | Placeholder — visual not created yet |
-| LangGraph visualization | Placeholder — graph not implemented |
-| ML metrics | Placeholder — no experiments (`EXPERIMENT_LOG.md`) |
-| Forecasting plots | Placeholder |
-| API 500 response with correlation ID ↔ matching JSON application log | Placeholder — add after a screenshot exists |
-| API demo | Placeholder — health + error envelope exist; business endpoints TBD |
-| End-to-end trading demo | Placeholder |
-| Settlement example | Placeholder — official rules unverified |
+The real CSV adapter, forecasting agents, previous-day persistence models and graph run locally. The Chief Orchestrator Agent coordinates the one-hour workflow through hypothetical proposals. The histories, regulatory evidence, position, risk and strategy inputs are synthetic.
 
-Future structured-ingestion diagram (not drawn):
+Only 16:00–17:00 UTC has commercial evidence. The prior-confirmed 2 MWh sale at 45.00 AMD/MWh gives 90.00 AMD revenue. The outstanding 2 MWh at forecast price gives 84.00 AMD expected cost and +6.00 AMD estimated margin. The independent SELL is 5 MW at 46.00 AMD/MWh. Coverage adds a hypothetical BUY of 2 MW at the 44.00 AMD/MWh ceiling, costing 88.00 AMD at the limit. Demand variance creates no automatic purchase.
 
-```text
-External CSV / Excel / API
-        ↓
-Adapter
-   ↙          ↘
-Canonical     DLQ reference
-records       + diagnostics
-   ↓
-Application
-```
-## Talk track notes
+## What remains open
 
-- Stress that the platform is **decision support**, not the official market system.
-- Do not claim verified Armenian gate times, currencies, or bid formats until they are sourced.
-- Hardware story: Windows 11 + WSL2, 8 GB WSL RAM budget, on-demand services rather than a full always-on stack.
+Partner observation histories, actual receipt times, market rules, contract terms and API details are needed for integration and evaluation. Predictive performance is unmeasured. No bid is submitted. No clearing, delivery, settlement or realized profit is demonstrated.

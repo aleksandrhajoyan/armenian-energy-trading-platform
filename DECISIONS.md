@@ -4243,8 +4243,18 @@ The day uses synthetic histories. The hour uses normalized fixture CSV consumpti
 
 ## ADR-272 — Optional synthetic reference day
 
-Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. Chunk 282 is local, unpublished and pending AramArch8 technical and visual review.
+Chunks 272–281 were Architect-accepted and published together in one commit `06e17d6fc637f53bac126f2322e29beb5a64e16a` with one direct lightweight tag `chunk-281`. AramArch8 accepted Chunk 282, published as `516128f9c1cf71fd37d0413263f3070c8448a5ac` with direct lightweight tag `chunk-282`, tree `43a4dde0a6ebe0ebf8787852c1cd25085f3f9cc1` and sole parent `06e17d6fc637f53bac126f2322e29beb5a64e16a`.
 
 **Decision.** Alex approved one deterministic, report-only `--daily-profile reference` selection following AramArch8 review. Omission keeps the stock builder and historical output. Invalid and repeated selections fail before execution. The [reference builder](scripts/run_full_day_forecast.py) constructs canonical histories from two immutable sequences of [approved observations](DATA_CONTRACTS.md#synthetic-reference-day) with distinct deterministic load and price run IDs. It retains ADR-251 timing and availability checks. The existing parallel executor runs both previous-day persistence models. A failure aborts publication without fallback.
 
 **Presentation and authority.** The [HTML report](scripts/run_offline_demo_report.py) labels the selected day and discloses the invented histories. Each chart and table cell uses returned forecast evidence. The separately issued one-hour forecast uses its own CSV and market observation. The two synthetic scenarios can differ at 16:00. Neither supersedes the other. Ordinary stops retain the independent day without commercial results. The operator CSV remains subject to ADR-271. Commercial terms, coverage, proposal identity and authority remain unchanged. No calibration, measured performance, procurement, execution or settlement follows. See the [operator commands](TESTING_STRATEGY.md#chunk-282-reference-day-validation).
+
+## ADR-273 — Interactive Windows launcher for the standalone synthetic offline report
+
+Chunk 283 is local, unpublished and pending AramArch8 technical and visual review.
+
+Alex approved a Windows presentation layer for the December partner demonstration after AramArch8 review. The [CMD wrapper](scripts/launch_offline_demo.cmd) starts the [native launcher](scripts/launch_offline_demo.py) using the locked Python 3.12 environment with Tk. Each accepted action starts the standalone report CLI once with `--daily-profile reference`. The existing workflow owns every forecast, evidence gate, assessment, hypothetical proposal, reconciliation and published HTML byte.
+
+The operator chooses a fresh positive, negative or deliberately missing decision. An untouched decision blocks execution. Only a positive choice can add hypothetical coverage and requires separate acknowledgement of synthetic availability at `2026-10-01T09:00:00Z`. That route supplies one prepared 0, 2, 3 or 7 MW sibling CSV by name. The other two routes omit both CSV options and retain independent daily output. The launcher offers no arbitrary numerical entry, path selection or CSV generation.
+
+Prepare `AramOfflineDemo` under the Windows user profile outside all worktrees on a local, unredirected volume supporting hard links. Keep the folder and files stable under operator control. The report acquires the CSV only after authorized ingestion and market checks. Path checks cannot prevent adversarial concurrent replacement. Reports retain exclusive publication and remain on disk. A successful exit and a fresh regular HTML file are required before Windows opening dispatch. Dispatch does not verify rendering. No production, procurement, trading or settlement authority follows.
