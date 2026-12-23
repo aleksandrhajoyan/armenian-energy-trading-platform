@@ -9,12 +9,13 @@ import pytest
 from energy_trading.application.errors import InvalidRequestError
 from energy_trading.ml.consumer_load.previous_day_persistence_backtest import (
     PreviousDayPersistenceBacktestCase,
+    build_previous_day_persistence_backtest_cases,
 )
 from energy_trading.ml.consumer_load.previous_day_persistence_evaluation import (
     PreviousDayPersistenceMAEResult,
     evaluate_previous_day_persistence_mae,
 )
-from tests.unit.domain._factories import utc
+from tests.unit.domain._factories import consumption, utc
 
 _EMPTY_CASES_MESSAGE = (
     "Previous-day persistence MAE evaluation requires at least one backtest case."
@@ -40,6 +41,32 @@ def test_empty_tuple_raises_invalid_request_error() -> None:
         evaluate_previous_day_persistence_mae(cases=())
     assert captured.value.code == "invalid_request"
     assert captured.value.message == _EMPTY_CASES_MESSAGE
+
+
+def _large_error_cases(second_error: float) -> tuple[PreviousDayPersistenceBacktestCase, ...]:
+    return build_previous_day_persistence_backtest_cases(
+        history=(
+            consumption(timestamp=utc(day=1, hour=0), value_mw=2.0**1023),
+            consumption(timestamp=utc(day=1, hour=1), value_mw=second_error),
+            consumption(timestamp=utc(day=2, hour=0), value_mw=0.0),
+            consumption(timestamp=utc(day=2, hour=1), value_mw=0.0),
+        )
+    )
+
+
+def test_extreme_finite_errors_reject_overflowing_total() -> None:
+    cases = _large_error_cases(second_error=2.0**1023)
+    with pytest.raises(InvalidRequestError) as caught:
+        evaluate_previous_day_persistence_mae(cases=cases)
+    assert caught.value.code == "invalid_request"
+    assert caught.value.message == "Previous-day persistence MAE evaluation requires a finite MAE."
+
+
+def test_extreme_finite_error_and_zero_keep_both_cases() -> None:
+    cases = _large_error_cases(second_error=0.0)
+    result = evaluate_previous_day_persistence_mae(cases=cases)
+    assert result.case_count == 2
+    assert result.mae_mw == 2.0**1022
 
 
 def test_one_exact_match_case_gives_mae_zero() -> None:

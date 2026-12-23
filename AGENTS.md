@@ -292,9 +292,15 @@ The [pilot notes](PARTNER_DATA_REQUEST.md#internal-aram-engineering-appendix) de
 
 ## Chunk 286 — Synthetic Consumer Load holdout qualification
 
-Chunk 286 is local, unpublished and pending AramArch8 review.
+Chunk 286 was published as `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` with direct lightweight tag `chunk-286`, tree `b9e627d0a7c02fe8b1d482f3cd49683ce8bbc4cb`, sole parent `069dd0d54b3d6772eebc99ffb732273dd41ca236` and subject `feat: qualify synthetic consumer load holdout evidence`.
 
 Under [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification), the offline ML [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) qualifies synthetic hourly observations for future experiments. The Consumer Load Forecast Agent still delegates inference through `ConsumerLoadForecastModelPort`. The agent and Chief Orchestrator Agent neither invoke qualification nor receive its evidence. The demonstration retains previous-day persistence and its existing operator controls.
+
+## Chunk 287 — Historical Consumer Load arithmetic
+
+Chunk 287 is local, unpublished and pending AramArch9 review.
+
+Under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic), the offline ML evaluator and fitter reject unsafe arithmetic. The Consumer Load Forecast Agent continues to delegate inference through `ConsumerLoadForecastModelPort`. Neither it nor the Chief Orchestrator Agent invokes historical fitting or scoring. The demonstration retains previous-day persistence.
 
 ## Phase mapping (reference)
 

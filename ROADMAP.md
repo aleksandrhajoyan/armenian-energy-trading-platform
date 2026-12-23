@@ -472,8 +472,14 @@ The [discovery worksheet](PARTNER_DATA_REQUEST.md#meeting-worksheet) prepares fo
 
 ## Chunk 286 — Synthetic Consumer Load holdout qualification
 
-Chunk 286 is local, unpublished and pending AramArch8 review.
+Chunk 286 was published as `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` with direct lightweight tag `chunk-286`, tree `b9e627d0a7c02fe8b1d482f3cd49683ce8bbc4cb`, sole parent `069dd0d54b3d6772eebc99ffb732273dd41ca236` and subject `feat: qualify synthetic consumer load holdout evidence`.
 
 Phase 6 now has [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification) and an executable [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) for one synthetic consumer. The [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) connect qualified inputs to the published historical builders and chronological splitters.
 
 Remaining work includes a separately authorized reproducible experiment, fitting on qualified training evidence, historical prediction, coverage reporting and the strict ADR-158 three-way comparison. DAM evaluation requires its own currency and timing rules. Rolling evaluation, real version histories, model acceptance and runtime integration remain open. No performance or training result is recorded here.
+
+## Chunk 287 — Historical Consumer Load arithmetic
+
+Chunk 287 is local, unpublished and pending AramArch9 review.
+
+Phase 6 now covers unsafe intermediate arithmetic in historical persistence MAE and one-feature OLS under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic). Recovery of representable results after overflow is deferred. The reproducible synthetic comparison still requires separate authorization, coverage reporting and exact ADR-158 alignment of qualified evidence. No experiment or model selection occurred.

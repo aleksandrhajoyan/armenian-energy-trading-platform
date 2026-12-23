@@ -4277,7 +4277,7 @@ The [partner request](PARTNER_DATA_REQUEST.md) records open questions without ad
 
 ## ADR-275 — Synthetic Consumer Load holdout qualification
 
-Chunk 286 is local, unpublished and pending AramArch8 review.
+Chunk 286 was published as `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` with direct lightweight tag `chunk-286`, tree `b9e627d0a7c02fe8b1d482f3cd49683ce8bbc4cb`, sole parent `069dd0d54b3d6772eebc99ffb732273dd41ca236` and subject `feat: qualify synthetic consumer load holdout evidence`.
 
 **Scope.** Alex approved the synthetic qualification policy after AramArch8 review. A caller preparing an offline Consumer Load experiment needs to know which exact inputs and labels were usable, including targets that historical builders would omit.
 
@@ -4290,3 +4290,17 @@ Issue each day's synthetic forecast at 23:30 UTC on the preceding calendar day. 
 Preserve every target, each usable observation and its availability. Record shortages in daily, weekly, actual order as specified in the [holdout contract](DATA_CONTRACTS.md#chunk-286--synthetic-consumer-load-holdout-qualification). Missing or late evidence affects only the relevant role. Reject malformed requests, duplicate instants, contradictory timing and unrepresentable ranges with sanitized `InvalidRequestError`. Never resolve conflicting revisions by choosing a winner.
 
 **Consequences.** Daily persistence and one-feature inputs need the daily lag. Two-feature inputs need both lags. Scoring additionally requires eligible truth. A common three-way case requires all three roles. The future experiment must preserve denominators and verify exact artifact alignment under ADR-158. ADR-159 still distinguishes signed offline predictions from nonnegative live load. The operation fits and scores nothing. Dataset identity remains caller-owned. No Armenian schedule, commercial cutoff, partner finality or production revision policy is established. ADR-268 and ADR-269 remain prospective.
+
+## ADR-276 — Historical Consumer Load arithmetic
+
+Chunk 287 is local, unpublished and pending AramArch9 review.
+
+**Accepted.** Alex approved this decision following AramArch9 review. It supplements ADR-144 and ADR-147 only for `evaluate_previous_day_persistence_mae` and `fit_consumer_load_lag_24h_linear_regression`.
+
+**Evidence.** Valid historical pairs from ADR-143 and ADR-145 exposed three defects. Two absolute errors of `2.0**1023` MW produced infinite MAE. A centered feature square could raise raw `OverflowError`. Two individually finite squares could sum to infinity and produce a spurious finite fit with slope 0 and intercept 1.5 MW.
+
+**Decision.** Reject overflow or non-finite intermediate arithmetic with a static, sanitized `InvalidRequestError`, even when exact arithmetic could recover a representable result. Return no partial result. Validate the absolute-error total before taking its mean. Check the OLS means, centered sums, slope and intercept for finiteness. Keep the zero-variance failure ahead of target arithmetic. Preserve the existing validation order for input shape, consumer and chronology.
+
+Keep the ordinary MW mean, exact zero errors, centered OLS formulas and signed finite parameters. No input cap, rescaling, rounding, regularization, clipping or fallback is introduced. Recovery of representable results after intermediate overflow is deferred.
+
+**Consequences.** The separate trained evaluators, two-feature fit and DAM contracts are unchanged. ADR-158 still requires exact cohort alignment and delegated scoring. ADR-159 preserves signed offline predictions and ADR-275 qualifies synthetic evidence only. No experiment, performance claim or model selection follows. ADR-268 and ADR-269 remain prospective.

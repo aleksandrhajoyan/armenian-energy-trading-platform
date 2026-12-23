@@ -1102,7 +1102,7 @@ The [illustrative exchange examples](PARTNER_DATA_REQUEST.md#illustrative-exchan
 
 ## Chunk 286 — Synthetic Consumer Load holdout qualification
 
-Chunk 286 is local, unpublished and pending AramArch8 review.
+Chunk 286 was published as `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` with direct lightweight tag `chunk-286`, tree `b9e627d0a7c02fe8b1d482f3cd49683ce8bbc4cb`, sole parent `069dd0d54b3d6772eebc99ffb732273dd41ca236` and subject `feat: qualify synthetic consumer load holdout evidence`.
 
 Under [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification), the [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) defines two offline ML records. `SyntheticConsumerLoadObservation` pairs an unchanged canonical `ConsumptionRecord` contract with an aware `available_at`. The declared version becomes final at availability. Each hourly key denotes instantaneous power in MW. Normalize aware times to UTC before comparing instants or checking the grid. Availability may equal the observation time.
 
@@ -1117,3 +1117,11 @@ Under [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualificat
 For each lag, check presence first, then strict availability before the target day's synthetic issue at 23:30 UTC on the preceding day, then strict availability before `fit_at` for training only. A training label must be available before `fit_at`. Evaluation truth may arrive after issue and must be available by `truth_as_of`, inclusive. A missing label leaves usable inputs intact.
 
 Declare a nonempty, hour-aligned training interval `[training_start, evaluation_start)` of at most ten calendar years. The evaluation day starts at UTC midnight and ends 24 hours later, exclusively. Require `fit_at` before the evaluation issue and `truth_as_of` at or after the day ends. Even empty history yields the full roster. The declared timestamps do not establish partner measurement or market timing rules.
+
+## Chunk 287 — Historical Consumer Load arithmetic
+
+Chunk 287 is local, unpublished and pending AramArch9 review.
+
+Under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic), finite nonnegative `ConsumptionRecord.value_mw` inputs can still overflow intermediate calculations. The [persistence evaluator](src/energy_trading/ml/consumer_load/previous_day_persistence_evaluation.py) returns `case_count` and finite nonnegative `mae_mw`, including genuine zero. The [one-feature fitter](src/energy_trading/ml/consumer_load/lag_24h_linear_regression.py) returns finite signed `slope` and `intercept_mw`. Unsafe arithmetic raises sanitized `InvalidRequestError` without a partial result, even when the exact answer would fit.
+
+No new magnitude bound applies. ADR-159 signed offline prediction semantics and ADR-275 eligibility, provenance and coverage rules are unchanged.

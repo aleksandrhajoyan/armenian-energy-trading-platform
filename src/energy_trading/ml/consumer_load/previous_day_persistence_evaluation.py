@@ -16,10 +16,9 @@ MAE remains in MW:
 
 ``MAE = mean(|predicted_value_mw - actual_value_mw|)``
 
-An empty case tuple is undefined and fails closed with existing
-``InvalidRequestError``. There is no zero, NaN, infinity, or optional
-sentinel result. Weighting, rounding, and MW↔MWh conversion are not
-implemented.
+Empty input and a non-finite error total raise ``InvalidRequestError``.
+Exact matches contribute zero error. Weighting, rounding, and MW↔MWh
+conversion are not implemented.
 
 The evaluator remains unwired from agents, API composition, FastAPI,
 LangGraph, and ``ForecastingExecutionPort``.
@@ -36,6 +35,7 @@ from energy_trading.ml.consumer_load.previous_day_persistence_backtest import (
 _EMPTY_CASES_MESSAGE = (
     "Previous-day persistence MAE evaluation requires at least one backtest case."
 )
+_NON_FINITE_MAE_MESSAGE = "Previous-day persistence MAE evaluation requires a finite MAE."
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +55,8 @@ def evaluate_previous_day_persistence_mae(
     if not cases:
         raise InvalidRequestError(_EMPTY_CASES_MESSAGE)
     total_abs_error = sum(abs(case.predicted_value_mw - case.actual_value_mw) for case in cases)
+    if not 0.0 <= total_abs_error < float("inf"):
+        raise InvalidRequestError(_NON_FINITE_MAE_MESSAGE)
     return PreviousDayPersistenceMAEResult(
         case_count=len(cases),
         mae_mw=total_abs_error / len(cases),

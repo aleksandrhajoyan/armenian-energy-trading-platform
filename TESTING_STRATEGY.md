@@ -2547,7 +2547,7 @@ Check the [sample exchanges](PARTNER_DATA_REQUEST.md#illustrative-exchange-examp
 
 ## Chunk 286 — Synthetic Consumer Load holdout qualification
 
-Chunk 286 is local, unpublished and pending AramArch8 review.
+Chunk 286 was published as `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` with direct lightweight tag `chunk-286`, tree `b9e627d0a7c02fe8b1d482f3cd49683ce8bbc4cb`, sole parent `069dd0d54b3d6772eebc99ffb732273dd41ca236` and subject `feat: qualify synthetic consumer load holdout evidence`.
 
 Run the [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) through the locked offline harness. The deterministic test-only series has 360 hourly instantaneous MW observations from January 1 through January 15, 2026 UTC. Each is available five minutes after its key. January 1 through 7 supply context. January 8 through 14 supply 168 training targets. January 15 supplies 24 evaluation targets. Fit time is January 14 at 23:20 UTC, ten minutes before evaluation issue. Truth closes at January 16 at 00:00 UTC.
 
@@ -2557,4 +2557,27 @@ For this synthetic safeguard, accept exactly ten calendar years plus the indepen
 
 For each complete target, pass only its authorized pair or triple to the published builders and require one matching artifact. Compare both chronological splits with the declared roster. Removing the first training observation leaves all 24 daily evaluation pairs available and only 23 with weekly coverage. Keep the excluded target visible. These tests stop before fitting, prediction or MAE evaluation.
 
-Two numerical questions remain unverified for later investigation. Check extreme finite inputs for overflow in persistence MAE accumulation and the one-feature OLS squared denominator. Chunk 286 leaves those implementations unchanged.
+Chunk 286 left two questions open for later investigation, covering extreme finite inputs in persistence MAE accumulation and the one-feature OLS squared denominator. Its qualification work left both implementations unchanged.
+
+## Chunk 287 — Historical Consumer Load arithmetic
+
+Chunk 287 is local, unpublished and pending AramArch9 review.
+
+The [persistence tests](tests/unit/ml/consumer_load/test_previous_day_persistence_evaluation.py) and [one-feature OLS tests](tests/unit/ml/consumer_load/test_lag_24h_linear_regression.py) exercise [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic) through validated observations at UTC hours 0, 1, 24 and 25 and the published builders. Let `H = 2.0**1023`. Two persistence errors `H, H` must raise sanitized `InvalidRequestError`. Errors `H, 0` retain both cases and return exactly `H / 2` MW.
+
+| OLS pairs (lag MW, target MW) | Required outcome |
+| --- | --- |
+| `(0, 0), (2**513, 2)` | Reject individual square overflow |
+| `(0, 0), (1.5 * 2**512, 3)` | Reject denominator accumulation overflow |
+| `(0, 0), (0.25, H)` | Reject unrepresentable slope |
+| `(1, H), (2, H)` | Reject target sum overflow |
+| `(H, 1), (1.5 * H, 2)` | Reject feature sum overflow |
+| `(0, 0), (4, H)` | Reject numerator accumulation overflow with denominator 8 |
+| `(0, 0), (2**512, 2)` | Return exactly `2.0**-511` and zero intercept |
+| `(1, H), (1, H)` | Preserve the zero-variance error ahead of target sum overflow |
+
+The first test run against Chunk 286 exposed three failures among nine cases. An additional precedence regression failed against the first implementation. All ten passed after correcting the check order.
+
+Locked offline validation passed 48 tests in the affected unit modules, 22 in their architecture boundaries, 485 across Consumer Load ML (including 92 qualification tests), 715 across DAM Price ML and 2,009 across architecture. The full run passed 6,986 tests with 39 skips and one existing Starlette deprecation warning. These selections overlap. No forecasting experiment ran.
+
+Ruff lint and format checks, strict mypy over src and the affected tests, the previously clean selections, the offline lock check and all seven historical contract examples passed. Expanded strict mypy exited 1 on both the published base and candidate. All 52 historical regulatory diagnostics across four files matched by normalized path, message, code and multiplicity.

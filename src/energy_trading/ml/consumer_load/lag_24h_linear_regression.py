@@ -22,7 +22,8 @@ Ordinary least squares:
 
 A negative intercept is mathematically valid and is not clamped. Zero
 feature variance, fewer than two rows, mixed consumers, and malformed
-chronology fail closed. External ML libraries are not used.
+chronology fail closed. Non-finite intermediate aggregates also fail
+closed, even when exact arithmetic could recover finite parameters.
 
 The fitter remains unwired from agents, API composition, FastAPI,
 LangGraph, and ``ForecastingExecutionPort``.
@@ -76,16 +77,30 @@ def fit_consumer_load_lag_24h_linear_regression(
     targets = tuple(row.target_value_mw for row in training_rows)
     count = len(training_rows)
     x_mean = sum(features) / count
+    if not isfinite(x_mean):
+        raise InvalidRequestError(_NON_FINITE_MESSAGE)
+    try:
+        denominator = sum((x_i - x_mean) ** 2 for x_i in features)
+    except OverflowError:
+        raise InvalidRequestError(_NON_FINITE_MESSAGE) from None
+    if not isfinite(denominator):
+        raise InvalidRequestError(_NON_FINITE_MESSAGE)
+    if denominator == 0.0:
+        raise InvalidRequestError(_ZERO_VARIANCE_MESSAGE)
+
     y_mean = sum(targets) / count
+    if not isfinite(y_mean):
+        raise InvalidRequestError(_NON_FINITE_MESSAGE)
     numerator = sum(
         (features[index] - x_mean) * (targets[index] - y_mean) for index in range(count)
     )
-    denominator = sum((x_i - x_mean) ** 2 for x_i in features)
-    if denominator == 0.0:
-        raise InvalidRequestError(_ZERO_VARIANCE_MESSAGE)
+    if not isfinite(numerator):
+        raise InvalidRequestError(_NON_FINITE_MESSAGE)
     slope = numerator / denominator
+    if not isfinite(slope):
+        raise InvalidRequestError(_NON_FINITE_MESSAGE)
     intercept_mw = y_mean - slope * x_mean
-    if not isfinite(slope) or not isfinite(intercept_mw):
+    if not isfinite(intercept_mw):
         raise InvalidRequestError(_NON_FINITE_MESSAGE)
     return ConsumerLoadLag24hLinearRegressionFit(slope=slope, intercept_mw=intercept_mw)
 

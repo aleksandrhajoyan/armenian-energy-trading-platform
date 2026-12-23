@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 287 — Historical Consumer Load arithmetic
+
+Chunk 287 is local, unpublished and pending AramArch9 review.
+
+The [persistence MAE evaluator](src/energy_trading/ml/consumer_load/previous_day_persistence_evaluation.py) and [lag-24h OLS fitter](src/energy_trading/ml/consumer_load/lag_24h_linear_regression.py) now raise `InvalidRequestError` on unsafe intermediate arithmetic under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic). This prevents infinite scores, raw square overflow and incorrect finite fits from an infinite denominator.
+
+ADR-275 qualification and ADR-158 cohort alignment remain separate. No experiment, performance claim, model selection or runtime integration follows. ADR-268 and ADR-269 remain prospective.
+
 ## Chunk 286 — Synthetic Consumer Load holdout qualification
 
-Chunk 286 is local, unpublished and pending AramArch8 review.
+Chunk 286 was published as `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` with direct lightweight tag `chunk-286`, tree `b9e627d0a7c02fe8b1d482f3cd49683ce8bbc4cb`, sole parent `069dd0d54b3d6772eebc99ffb732273dd41ca236` and subject `feat: qualify synthetic consumer load holdout evidence`.
 
 The [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) now preserves every intended training hour and one 24-hour evaluation day for a single synthetic consumer. Each target retains its issue time, eligible observations with availability, and reasons for missing or late evidence. See [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification) and the [holdout contract](DATA_CONTRACTS.md#chunk-286--synthetic-consumer-load-holdout-qualification).
 

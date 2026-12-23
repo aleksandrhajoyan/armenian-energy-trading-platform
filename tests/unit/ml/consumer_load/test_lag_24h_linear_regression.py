@@ -5,12 +5,15 @@ from __future__ import annotations
 import pytest
 
 from energy_trading.application.errors import InvalidRequestError
-from energy_trading.ml.consumer_load.lag_24h_features import ConsumerLoadLag24hFeatureRow
+from energy_trading.ml.consumer_load.lag_24h_features import (
+    ConsumerLoadLag24hFeatureRow,
+    build_consumer_load_lag_24h_feature_rows,
+)
 from energy_trading.ml.consumer_load.lag_24h_linear_regression import (
     ConsumerLoadLag24hLinearRegressionFit,
     fit_consumer_load_lag_24h_linear_regression,
 )
-from tests.unit.domain._factories import utc
+from tests.unit.domain._factories import consumption, utc
 
 _TOO_FEW_ROWS_MESSAGE = (
     "Consumer Load lag-24h linear regression requires at least two training rows."
@@ -60,6 +63,57 @@ def test_one_row_fails_closed() -> None:
     with pytest.raises(InvalidRequestError, match=_TOO_FEW_ROWS_MESSAGE) as caught:
         fit_consumer_load_lag_24h_linear_regression(training_rows=rows)
     assert caught.value.code == "invalid_request"
+
+
+def _two_training_rows(
+    first: tuple[float, float], second: tuple[float, float]
+) -> tuple[ConsumerLoadLag24hFeatureRow, ...]:
+    return build_consumer_load_lag_24h_feature_rows(
+        history=(
+            consumption(timestamp=utc(day=1, hour=0), value_mw=first[0]),
+            consumption(timestamp=utc(day=1, hour=1), value_mw=second[0]),
+            consumption(timestamp=utc(day=2, hour=0), value_mw=first[1]),
+            consumption(timestamp=utc(day=2, hour=1), value_mw=second[1]),
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param((0.0, 0.0), (2.0**513, 2.0), id="centered-square"),
+        pytest.param((0.0, 0.0), (1.5 * 2.0**512, 3.0), id="denominator-sum"),
+        pytest.param((0.0, 0.0), (0.25, 2.0**1023), id="slope"),
+        pytest.param((1.0, 2.0**1023), (2.0, 2.0**1023), id="target-mean"),
+        pytest.param((2.0**1023, 1.0), (1.5 * 2.0**1023, 2.0), id="feature-mean"),
+        # Each centered product is 2**1023. The denominator is only 8.
+        pytest.param((0.0, 0.0), (4.0, 2.0**1023), id="numerator-sum"),
+    ],
+)
+def test_extreme_finite_rows_reject_unsafe_arithmetic(
+    first: tuple[float, float], second: tuple[float, float]
+) -> None:
+    rows = _two_training_rows(first, second)
+    with pytest.raises(InvalidRequestError) as caught:
+        fit_consumer_load_lag_24h_linear_regression(training_rows=rows)
+    assert caught.value.code == "invalid_request"
+    assert caught.value.message == (
+        "Consumer Load lag-24h linear regression requires finite fitted slope and intercept."
+    )
+
+
+def test_zero_variance_precedence_over_non_finite_target_mean() -> None:
+    rows = _two_training_rows((1.0, 2.0**1023), (1.0, 2.0**1023))
+    with pytest.raises(InvalidRequestError) as caught:
+        fit_consumer_load_lag_24h_linear_regression(training_rows=rows)
+    assert caught.value.message == _ZERO_VARIANCE_MESSAGE
+
+
+def test_extreme_finite_rows_preserve_exact_nonzero_slope() -> None:
+    rows = _two_training_rows((0.0, 0.0), (2.0**512, 2.0))
+    result = fit_consumer_load_lag_24h_linear_regression(training_rows=rows)
+    assert result.slope == 2.0**-511
+    assert result.intercept_mw == 0.0
 
 
 def test_exact_two_point_line_recovers_slope_and_intercept() -> None:
