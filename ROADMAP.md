@@ -486,6 +486,12 @@ Phase 6 now covers unsafe intermediate arithmetic in historical persistence MAE 
 
 ## Chunk 288 — Synthetic Consumer Load experiment
 
-Chunk 288 is local, unpublished and pending AramArch9 review.
+Chunk 288 was published as `6728b46b10fce828db407f2c51fe1b7973ca8631` with direct lightweight tag `chunk-288`, tree `67c902c28b3627f6138dc1b1941ac9a31c6185ab`, sole parent `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` and subject `feat: run reproducible synthetic consumer load holdout comparison`.
 
 Phase 6 completed its first reproducible synthetic comparison in [EXP-20261223-01](EXPERIMENT_LOG.md#exp-20261223-01) under [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment). The [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) reports model-specific coverage and a common evaluation day. Future work includes longer chronological validation, appropriately authorized version histories and separate DAM timing and currency decisions. Production selection and operational integration remain open. ADR-268 and ADR-269 remain prospective.
+
+## Chunk 289 — Previous-week Consumer Load comparison
+
+Chunk 289 is local, unpublished and pending AramArch9 review.
+
+The bounded [weekly experiment](src/energy_trading/ml/consumer_load/synthetic_weekly_experiment.py) and [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) reproduced the existing synthetic v1 day and measured an independent previous-week baseline alongside two-feature OLS. See [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02) and [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load). This closes the engineering comparison for that day only. Independent real-data evaluation, model selection and deployment remain open. ADR-268 and ADR-269 remain prospective.

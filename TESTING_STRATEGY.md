@@ -2584,7 +2584,7 @@ Ruff lint and format checks, strict mypy over src and the affected tests, the pr
 
 ## Chunk 288 — Synthetic Consumer Load experiment
 
-Chunk 288 is local, unpublished and pending AramArch9 review.
+Chunk 288 was published as `6728b46b10fce828db407f2c51fe1b7973ca8631` with direct lightweight tag `chunk-288`, tree `67c902c28b3627f6138dc1b1941ac9a31c6185ab`, sole parent `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` and subject `feat: run reproducible synthetic consumer load holdout comparison`.
 
 Run the [experiment tests](tests/unit/ml/consumer_load/test_synthetic_experiment.py) and [architecture checks](tests/architecture/test_consumer_load_synthetic_experiment_boundary.py) under the guarded offline harness. The independent Chunk 286 fixture must match all 360 observations. Test the complete roster, separate training populations, missing and late roles, fit and issue equality, inclusive truth, signed predictions, singular or insufficient training, real arithmetic failures and early-date subtraction. Corrupting even a daily-only output must stop scoring. Changing evaluation labels alone must leave training and predictions unchanged.
 
@@ -2601,3 +2601,17 @@ The first test failed on the missing experiment import. After resolving import o
 The locked offline checks passed 33 experiment tests and 3 new architecture tests. Overlapping regression selections passed 518 Consumer Load tests, 92 holdout tests, 715 DAM Price tests, 48 historical arithmetic tests and 2,012 architecture tests. Full pytest passed 7,022 tests with 39 opt-in skips and one existing Starlette deprecation warning.
 
 Ruff lint and format checks, strict mypy over src and all changed Python files, earlier clean typing selections, the offline lock check and the seven historical contract examples passed. Expanded strict mypy returned the same 52 historical regulatory diagnostics in four files on published Chunk 287 and this candidate. Normalized paths, messages, codes and multiplicities matched.
+
+## Chunk 289 — Previous-week Consumer Load comparison
+
+Chunk 289 is local, unpublished and pending AramArch9 review.
+
+The [case and score tests](tests/unit/ml/consumer_load/test_previous_week_persistence.py) cover exact elapsed UTC time, early dates, invalid records, real zero, extreme finite sums and overflow. The [experiment tests](tests/unit/ml/consumer_load/test_synthetic_weekly_experiment.py) remove the first daily input and retain 24 weekly cases while producing 23 OLS predictions and scoring exactly 23 common hours. Corrupting the weekly-only case must fail before either evaluator runs.
+
+These tests also check availability at fit, issue and truth cutoff, label isolation, signed predictions, authorized histories, split integrity, failure handling and strict JSON. The [architecture checks](tests/architecture/test_consumer_load_synthetic_weekly_experiment_boundary.py) cover the public interfaces, immutable results, dependencies, numerical ownership and isolation of both experiments.
+
+For [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02), run the [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) twice in fresh locked processes. Require exit zero, empty stderr and byte identity. Compare the original fixture with both generators and compare their fingerprint encodings. Independently reconstruct all 360 observations, 192 evidence records, 168 training triples, 24 weekly lookups and common positions. Solve uncentered normal equations with rational elimination. Verify three parameters, 48 predictions and errors, two MAEs and two maxima. Reserve `1e-12` solely for independent floating-point checks. Require exact weekly copies, identities, labels, timestamps, availability, counts and membership. Repeat the published experiment and require both its original bytes and exact two-feature results.
+
+The locked checks passed 45 weekly persistence tests, 62 weekly experiment tests and 4 new architecture tests. The complete architecture suite passed 2,016 tests. Full pytest passed 7,133 tests with 39 opt-in integration skips and one existing Starlette deprecation warning.
+
+Ruff lint and format, strict mypy over `src` and all seven new Python paths, the seven earlier clean selections and the offline lock check passed. The expanded regulatory selection returned the same 52 diagnostics in four files on published Chunk 288 and this candidate, including paths, messages, codes and multiplicities. See [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load) for the scope.

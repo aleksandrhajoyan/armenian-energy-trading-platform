@@ -2910,8 +2910,18 @@ Both operations remain synchronous and ML-owned. Their signatures, frozen result
 
 ## Chunk 288 — Synthetic Consumer Load experiment
 
-Chunk 288 is local, unpublished and pending AramArch9 review.
+Chunk 288 was published as `6728b46b10fce828db407f2c51fe1b7973ca8631` with direct lightweight tag `chunk-288`, tree `67c902c28b3627f6138dc1b1941ac9a31c6185ab`, sole parent `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` and subject `feat: run reproducible synthetic consumer load holdout comparison`.
 
 The [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) owns the versioned observations, fingerprint, fixed synthetic schedule and JSON presentation. It calls `run_synthetic_consumer_load_experiment` in the offline [experiment operation](src/energy_trading/ml/consumer_load/synthetic_experiment.py) once. The operation has no I/O or clock dependency. It qualifies once, declares both eligible populations and the common scoring hours, then passes each authorized pair or triple separately to the published historical builders. A record usable for one issue may still be late for another.
 
 Each chronological splitter must return the declared partitions. The respective fitter and predictor run once each. The operation checks every labeled output, including daily-only cases, before selecting the predeclared positions. The ADR-158 comparator delegates all three aggregate MAEs. Only the runner derives per-target absolute errors for display. The frozen result retains the complete qualification roster and historical artifacts. See [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment). No runtime service, API route, model adapter, workflow or demonstration consumes it.
+
+## Chunk 289 — Previous-week Consumer Load comparison
+
+Chunk 289 is local, unpublished and pending AramArch9 review.
+
+The standalone [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) owns the pinned generation rule, fingerprint check, schedule, complete-coverage gate and strict JSON output for [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02). It implements the published v1 rule independently. The earlier runner and experiment remain isolated. Tests compare both generators with the original fixture.
+
+The synchronous [weekly experiment](src/energy_trading/ml/consumer_load/synthetic_weekly_experiment.py) calls ADR-275 qualification once. It keeps all intended targets and determines the weekly cases, OLS partitions and common positions before fitting. Each weekly case consumes only a qualified weekly observation and label. Each two-feature row consumes one qualified weekly, daily and actual triple. The existing chronological splitter, fitter and predictor each run once. The coordinator checks the split against both declared partitions and validates even the weekly cases outside the comparison.
+
+A private check enforces exact positional identity and increasing UTC order before the two MAE evaluators score the common hours once each. The [weekly comparison contract](DATA_CONTRACTS.md#chunk-289--previous-week-consumer-load-comparison) retains the complete evidence separately from those scores. [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load) adds no inference path, application dependency on ML, new agent or integration with the API, LangGraph or demonstrations.

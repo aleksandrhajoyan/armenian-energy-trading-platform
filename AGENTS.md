@@ -304,9 +304,15 @@ Under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic), the 
 
 ## Chunk 288 — Synthetic Consumer Load experiment
 
-Chunk 288 is local, unpublished and pending AramArch9 review.
+Chunk 288 was published as `6728b46b10fce828db407f2c51fe1b7973ca8631` with direct lightweight tag `chunk-288`, tree `67c902c28b3627f6138dc1b1941ac9a31c6185ab`, sole parent `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` and subject `feat: run reproducible synthetic consumer load holdout comparison`.
 
 The [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) invokes the offline [experiment operation](src/energy_trading/ml/consumer_load/synthetic_experiment.py) under [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment). The Consumer Load Forecast Agent and Chief Orchestrator Agent receive no experiment evidence or fitted parameters. Both demonstrations retain previous-day persistence. The experiment grants no model selection or trading authority.
+
+## Chunk 289 — Previous-week Consumer Load comparison
+
+Chunk 289 is local, unpublished and pending AramArch9 review.
+
+The Consumer Load Forecast Agent and its model port remain unchanged. Under [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load), the ML layer owns an offline [previous-week case](src/energy_trading/ml/consumer_load/previous_week_persistence_backtest.py), its [MAE evaluator](src/energy_trading/ml/consumer_load/previous_week_persistence_evaluation.py) and a [weekly experiment](src/energy_trading/ml/consumer_load/synthetic_weekly_experiment.py) with the existing lag-24h + lag-168h OLS candidate. Only the standalone [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) invokes this experiment outside tests. It adds no agent, inference adapter, runtime selection or workflow edge.
 
 ## Phase mapping (reference)
 

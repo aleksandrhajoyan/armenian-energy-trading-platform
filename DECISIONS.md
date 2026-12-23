@@ -4307,7 +4307,7 @@ Keep the ordinary MW mean, exact zero errors, centered OLS formulas and signed f
 
 ## ADR-277 — Synthetic Consumer Load experiment
 
-Chunk 288 is local, unpublished and pending AramArch9 review.
+Chunk 288 was published as `6728b46b10fce828db407f2c51fe1b7973ca8631` with direct lightweight tag `chunk-288`, tree `67c902c28b3627f6138dc1b1941ac9a31c6185ab`, sole parent `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` and subject `feat: run reproducible synthetic consumer load holdout comparison`.
 
 **Accepted.** Alex approved this bounded synthetic experiment following AramArch9 review of the proposed scope. ADR-143 through ADR-159, ADR-275 and ADR-276 remain in force.
 
@@ -4318,3 +4318,19 @@ Chunk 288 is local, unpublished and pending AramArch9 review.
 **Execution.** Declare the common evaluation hours with both lags and truth before fitting. Build only target-specific pairs and triples. Verify their cardinality, identities, labels and features and check both chronological splits. Preserve wider model coverage and report inputs separately from truth. Never invent a label. Validate every output before projecting common positions. Call the ADR-158 comparator once and retain signed finite offline predictions.
 
 **Failure and reproduction.** Reject missing or malformed required artifacts, an empty common cohort, invalid fits, unsafe arithmetic and misalignment without partial success or fallback. Translate historical weekly-key subtraction overflow to a sanitized `InvalidRequestError`. The fixed runner verifies complete v1 coverage and emits deterministic strict JSON. A failed run exits nonzero with a sanitized diagnostic. Record verified evidence manually in the [experiment log](EXPERIMENT_LOG.md#exp-20261223-01). No ranking, acceptance threshold, production selection, market claim or change to the demonstrations follows. ADR-268 and ADR-269 remain prospective.
+
+## ADR-278 — Independent previous-week persistence and aligned two-feature OLS evaluation on synthetic Consumer Load
+
+Chunk 289 is local, unpublished and pending AramArch9 review.
+
+**Accepted.** Alex approved this bounded offline implementation and retrospective experiment after AramArch9 reviewed the design. ADR-142 through ADR-159 and ADR-275 through ADR-277 remain in force.
+
+**Question.** How does a direct copy of the observation exactly 168 elapsed UTC hours earlier compare with the existing lag-24h + lag-168h OLS candidate on the same synthetic hours? Weekly persistence has no learned parameters and does not require a daily observation. Neither method is tuned.
+
+**Eligibility.** Use one ADR-275 qualification and preserve every target, available role and ordered reason. Before fitting, declare the complete weekly and two-feature populations and common positions from that evidence. Weekly inputs require the weekly lag alone. Both lags are required for OLS. A label is necessary to produce either scored artifact. A missing daily lag leaves the weekly case visible. Missing truth leaves eligible inputs visible. Reject an empty common cohort before fitting.
+
+**Execution.** Build each case from its own qualified pair and each OLS row from its own triple. Use every qualified training triple. Check both partitions returned by the existing chronological splitter, then reuse the published fitter and signed predictor. Validate the full outputs against the declared evidence before projecting common positions. Require one consumer, equal nonempty counts, strictly increasing timestamps, exact agreement with the common roster and identical labels. No sorting or post-prediction intersection is permitted.
+
+**Failure.** Translate date underflow at the historical feature builder into sanitized `InvalidRequestError`. Reject malformed artifacts, unsafe arithmetic and invalid scores without fallback or partial success. Delegate unweighted MW MAE once to each evaluator over the aligned cohort. Preserve zero and signed finite OLS predictions. Apply ADR-276 rejection principles without rescaling or imposing a magnitude limit.
+
+**Boundaries.** The [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) independently implements the pinned [synthetic-consumer-load-hourly v1](DATA_CONTRACTS.md#chunk-288--synthetic-consumer-load-experiment) generation and encoding rules to preserve the Chunk 288 import boundary. It emits complete deterministic JSON only after serialization succeeds. See the [weekly comparison contract](DATA_CONTRACTS.md#chunk-289--previous-week-consumer-load-comparison) and [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02). This previously examined synthetic holdout supports a reproducibility check. It provides no basis for ranking, production selection or commercial conclusions.

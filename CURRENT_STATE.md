@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 289 — Previous-week Consumer Load comparison
+
+Chunk 289 is local, unpublished and pending AramArch9 review.
+
+For [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02), previous-week persistence and lag-24h + lag-168h OLS each covered all 24 hours of the previously examined synthetic day. Their common-cohort MAEs were 0.11979166666666667 MW and 0.08331764432242043 MW respectively. OLS used all 168 qualified training rows. Weekly persistence copied the exact weekly observation without training.
+
+Two fresh runs matched byte for byte. An independent rational calculation confirmed the measurements. The published Chunk 288 runner reproduced its original bytes, including identical two-feature results. See [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load) and the [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py). Real-data accuracy remains untested. No model selection, commercial conclusion or runtime change follows.
+
 ## Chunk 288 — Synthetic Consumer Load experiment
 
-Chunk 288 is local, unpublished and pending AramArch9 review.
+Chunk 288 was published as `6728b46b10fce828db407f2c51fe1b7973ca8631` with direct lightweight tag `chunk-288`, tree `67c902c28b3627f6138dc1b1941ac9a31c6185ab`, sole parent `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` and subject `feat: run reproducible synthetic consumer load holdout comparison`.
 
 The first [synthetic Consumer Load comparison](EXPERIMENT_LOG.md#exp-20261223-01) ran twice on the local candidate based on published Chunk 287. Each OLS model used 168 training targets. All three methods covered the same 24 evaluation hours. The JSON outputs matched byte for byte, and independent rational calculations confirmed the parameters, predictions, absolute errors and MAEs within the recorded tolerance.
 

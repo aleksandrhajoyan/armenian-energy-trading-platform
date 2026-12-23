@@ -1128,7 +1128,7 @@ No new magnitude bound applies. ADR-159 signed offline prediction semantics and 
 
 ## Chunk 288 — Synthetic Consumer Load experiment
 
-Chunk 288 is local, unpublished and pending AramArch9 review.
+Chunk 288 was published as `6728b46b10fce828db407f2c51fe1b7973ca8631` with direct lightweight tag `chunk-288`, tree `67c902c28b3627f6138dc1b1941ac9a31c6185ab`, sole parent `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` and subject `feat: run reproducible synthetic consumer load holdout comparison`.
 
 Under [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment), the [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) constructs `synthetic-consumer-load-hourly` version `v1` for `synthetic-load`. It contains 360 consecutive instantaneous MW observations from January 1 at 00:00 through January 15 at 23:00 UTC in 2026. Each becomes final five minutes after its timestamp. The immutable formula for zero-based day `d` and hour `h` is `2.0 + (12 - abs(12 - h)) / 8 + (d % 7) / 8 + (d // 7) * (h % 5) / 16`.
 
@@ -1137,3 +1137,22 @@ The observation fingerprint covers chronological arrays of consumer ID, UTC time
 `SyntheticConsumerLoadExperimentResult` is frozen and slotted. It retains the four normalized boundaries, all ordered ADR-275 evidence, eligible training counts, both fits, labeled persistence cases, both complete prediction tuples, common target timestamps and the ADR-158 comparison. Training and evaluation windows are half-open. The truth cutoff is inclusive.
 
 The JSON lists training and evaluation targets with issue times, lag and actual MW, and ordered exclusion reasons. Evaluation adds signed predicted MW, absolute errors in MW and common membership. Unavailable values are null. Per-model counts distinguish intended targets, available inputs, eligible truth, scoreable cases, produced artifacts and common cases. Reason counts can overlap across roles. See [EXP-20261223-01](EXPERIMENT_LOG.md#exp-20261223-01) for the fixed schedule and actual results.
+
+## Chunk 289 — Previous-week Consumer Load comparison
+
+Chunk 289 is local, unpublished and pending AramArch9 review.
+
+Under [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load), all three operations are synchronous and keyword-only. Their result records are frozen and slotted. The [v1 data and fingerprint](#chunk-288--synthetic-consumer-load-experiment) and ADR-275 timing rules are unchanged.
+
+- `build_previous_week_persistence_case(lag_168h=..., actual=...)` accepts two canonical `ConsumptionRecord` values for one consumer exactly 168 elapsed UTC hours apart. `PreviousWeekPersistenceBacktestCase` holds `consumer_id`, `target_timestamp`, `predicted_value_mw` copied from the earlier record and `actual_value_mw` from the target.
+- `evaluate_previous_week_persistence_mae(cases=...)` requires a nonempty tuple for one consumer in strictly increasing UTC order. It returns `PreviousWeekPersistenceMAEResult(case_count, mae_mw)` using the ordinary unweighted mean of absolute errors. Values must be finite and nonnegative. Zero is valid. Invalid evidence and unsafe arithmetic, including non-finite accumulation, raise sanitized `InvalidRequestError`.
+- `run_synthetic_consumer_load_weekly_experiment` accepts `consumer_id`, `observations`, `training_start`, `evaluation_start`, `fit_at` and `truth_as_of`. `SyntheticConsumerLoadWeeklyExperimentResult` holds the four normalized schedule instants, `evidence`, `ols_training_count`, `ols_fit`, `weekly_cases`, `ols_predictions`, `common_targets`, `weekly_common_mae` and `ols_common_mae`.
+
+Let W and D denote independently eligible weekly and daily lags. Y denotes eligible truth. Training uses every qualified OLS triple. The common hours are fixed before fitting.
+
+| Evaluation method | Eligible inputs | Eligible truth | Scoreable | Common |
+| --- | --- | --- | --- | --- |
+| Previous-week persistence | W | Y | W and Y | D and W and Y |
+| Lag-24h + lag-168h OLS | D and W | Y | D and W and Y | D and W and Y |
+
+The [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) reports `intended`, `eligible_inputs`, `eligible_truth`, `scoreable`, `produced` and `common` separately for each method. Target evidence retains identity, issue, availability, lag MW, actual MW and ordered reasons. Evaluation adds predictions, absolute errors and common membership. Missing roles or outputs are JSON `null` in partial evidence. The fixed run requires complete coverage and zero exclusions. See [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02) for the schedule, fit and measured scores.
