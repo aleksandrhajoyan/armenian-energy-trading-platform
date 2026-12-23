@@ -2541,6 +2541,20 @@ For [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-pro
 
 ## Chunk 285 — Partner data intake and ML pilot preparation
 
-Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+Documentation-only Chunk 285 was published as `069dd0d54b3d6772eebc99ffb732273dd41ca236` with direct lightweight tag `chunk-285`, tree `6d41ee40c295b41b7390d6bc76c706330a63df2d` and sole parent `385d97cc9856de051b542dd7c50be8a5b0bb8888`.
 
 Check the [sample exchanges](PARTNER_DATA_REQUEST.md#illustrative-exchange-examples) for units, revision order and availability before issue. Preserve the seven rehearsal cases and historical executable examples. The [proposed experiment](PARTNER_DATA_REQUEST.md#proposed-experiment-after-authorization) requires separate approval. Offline regressions do not measure partner forecast accuracy.
+
+## Chunk 286 — Synthetic Consumer Load holdout qualification
+
+Chunk 286 is local, unpublished and pending AramArch8 review.
+
+Run the [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) through the locked offline harness. The deterministic test-only series has 360 hourly instantaneous MW observations from January 1 through January 15, 2026 UTC. Each is available five minutes after its key. January 1 through 7 supply context. January 8 through 14 supply 168 training targets. January 15 supplies 24 evaluation targets. Fit time is January 14 at 23:20 UTC, ten minutes before evaluation issue. Truth closes at January 16 at 00:00 UTC.
+
+Verify all 192 identities in order, daily issues, strict issue and fit comparisons, inclusive truth, UTC normalization and availability provenance. Check partial, empty and entirely late evidence, stable reasons, zeros, flat histories, invalid records and duplicate instants. Changing evaluation values must leave training and lag inputs unchanged.
+
+For this synthetic safeguard, accept exactly ten calendar years plus the independent evaluation day and reject one extra training hour. Cover February 29 anniversaries, the non-leap century year 2100, the last representable evaluation day, weekly lag underflow, evaluation end overflow and UTC conversion in both directions. Invalid ranges must produce sanitized `InvalidRequestError` before target enumeration or allocation.
+
+For each complete target, pass only its authorized pair or triple to the published builders and require one matching artifact. Compare both chronological splits with the declared roster. Removing the first training observation leaves all 24 daily evaluation pairs available and only 23 with weekly coverage. Keep the excluded target visible. These tests stop before fitting, prediction or MAE evaluation.
+
+Two numerical questions remain unverified for later investigation. Check extreme finite inputs for overflow in persistence MAE accumulation and the one-feature OLS squared denominator. Chunk 286 leaves those implementations unchanged.

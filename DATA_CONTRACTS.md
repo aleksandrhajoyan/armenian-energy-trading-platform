@@ -1096,6 +1096,24 @@ Signed MWh variance compares forecast energy to the confirmed sale. An unavailab
 
 ## Chunk 285 — Partner data intake and ML pilot preparation
 
-Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+Documentation-only Chunk 285 was published as `069dd0d54b3d6772eebc99ffb732273dd41ca236` with direct lightweight tag `chunk-285`, tree `6d41ee40c295b41b7390d6bc76c706330a63df2d` and sole parent `385d97cc9856de051b542dd7c50be8a5b0bb8888`.
 
 The [illustrative exchange examples](PARTNER_DATA_REQUEST.md#illustrative-exchange-examples) are discussion material only. The canonical models and [operator-declared synthetic input](#operator-declared-synthetic-consumption-snapshot) remain unchanged.
+
+## Chunk 286 — Synthetic Consumer Load holdout qualification
+
+Chunk 286 is local, unpublished and pending AramArch8 review.
+
+Under [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification), the [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) defines two offline ML records. `SyntheticConsumerLoadObservation` pairs an unchanged canonical `ConsumptionRecord` contract with an aware `available_at`. The declared version becomes final at availability. Each hourly key denotes instantaneous power in MW. Normalize aware times to UTC before comparing instants or checking the grid. Availability may equal the observation time.
+
+`SyntheticConsumerLoadTargetEvidence` carries `consumer_id`, `target_timestamp`, `issue_at`, `partition` (`training` or `evaluation`), `lag_24h`, `lag_168h`, `actual` and `exclusion_reasons`. Each eligible role carries its wrapper, preserving both `.record` and `.available_at`. An unavailable role is `None`. Zero MW remains a value. The immutable reason tuple follows daily lag, weekly lag, actual order, with at most one reason per role.
+
+| Role | Reasons in precedence order |
+| --- | --- |
+| Exact daily input | `missing_24h_lag`, `late_24h_lag`, `lag_24h_unavailable_at_fit` |
+| Exact weekly input | `missing_168h_lag`, `late_168h_lag`, `lag_168h_unavailable_at_fit` |
+| Target label | `missing_actual`, then either `training_actual_unavailable` or `evaluation_actual_unavailable` according to partition |
+
+For each lag, check presence first, then strict availability before the target day's synthetic issue at 23:30 UTC on the preceding day, then strict availability before `fit_at` for training only. A training label must be available before `fit_at`. Evaluation truth may arrive after issue and must be available by `truth_as_of`, inclusive. A missing label leaves usable inputs intact.
+
+Declare a nonempty, hour-aligned training interval `[training_start, evaluation_start)` of at most ten calendar years. The evaluation day starts at UTC midnight and ends 24 hours later, exclusively. Require `fit_at` before the evaluation issue and `truth_as_of` at or after the day ends. Even empty history yields the full roster. The declared timestamps do not establish partner measurement or market timing rules.

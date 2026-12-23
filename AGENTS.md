@@ -286,9 +286,15 @@ Under [ADR-274](DECISIONS.md#adr-274--editorial-presentation-for-the-reference-p
 
 ## Chunk 285 — Partner data intake and ML pilot preparation
 
-Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+Documentation-only Chunk 285 was published as `069dd0d54b3d6772eebc99ffb732273dd41ca236` with direct lightweight tag `chunk-285`, tree `6d41ee40c295b41b7390d6bc76c706330a63df2d` and sole parent `385d97cc9856de051b542dd7c50be8a5b0bb8888`.
 
 The [pilot notes](PARTNER_DATA_REQUEST.md#internal-aram-engineering-appendix) describe the existing Consumer Load Forecast Agent and DAM Price Forecast Agent. Both still use previous-day persistence in the demonstration. No agent responsibility or authority changes.
+
+## Chunk 286 — Synthetic Consumer Load holdout qualification
+
+Chunk 286 is local, unpublished and pending AramArch8 review.
+
+Under [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification), the offline ML [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) qualifies synthetic hourly observations for future experiments. The Consumer Load Forecast Agent still delegates inference through `ConsumerLoadForecastModelPort`. The agent and Chief Orchestrator Agent neither invoke qualification nor receive its evidence. The demonstration retains previous-day persistence and its existing operator controls.
 
 ## Phase mapping (reference)
 

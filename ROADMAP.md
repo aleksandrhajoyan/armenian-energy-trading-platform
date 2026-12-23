@@ -466,6 +466,14 @@ Chunk 284 was published as `385d97cc9856de051b542dd7c50be8a5b0bb8888` with direc
 
 ## Chunk 285 — Partner data intake and ML pilot preparation
 
-Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+Documentation-only Chunk 285 was published as `069dd0d54b3d6772eebc99ffb732273dd41ca236` with direct lightweight tag `chunk-285`, tree `6d41ee40c295b41b7390d6bc76c706330a63df2d` and sole parent `385d97cc9856de051b542dd7c50be8a5b0bb8888`.
 
 The [discovery worksheet](PARTNER_DATA_REQUEST.md#meeting-worksheet) prepares for authorized data acquisition and normalization. Real-data evaluation, model selection, forecasting integration, commercial policy, regulatory integration, operational controls and trading authorization remain open.
+
+## Chunk 286 — Synthetic Consumer Load holdout qualification
+
+Chunk 286 is local, unpublished and pending AramArch8 review.
+
+Phase 6 now has [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification) and an executable [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) for one synthetic consumer. The [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) connect qualified inputs to the published historical builders and chronological splitters.
+
+Remaining work includes a separately authorized reproducible experiment, fitting on qualified training evidence, historical prediction, coverage reporting and the strict ADR-158 three-way comparison. DAM evaluation requires its own currency and timing rules. Rolling evaluation, real version histories, model acceptance and runtime integration remain open. No performance or training result is recorded here.

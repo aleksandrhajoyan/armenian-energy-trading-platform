@@ -2888,6 +2888,14 @@ The one-hour headline reads the returned reconciliation. Load, contract terms, p
 
 ## Chunk 285 — Partner data intake and ML pilot preparation
 
-Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+Documentation-only Chunk 285 was published as `069dd0d54b3d6772eebc99ffb732273dd41ca236` with direct lightweight tag `chunk-285`, tree `6d41ee40c295b41b7390d6bc76c706330a63df2d` and sole parent `385d97cc9856de051b542dd7c50be8a5b0bb8888`.
 
 The [proposed pilot](PARTNER_DATA_REQUEST.md#mapping-to-the-current-implementation) keeps external evidence behind the [Anti-Corruption Layer](#anti-corruption-layer). The worksheet adds no adapter, model selection, runtime wiring or change to immutable handoffs.
+
+## Chunk 286 — Synthetic Consumer Load holdout qualification
+
+Chunk 286 is local, unpublished and pending AramArch8 review.
+
+The [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) owns one synchronous operation, `qualify_synthetic_consumer_load_holdout`. It accepts immutable canonical consumption records with synthetic availability declarations and explicit window boundaries. It validates the complete request and indexes normalized UTC observations before walking the independently declared hourly roster. It returns a tuple of frozen, slotted target evidence records. The caller owns dataset identity and versioning.
+
+The operation depends on canonical contracts, `InvalidRequestError` and the Python standard library. It performs no I/O, reads no clock and invokes no forecast or historical ML component. Only the [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) pass individual qualified pairs and triples into the existing builders and then pass the resulting rows to the separate splitters. The two inference adapters, application ports, graph, API composition and standalone demonstrations retain their existing boundaries. See [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification).

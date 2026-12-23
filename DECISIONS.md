@@ -4271,6 +4271,22 @@ Derive the headline from returned reconciliation and the title from the delivery
 
 ## Chunk 285 — Partner data intake and ML pilot preparation
 
-Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+Documentation-only Chunk 285 was published as `069dd0d54b3d6772eebc99ffb732273dd41ca236` with direct lightweight tag `chunk-285`, tree `6d41ee40c295b41b7390d6bc76c706330a63df2d` and sole parent `385d97cc9856de051b542dd7c50be8a5b0bb8888`.
 
 The [partner request](PARTNER_DATA_REQUEST.md) records open questions without adopting an exchange contract or changing ADR-271 through ADR-274. ADR-268 and ADR-269 remain prospective. No new architectural decision is required.
+
+## ADR-275 — Synthetic Consumer Load holdout qualification
+
+Chunk 286 is local, unpublished and pending AramArch8 review.
+
+**Scope.** Alex approved the synthetic qualification policy after AramArch8 review. A caller preparing an offline Consumer Load experiment needs to know which exact inputs and labels were usable, including targets that historical builders would omit.
+
+**Decision.** Declare one consumer, hourly UTC instantaneous power in MW and one immutable version per timestamp. Each version becomes final at its declared availability. Derive targets from a nonempty hourly training window and the following midnight-to-midnight UTC evaluation day, independently of observations.
+
+**Synthetic resource safeguard.** Alex and AramArch8 approved a maximum of ten calendar years of training plus the independent 24-hour evaluation day. Even an empty history produces one evidence record per hour. Validate this limit and the representability of the earliest weekly lag and exclusive evaluation end before indexing observations, enumerating targets or allocating their evidence. Use February 28 for a February 29 anniversary in a non-leap year. The limit applies exclusively to this synthetic qualification operation. Future production datasets and other ML components remain outside its scope.
+
+Issue each day's synthetic forecast at 23:30 UTC on the preceding calendar day. An exact 24-hour or 168-hour lag must be available strictly before that issue. Training inputs and labels must also be available strictly before the explicit fit time, which precedes evaluation issue. Evaluation labels may arrive through the explicit truth cutoff, inclusive, at or after the end of the evaluation day. Historical training issues describe input availability only. They imply no historical model execution.
+
+Preserve every target, each usable observation and its availability. Record shortages in daily, weekly, actual order as specified in the [holdout contract](DATA_CONTRACTS.md#chunk-286--synthetic-consumer-load-holdout-qualification). Missing or late evidence affects only the relevant role. Reject malformed requests, duplicate instants, contradictory timing and unrepresentable ranges with sanitized `InvalidRequestError`. Never resolve conflicting revisions by choosing a winner.
+
+**Consequences.** Daily persistence and one-feature inputs need the daily lag. Two-feature inputs need both lags. Scoring additionally requires eligible truth. A common three-way case requires all three roles. The future experiment must preserve denominators and verify exact artifact alignment under ADR-158. ADR-159 still distinguishes signed offline predictions from nonnegative live load. The operation fits and scores nothing. Dataset identity remains caller-owned. No Armenian schedule, commercial cutoff, partner finality or production revision policy is established. ADR-268 and ADR-269 remain prospective.

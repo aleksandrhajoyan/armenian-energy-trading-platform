@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 286 — Synthetic Consumer Load holdout qualification
+
+Chunk 286 is local, unpublished and pending AramArch8 review.
+
+The [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) now preserves every intended training hour and one 24-hour evaluation day for a single synthetic consumer. Each target retains its issue time, eligible observations with availability, and reasons for missing or late evidence. See [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification) and the [holdout contract](DATA_CONTRACTS.md#chunk-286--synthetic-consumer-load-holdout-qualification).
+
+The [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) exercise a 15-day fixture and the published historical builders and splitters. This is preparation for an experiment. No experiment run, trained artifact, accuracy claim, model selection or production wiring follows. The independent demonstrations, commercial evidence and operator authority are unchanged. ADR-268 and ADR-269 remain prospective.
+
 ## Chunk 285 — Partner data intake and ML pilot preparation
 
-Chunk 285 is documentation-only, local, unpublished and pending AramArch8 review.
+Documentation-only Chunk 285 was published as `069dd0d54b3d6772eebc99ffb732273dd41ca236` with direct lightweight tag `chunk-285`, tree `6d41ee40c295b41b7390d6bc76c706330a63df2d` and sole parent `385d97cc9856de051b542dd7c50be8a5b0bb8888`.
 
 The [partner request and worksheet](PARTNER_DATA_REQUEST.md) prepare the December 25, 2026 discussion. No partner records or confirmed API specifications are available. Data access, training and publication each require separate approval.
 
