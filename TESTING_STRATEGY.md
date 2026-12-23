@@ -2561,7 +2561,7 @@ Chunk 286 left two questions open for later investigation, covering extreme fini
 
 ## Chunk 287 — Historical Consumer Load arithmetic
 
-Chunk 287 is local, unpublished and pending AramArch9 review.
+Chunk 287 was published as `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` with direct lightweight tag `chunk-287`, tree `898230f65fd68280f81a19033c941ae8d5ee734f`, sole parent `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` and subject `fix: reject overflow in consumer load persistence MAE and lag-24h OLS`.
 
 The [persistence tests](tests/unit/ml/consumer_load/test_previous_day_persistence_evaluation.py) and [one-feature OLS tests](tests/unit/ml/consumer_load/test_lag_24h_linear_regression.py) exercise [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic) through validated observations at UTC hours 0, 1, 24 and 25 and the published builders. Let `H = 2.0**1023`. Two persistence errors `H, H` must raise sanitized `InvalidRequestError`. Errors `H, 0` retain both cases and return exactly `H / 2` MW.
 
@@ -2581,3 +2581,23 @@ The first test run against Chunk 286 exposed three failures among nine cases. An
 Locked offline validation passed 48 tests in the affected unit modules, 22 in their architecture boundaries, 485 across Consumer Load ML (including 92 qualification tests), 715 across DAM Price ML and 2,009 across architecture. The full run passed 6,986 tests with 39 skips and one existing Starlette deprecation warning. These selections overlap. No forecasting experiment ran.
 
 Ruff lint and format checks, strict mypy over src and the affected tests, the previously clean selections, the offline lock check and all seven historical contract examples passed. Expanded strict mypy exited 1 on both the published base and candidate. All 52 historical regulatory diagnostics across four files matched by normalized path, message, code and multiplicity.
+
+## Chunk 288 — Synthetic Consumer Load experiment
+
+Chunk 288 is local, unpublished and pending AramArch9 review.
+
+Run the [experiment tests](tests/unit/ml/consumer_load/test_synthetic_experiment.py) and [architecture checks](tests/architecture/test_consumer_load_synthetic_experiment_boundary.py) under the guarded offline harness. The independent Chunk 286 fixture must match all 360 observations. Test the complete roster, separate training populations, missing and late roles, fit and issue equality, inclusive truth, signed predictions, singular or insufficient training, real arithmetic failures and early-date subtraction. Corrupting even a daily-only output must stop scoring. Changing evaluation labels alone must leave training and predictions unchanged.
+
+Reproduce [EXP-20261223-01](EXPERIMENT_LOG.md#exp-20261223-01) from the repository root in the locked Windows environment.
+
+```powershell
+.\.venv\Scripts\python.exe -B scripts/run_synthetic_consumer_load_experiment.py
+```
+
+Capture stdout twice as raw bytes. Verify the observation fingerprint, both 168-row designs, all 192 evidence records, the 24 common hours and all 72 predictions and absolute errors. Independently check five parameters and the per-hour values and MAEs using exact rational arithmetic. Apply the `1e-12` absolute comparison tolerance only to the numerical reference check. Require exact identity, label and byte comparisons elsewhere.
+
+The first test failed on the missing experiment import. After resolving import order in the new module, the complete-holdout test passed. Focused failures exposed an extra pair in a small test history, date underflow and unchecked daily-only outputs. Correcting the fixture availability and validating construction and predictions resolved them. Six runner tests first failed on the missing runner. See [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment) for the approved boundaries.
+
+The locked offline checks passed 33 experiment tests and 3 new architecture tests. Overlapping regression selections passed 518 Consumer Load tests, 92 holdout tests, 715 DAM Price tests, 48 historical arithmetic tests and 2,012 architecture tests. Full pytest passed 7,022 tests with 39 opt-in skips and one existing Starlette deprecation warning.
+
+Ruff lint and format checks, strict mypy over src and all changed Python files, earlier clean typing selections, the offline lock check and the seven historical contract examples passed. Expanded strict mypy returned the same 52 historical regulatory diagnostics in four files on published Chunk 287 and this candidate. Normalized paths, messages, codes and multiplicities matched.

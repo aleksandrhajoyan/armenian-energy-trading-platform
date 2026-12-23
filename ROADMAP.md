@@ -476,10 +476,16 @@ Chunk 286 was published as `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` with direc
 
 Phase 6 now has [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification) and an executable [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) for one synthetic consumer. The [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) connect qualified inputs to the published historical builders and chronological splitters.
 
-Remaining work includes a separately authorized reproducible experiment, fitting on qualified training evidence, historical prediction, coverage reporting and the strict ADR-158 three-way comparison. DAM evaluation requires its own currency and timing rules. Rolling evaluation, real version histories, model acceptance and runtime integration remain open. No performance or training result is recorded here.
+At the close of Chunk 286, remaining work included a separately authorized reproducible experiment, fitting on qualified training evidence, historical prediction, coverage reporting and the strict ADR-158 three-way comparison. DAM evaluation requires its own currency and timing rules. Rolling evaluation, real version histories, model acceptance and runtime integration remain open. No performance or training result is recorded here.
 
 ## Chunk 287 — Historical Consumer Load arithmetic
 
-Chunk 287 is local, unpublished and pending AramArch9 review.
+Chunk 287 was published as `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` with direct lightweight tag `chunk-287`, tree `898230f65fd68280f81a19033c941ae8d5ee734f`, sole parent `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` and subject `fix: reject overflow in consumer load persistence MAE and lag-24h OLS`.
 
-Phase 6 now covers unsafe intermediate arithmetic in historical persistence MAE and one-feature OLS under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic). Recovery of representable results after overflow is deferred. The reproducible synthetic comparison still requires separate authorization, coverage reporting and exact ADR-158 alignment of qualified evidence. No experiment or model selection occurred.
+Phase 6 now covers unsafe intermediate arithmetic in historical persistence MAE and one-feature OLS under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic). Recovery of representable results after overflow is deferred. At the close of Chunk 287, the reproducible synthetic comparison still required separate authorization, coverage reporting and exact ADR-158 alignment of qualified evidence. No experiment or model selection occurred.
+
+## Chunk 288 — Synthetic Consumer Load experiment
+
+Chunk 288 is local, unpublished and pending AramArch9 review.
+
+Phase 6 completed its first reproducible synthetic comparison in [EXP-20261223-01](EXPERIMENT_LOG.md#exp-20261223-01) under [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment). The [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) reports model-specific coverage and a common evaluation day. Future work includes longer chronological validation, appropriately authorized version histories and separate DAM timing and currency decisions. Production selection and operational integration remain open. ADR-268 and ADR-269 remain prospective.

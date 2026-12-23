@@ -1120,8 +1120,20 @@ Declare a nonempty, hour-aligned training interval `[training_start, evaluation_
 
 ## Chunk 287 — Historical Consumer Load arithmetic
 
-Chunk 287 is local, unpublished and pending AramArch9 review.
+Chunk 287 was published as `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` with direct lightweight tag `chunk-287`, tree `898230f65fd68280f81a19033c941ae8d5ee734f`, sole parent `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` and subject `fix: reject overflow in consumer load persistence MAE and lag-24h OLS`.
 
 Under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic), finite nonnegative `ConsumptionRecord.value_mw` inputs can still overflow intermediate calculations. The [persistence evaluator](src/energy_trading/ml/consumer_load/previous_day_persistence_evaluation.py) returns `case_count` and finite nonnegative `mae_mw`, including genuine zero. The [one-feature fitter](src/energy_trading/ml/consumer_load/lag_24h_linear_regression.py) returns finite signed `slope` and `intercept_mw`. Unsafe arithmetic raises sanitized `InvalidRequestError` without a partial result, even when the exact answer would fit.
 
 No new magnitude bound applies. ADR-159 signed offline prediction semantics and ADR-275 eligibility, provenance and coverage rules are unchanged.
+
+## Chunk 288 — Synthetic Consumer Load experiment
+
+Chunk 288 is local, unpublished and pending AramArch9 review.
+
+Under [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment), the [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) constructs `synthetic-consumer-load-hourly` version `v1` for `synthetic-load`. It contains 360 consecutive instantaneous MW observations from January 1 at 00:00 through January 15 at 23:00 UTC in 2026. Each becomes final five minutes after its timestamp. The immutable formula for zero-based day `d` and hour `h` is `2.0 + (12 - abs(12 - h)) / 8 + (d % 7) / 8 + (d // 7) * (h % 5) / 16`.
+
+The observation fingerprint covers chronological arrays of consumer ID, UTC timestamp, availability and `value_mw.hex()`. Both instants use `isoformat()` with `+00:00`. Serialize the outer array as compact ASCII JSON with no BOM, spaces, non-finite values or terminal newline. The 35,281 UTF-8 bytes have SHA-256 `207d77d999a5f0a3b6108b4a5eca73e479f7e3ee69abe966c39e7c50fa2b188c`. Keep the schedule separate from this identity.
+
+`SyntheticConsumerLoadExperimentResult` is frozen and slotted. It retains the four normalized boundaries, all ordered ADR-275 evidence, eligible training counts, both fits, labeled persistence cases, both complete prediction tuples, common target timestamps and the ADR-158 comparison. Training and evaluation windows are half-open. The truth cutoff is inclusive.
+
+The JSON lists training and evaluation targets with issue times, lag and actual MW, and ordered exclusion reasons. Evaluation adds signed predicted MW, absolute errors in MW and common membership. Unavailable values are null. Per-model counts distinguish intended targets, available inputs, eligible truth, scoreable cases, produced artifacts and common cases. Reason counts can overlap across roles. See [EXP-20261223-01](EXPERIMENT_LOG.md#exp-20261223-01) for the fixed schedule and actual results.

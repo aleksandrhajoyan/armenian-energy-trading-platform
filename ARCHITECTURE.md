@@ -2898,12 +2898,20 @@ Chunk 286 was published as `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` with direc
 
 The [qualification module](src/energy_trading/ml/consumer_load/synthetic_holdout.py) owns one synchronous operation, `qualify_synthetic_consumer_load_holdout`. It accepts immutable canonical consumption records with synthetic availability declarations and explicit window boundaries. It validates the complete request and indexes normalized UTC observations before walking the independently declared hourly roster. It returns a tuple of frozen, slotted target evidence records. The caller owns dataset identity and versioning.
 
-The operation depends on canonical contracts, `InvalidRequestError` and the Python standard library. It performs no I/O, reads no clock and invokes no forecast or historical ML component. Only the [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) pass individual qualified pairs and triples into the existing builders and then pass the resulting rows to the separate splitters. The two inference adapters, application ports, graph, API composition and standalone demonstrations retain their existing boundaries. See [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification).
+The operation depends on canonical contracts, `InvalidRequestError` and the Python standard library. It performs no I/O, reads no clock and invokes no forecast or historical ML component. At the close of Chunk 286, only the [holdout tests](tests/unit/ml/consumer_load/test_synthetic_holdout.py) passed individual qualified pairs and triples into the existing builders and then passed the resulting rows to the separate splitters. The two inference adapters, application ports, graph, API composition and standalone demonstrations retain their existing boundaries. See [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualification).
 
 ## Chunk 287 — Historical Consumer Load arithmetic
 
-Chunk 287 is local, unpublished and pending AramArch9 review.
+Chunk 287 was published as `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` with direct lightweight tag `chunk-287`, tree `898230f65fd68280f81a19033c941ae8d5ee734f`, sole parent `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` and subject `fix: reject overflow in consumer load persistence MAE and lag-24h OLS`.
 
 Under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic), the [persistence evaluator](src/energy_trading/ml/consumer_load/previous_day_persistence_evaluation.py) checks the absolute-error total before division using built-ins. The [one-feature OLS fitter](src/energy_trading/ml/consumer_load/lag_24h_linear_regression.py) uses its existing `math.isfinite` dependency and translates `OverflowError` only around the centered sum of squares. Checking the denominator before target arithmetic preserves the zero-variance error.
 
 Both operations remain synchronous and ML-owned. Their signatures, frozen result types and import boundaries are unchanged. Aligned comparisons still delegate scoring and propagate evaluator errors. The fitter remains separate from prediction, comparison and live inference.
+
+## Chunk 288 — Synthetic Consumer Load experiment
+
+Chunk 288 is local, unpublished and pending AramArch9 review.
+
+The [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) owns the versioned observations, fingerprint, fixed synthetic schedule and JSON presentation. It calls `run_synthetic_consumer_load_experiment` in the offline [experiment operation](src/energy_trading/ml/consumer_load/synthetic_experiment.py) once. The operation has no I/O or clock dependency. It qualifies once, declares both eligible populations and the common scoring hours, then passes each authorized pair or triple separately to the published historical builders. A record usable for one issue may still be late for another.
+
+Each chronological splitter must return the declared partitions. The respective fitter and predictor run once each. The operation checks every labeled output, including daily-only cases, before selecting the predeclared positions. The ADR-158 comparator delegates all three aggregate MAEs. Only the runner derives per-target absolute errors for display. The frozen result retains the complete qualification roster and historical artifacts. See [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment). No runtime service, API route, model adapter, workflow or demonstration consumes it.

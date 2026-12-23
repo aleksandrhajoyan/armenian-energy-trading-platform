@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 288 — Synthetic Consumer Load experiment
+
+Chunk 288 is local, unpublished and pending AramArch9 review.
+
+The first [synthetic Consumer Load comparison](EXPERIMENT_LOG.md#exp-20261223-01) ran twice on the local candidate based on published Chunk 287. Each OLS model used 168 training targets. All three methods covered the same 24 evaluation hours. The JSON outputs matched byte for byte, and independent rational calculations confirmed the parameters, predictions, absolute errors and MAEs within the recorded tolerance.
+
+See [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment) and the [standalone runner](scripts/run_synthetic_consumer_load_experiment.py). This result covers one invented UTC day. Real-data validation, selection and deployment remain open. The commercial demonstrations and supply boundaries are unchanged. ADR-268 and ADR-269 remain prospective.
+
 ## Chunk 287 — Historical Consumer Load arithmetic
 
-Chunk 287 is local, unpublished and pending AramArch9 review.
+Chunk 287 was published as `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` with direct lightweight tag `chunk-287`, tree `898230f65fd68280f81a19033c941ae8d5ee734f`, sole parent `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` and subject `fix: reject overflow in consumer load persistence MAE and lag-24h OLS`.
 
 The [persistence MAE evaluator](src/energy_trading/ml/consumer_load/previous_day_persistence_evaluation.py) and [lag-24h OLS fitter](src/energy_trading/ml/consumer_load/lag_24h_linear_regression.py) now raise `InvalidRequestError` on unsafe intermediate arithmetic under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic). This prevents infinite scores, raw square overflow and incorrect finite fits from an infinite denominator.
 

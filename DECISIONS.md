@@ -4293,7 +4293,7 @@ Preserve every target, each usable observation and its availability. Record shor
 
 ## ADR-276 — Historical Consumer Load arithmetic
 
-Chunk 287 is local, unpublished and pending AramArch9 review.
+Chunk 287 was published as `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` with direct lightweight tag `chunk-287`, tree `898230f65fd68280f81a19033c941ae8d5ee734f`, sole parent `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` and subject `fix: reject overflow in consumer load persistence MAE and lag-24h OLS`.
 
 **Accepted.** Alex approved this decision following AramArch9 review. It supplements ADR-144 and ADR-147 only for `evaluate_previous_day_persistence_mae` and `fit_consumer_load_lag_24h_linear_regression`.
 
@@ -4304,3 +4304,17 @@ Chunk 287 is local, unpublished and pending AramArch9 review.
 Keep the ordinary MW mean, exact zero errors, centered OLS formulas and signed finite parameters. No input cap, rescaling, rounding, regularization, clipping or fallback is introduced. Recovery of representable results after intermediate overflow is deferred.
 
 **Consequences.** The separate trained evaluators, two-feature fit and DAM contracts are unchanged. ADR-158 still requires exact cohort alignment and delegated scoring. ADR-159 preserves signed offline predictions and ADR-275 qualifies synthetic evidence only. No experiment, performance claim or model selection follows. ADR-268 and ADR-269 remain prospective.
+
+## ADR-277 — Synthetic Consumer Load experiment
+
+Chunk 288 is local, unpublished and pending AramArch9 review.
+
+**Accepted.** Alex approved this bounded synthetic experiment following AramArch9 review of the proposed scope. ADR-143 through ADR-159, ADR-275 and ADR-276 remain in force.
+
+**Ownership and identity.** The [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) owns the immutable [v1 series](DATA_CONTRACTS.md#chunk-288--synthetic-consumer-load-experiment), its verified fingerprint and the fixed UTC schedule. The [experiment operation](src/energy_trading/ml/consumer_load/synthetic_experiment.py) owns synchronous coordination. It keeps the complete intended roster, visible availability and ordered shortages in one frozen, slotted aggregate with the existing fits and historical artifacts. No test factory, external source, provider or live adapter participates.
+
+**Timing and cohorts.** January 1–7, 2026 provide context. Train on January 8–14 and evaluate January 15. Issue each day at 23:30 UTC on the preceding day. Lags must be available strictly before issue. Training inputs and labels must also precede fitting on January 14 at 23:20. Evaluation truth may arrive through January 16 at 00:00 inclusive. A daily row needs the exact daily lag and label. A two-feature row additionally needs the weekly lag. Each OLS fit uses all its own eligible training rows, so missing weekly evidence can change sample sizes. The comparison alone cannot isolate the effect of a feature when populations differ.
+
+**Execution.** Declare the common evaluation hours with both lags and truth before fitting. Build only target-specific pairs and triples. Verify their cardinality, identities, labels and features and check both chronological splits. Preserve wider model coverage and report inputs separately from truth. Never invent a label. Validate every output before projecting common positions. Call the ADR-158 comparator once and retain signed finite offline predictions.
+
+**Failure and reproduction.** Reject missing or malformed required artifacts, an empty common cohort, invalid fits, unsafe arithmetic and misalignment without partial success or fallback. Translate historical weekly-key subtraction overflow to a sanitized `InvalidRequestError`. The fixed runner verifies complete v1 coverage and emits deterministic strict JSON. A failed run exits nonzero with a sanitized diagnostic. Record verified evidence manually in the [experiment log](EXPERIMENT_LOG.md#exp-20261223-01). No ranking, acceptance threshold, production selection, market claim or change to the demonstrations follows. ADR-268 and ADR-269 remain prospective.

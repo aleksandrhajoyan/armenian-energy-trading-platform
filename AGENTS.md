@@ -298,9 +298,15 @@ Under [ADR-275](DECISIONS.md#adr-275--synthetic-consumer-load-holdout-qualificat
 
 ## Chunk 287 — Historical Consumer Load arithmetic
 
-Chunk 287 is local, unpublished and pending AramArch9 review.
+Chunk 287 was published as `a5088687dfe37c0ec03176b91cd8aff6d5e871d1` with direct lightweight tag `chunk-287`, tree `898230f65fd68280f81a19033c941ae8d5ee734f`, sole parent `bfbf6e0719b26862ef2431bcf9c9ac72fd5c2ac9` and subject `fix: reject overflow in consumer load persistence MAE and lag-24h OLS`.
 
 Under [ADR-276](DECISIONS.md#adr-276--historical-consumer-load-arithmetic), the offline ML evaluator and fitter reject unsafe arithmetic. The Consumer Load Forecast Agent continues to delegate inference through `ConsumerLoadForecastModelPort`. Neither it nor the Chief Orchestrator Agent invokes historical fitting or scoring. The demonstration retains previous-day persistence.
+
+## Chunk 288 — Synthetic Consumer Load experiment
+
+Chunk 288 is local, unpublished and pending AramArch9 review.
+
+The [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) invokes the offline [experiment operation](src/energy_trading/ml/consumer_load/synthetic_experiment.py) under [ADR-277](DECISIONS.md#adr-277--synthetic-consumer-load-experiment). The Consumer Load Forecast Agent and Chief Orchestrator Agent receive no experiment evidence or fitted parameters. Both demonstrations retain previous-day persistence. The experiment grants no model selection or trading authority.
 
 ## Phase mapping (reference)
 
