@@ -1140,7 +1140,7 @@ The JSON lists training and evaluation targets with issue times, lag and actual 
 
 ## Chunk 289 — Previous-week Consumer Load comparison
 
-Chunk 289 is local, unpublished and pending AramArch9 review.
+Chunk 289 was published as `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` with direct lightweight tag `chunk-289`, tree `95425666c88e6e060535fb3cbc8c5ce53abf4cbf`, sole parent `6728b46b10fce828db407f2c51fe1b7973ca8631` and subject `feat: compare weekly persistence with two-feature consumer load OLS`.
 
 Under [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load), all three operations are synchronous and keyword-only. Their result records are frozen and slotted. The [v1 data and fingerprint](#chunk-288--synthetic-consumer-load-experiment) and ADR-275 timing rules are unchanged.
 
@@ -1156,3 +1156,18 @@ Let W and D denote independently eligible weekly and daily lags. Y denotes eligi
 | Lag-24h + lag-168h OLS | D and W | Y | D and W and Y | D and W and Y |
 
 The [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) reports `intended`, `eligible_inputs`, `eligible_truth`, `scoreable`, `produced` and `common` separately for each method. Target evidence retains identity, issue, availability, lag MW, actual MW and ordered reasons. Evaluation adds predictions, absolute errors and common membership. Missing roles or outputs are JSON `null` in partial evidence. The fixed run requires complete coverage and zero exclusions. See [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02) for the schedule, fit and measured scores.
+
+## Chunk 290 — Seven rolling origins for synthetic Consumer Load
+
+Chunk 290 is local, unpublished and pending AramArch9 review.
+
+The [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) extends `synthetic-consumer-load-hourly` to `v2` for `synthetic-load`. It generates 528 consecutive hourly instantaneous MW values from January 1 through January 22, 2026 UTC. For zero-based day `d` from 0 through 21 and hour `h` from 0 through 23, use `2.0 + (12 - abs(12 - h)) / 8 + (d % 7) / 8 + (d // 7) * (h % 5) / 16`. Availability is five minutes after observation. Preserve the v1 compact chronological ASCII JSON encoding, explicit UTC `isoformat()` and finite `value_mw.hex()`. Omit BOM and trailing newline. Before invoking ML, serialize the first 360 observations as a complete array and check both arrays independently.
+
+| Array | Bytes | SHA-256 |
+| --- | ---: | --- |
+| v1 prefix | 35,281 | `207d77d999a5f0a3b6108b4a5eca73e479f7e3ee69abe966c39e7c50fa2b188c` |
+| v2 | 51,745 | `bef44b6cf93769a8749f15135b2f5a016965f29f49f9528d495e7626f7b05f2a` |
+
+The keyword-only [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) takes `consumer_id`, `observations` and `first_evaluation_start`. Its frozen, slotted `SyntheticConsumerLoadWalkForwardResult` contains exactly `consumer_id`, seven ordered `folds` of type `SyntheticConsumerLoadWeeklyExperimentResult`, `weekly_pooled_mae` and `ols_pooled_mae`. Each fold retains 192 evidence records, the fit and training count, independent weekly cases and OLS predictions, common timestamps, daily scores and denominators.
+
+The report counts `intended`, `eligible_inputs`, `eligible_truth`, `scoreable`, `produced` and `common` separately per method, daily and overall. Weekly inputs need only the 168-hour lag. OLS needs both lags. Each scored artifact also needs truth. Count excluded targets once per partition and each reason separately. Repeated training hours count once per fold. Evaluation times are unique across folds. The operation permits incomplete coverage under [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load) if every fold remains usable. The fixed runner requires complete coverage and zero exclusions. It serializes the full strict JSON document before writing successful output.

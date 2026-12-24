@@ -4321,7 +4321,7 @@ Chunk 288 was published as `6728b46b10fce828db407f2c51fe1b7973ca8631` with direc
 
 ## ADR-278 — Independent previous-week persistence and aligned two-feature OLS evaluation on synthetic Consumer Load
 
-Chunk 289 is local, unpublished and pending AramArch9 review.
+Chunk 289 was published as `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` with direct lightweight tag `chunk-289`, tree `95425666c88e6e060535fb3cbc8c5ce53abf4cbf`, sole parent `6728b46b10fce828db407f2c51fe1b7973ca8631` and subject `feat: compare weekly persistence with two-feature consumer load OLS`.
 
 **Accepted.** Alex approved this bounded offline implementation and retrospective experiment after AramArch9 reviewed the design. ADR-142 through ADR-159 and ADR-275 through ADR-277 remain in force.
 
@@ -4334,3 +4334,17 @@ Chunk 289 is local, unpublished and pending AramArch9 review.
 **Failure.** Translate date underflow at the historical feature builder into sanitized `InvalidRequestError`. Reject malformed artifacts, unsafe arithmetic and invalid scores without fallback or partial success. Delegate unweighted MW MAE once to each evaluator over the aligned cohort. Preserve zero and signed finite OLS predictions. Apply ADR-276 rejection principles without rescaling or imposing a magnitude limit.
 
 **Boundaries.** The [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) independently implements the pinned [synthetic-consumer-load-hourly v1](DATA_CONTRACTS.md#chunk-288--synthetic-consumer-load-experiment) generation and encoding rules to preserve the Chunk 288 import boundary. It emits complete deterministic JSON only after serialization succeeds. See the [weekly comparison contract](DATA_CONTRACTS.md#chunk-289--previous-week-consumer-load-comparison) and [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02). This previously examined synthetic holdout supports a reproducibility check. It provides no basis for ranking, production selection or commercial conclusions.
+
+## ADR-279 — Seven rolling origins for synthetic Consumer Load
+
+Chunk 290 is local, unpublished and pending AramArch9 review.
+
+**Accepted.** Alex approved this bounded synthetic experiment, v2 extension and narrow architecture amendment after AramArch9 review. ADR-275 through ADR-278 remain in force. The decision fixes the evaluation method. Publication requires separate review.
+
+**Schedule.** For seven consecutive UTC midnights `T` at 24-hour intervals, require context from `T − 336h`. Train on `[T − 168h, T)` and evaluate on `[T, T + 24h)`. Fit 40 minutes before T and issue 30 minutes before T. Truth closes inclusively at `T + 24h`. Each target uses the issue before its own UTC day. Lags must be available strictly before issue. Training lags and labels must also precede fit. A prior evaluation label can enter a later window only when eligible for that role.
+
+**Reuse.** The [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) passes unchanged raw history to the published weekly experiment seven times. Requalify under ADR-275 and fit on all eligible triples each time. The sole addition to the weekly import permission is the coordinator with the [five named imports](ARCHITECTURE.md#chunk-290--seven-rolling-origins-for-synthetic-consumer-load). Preserve historical dependency and call ownership checks. The standalone [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) generates and verifies v2 and its v1 prefix independently of both historical scripts.
+
+**Scoring.** Keep weekly-only cases and both daily MAEs with their denominators. Use qualification to identify common positions before prediction. Validate the complete scheduled rosters, roles, fit parameters, weekly copies and signed OLS predictions in published binary64 operation order. Concatenate the original aligned artifacts across days in strictly increasing target order. Delegate each pooled MW MAE once over all common hours. Equal weight per hour preserves the intended denominator when daily coverage varies.
+
+**Failure.** Allow partial coverage only when each day supplies a usable full-rank fit and a nonempty common cohort. Reject the entire comparison for a failed dependency, missing required evidence, invalid timing, misalignment, malformed scores or unsafe daily or aggregate arithmetic. Never drop a fold or substitute a score. The fixed fixture additionally rejects exclusions and incomplete coverage. See [EXP-20261223-03](EXPERIMENT_LOG.md#exp-20261223-03) for independent verification and limitations.

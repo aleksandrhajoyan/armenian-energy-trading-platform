@@ -492,6 +492,12 @@ Phase 6 completed its first reproducible synthetic comparison in [EXP-20261223-0
 
 ## Chunk 289 — Previous-week Consumer Load comparison
 
-Chunk 289 is local, unpublished and pending AramArch9 review.
+Chunk 289 was published as `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` with direct lightweight tag `chunk-289`, tree `95425666c88e6e060535fb3cbc8c5ce53abf4cbf`, sole parent `6728b46b10fce828db407f2c51fe1b7973ca8631` and subject `feat: compare weekly persistence with two-feature consumer load OLS`.
 
 The bounded [weekly experiment](src/energy_trading/ml/consumer_load/synthetic_weekly_experiment.py) and [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) reproduced the existing synthetic v1 day and measured an independent previous-week baseline alongside two-feature OLS. See [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02) and [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load). This closes the engineering comparison for that day only. Independent real-data evaluation, model selection and deployment remain open. ADR-268 and ADR-269 remain prospective.
+
+## Chunk 290 — Seven rolling origins for synthetic Consumer Load
+
+Chunk 290 is local, unpublished and pending AramArch9 review.
+
+The bounded offline comparison in [EXP-20261223-03](EXPERIMENT_LOG.md#exp-20261223-03) extends the series to January 22, preserves its v1 prefix and reuses the weekly experiment across seven daily origins. Independent checks cover qualification, sliding training windows, predictions and pooled common-hour MAE. See [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load). The training windows overlap and the generator imposes a synthetic weekly pattern. Evaluation on real observations, operational readiness and model selection remain open. No production or commercial decision follows.

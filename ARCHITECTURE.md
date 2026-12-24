@@ -2918,10 +2918,26 @@ Each chronological splitter must return the declared partitions. The respective 
 
 ## Chunk 289 — Previous-week Consumer Load comparison
 
-Chunk 289 is local, unpublished and pending AramArch9 review.
+Chunk 289 was published as `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` with direct lightweight tag `chunk-289`, tree `95425666c88e6e060535fb3cbc8c5ce53abf4cbf`, sole parent `6728b46b10fce828db407f2c51fe1b7973ca8631` and subject `feat: compare weekly persistence with two-feature consumer load OLS`.
 
 The standalone [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) owns the pinned generation rule, fingerprint check, schedule, complete-coverage gate and strict JSON output for [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02). It implements the published v1 rule independently. The earlier runner and experiment remain isolated. Tests compare both generators with the original fixture.
 
 The synchronous [weekly experiment](src/energy_trading/ml/consumer_load/synthetic_weekly_experiment.py) calls ADR-275 qualification once. It keeps all intended targets and determines the weekly cases, OLS partitions and common positions before fitting. Each weekly case consumes only a qualified weekly observation and label. Each two-feature row consumes one qualified weekly, daily and actual triple. The existing chronological splitter, fitter and predictor each run once. The coordinator checks the split against both declared partitions and validates even the weekly cases outside the comparison.
 
 A private check enforces exact positional identity and increasing UTC order before the two MAE evaluators score the common hours once each. The [weekly comparison contract](DATA_CONTRACTS.md#chunk-289--previous-week-consumer-load-comparison) retains the complete evidence separately from those scores. [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load) adds no inference path, application dependency on ML, new agent or integration with the API, LangGraph or demonstrations.
+
+## Chunk 290 — Seven rolling origins for synthetic Consumer Load
+
+Chunk 290 is local, unpublished and pending AramArch9 review.
+
+The [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) owns the v2 generator, both dataset identity checks, January 16 start and strict JSON presentation. It calls the synchronous, I/O-free [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) once. The coordinator constructs seven UTC schedules and passes the same immutable observations to the existing weekly experiment once per day. Each invocation owns its qualification, split, fit, predictions and daily scores. Only raw history crosses origins. The coordinator verifies the returned roster, role provenance, case copies, signed predictions and alignment before delegating the two pooled scores. See [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load) and the [result contract](DATA_CONTRACTS.md#chunk-290--seven-rolling-origins-for-synthetic-consumer-load).
+
+The [weekly boundary](tests/architecture/test_consumer_load_synthetic_weekly_experiment_boundary.py) allows only `src/energy_trading/ml/consumer_load/synthetic_walk_forward.py` to add these absolute, unaliased imports under `energy_trading.ml.consumer_load`.
+
+| Module | Permitted names |
+| --- | --- |
+| `synthetic_weekly_experiment` | `run_synthetic_consumer_load_weekly_experiment`, `SyntheticConsumerLoadWeeklyExperimentResult` |
+| `previous_week_persistence_backtest` | `PreviousWeekPersistenceBacktestCase` |
+| `previous_week_persistence_evaluation` | `evaluate_previous_week_persistence_mae`, `PreviousWeekPersistenceMAEResult` |
+
+The scanner still checks every statement. The new runner has no exception. The [walk-forward boundary](tests/architecture/test_consumer_load_synthetic_walk_forward_boundary.py) confines the new operation and result to this offline path. Historical generators, production runtimes, agents, workflows and demonstrations remain isolated.

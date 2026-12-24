@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 290 — Seven rolling origins for synthetic Consumer Load
+
+Chunk 290 is local, unpublished and pending AramArch9 review.
+
+The [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) reproduced [EXP-20261223-03](EXPERIMENT_LOG.md#exp-20261223-03) twice from 528 synthetic observations. Each of seven January 16–22 UTC origins used 168 freshly qualified training rows and 24 common hours. The 168 unique hours yielded pooled MAEs of 0.11979166666666667 MW for previous-week persistence and 0.06699541214803434 MW for lag-24h + lag-168h OLS. Both methods had complete coverage. The January 15 historical control stayed outside the aggregate.
+
+Independent rational verification covered all seven fits, 336 predictions and errors, 14 daily scores and both pooled scores. Both earlier runners reproduced their published bytes. Under [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load), these overlapping synthetic windows support an offline reproducibility check only. Production selection and validation on real loads remain open.
+
 ## Chunk 289 — Previous-week Consumer Load comparison
 
-Chunk 289 is local, unpublished and pending AramArch9 review.
+Chunk 289 was published as `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` with direct lightweight tag `chunk-289`, tree `95425666c88e6e060535fb3cbc8c5ce53abf4cbf`, sole parent `6728b46b10fce828db407f2c51fe1b7973ca8631` and subject `feat: compare weekly persistence with two-feature consumer load OLS`.
 
 For [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02), previous-week persistence and lag-24h + lag-168h OLS each covered all 24 hours of the previously examined synthetic day. Their common-cohort MAEs were 0.11979166666666667 MW and 0.08331764432242043 MW respectively. OLS used all 168 qualified training rows. Weekly persistence copied the exact weekly observation without training.
 

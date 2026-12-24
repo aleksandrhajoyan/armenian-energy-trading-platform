@@ -2604,7 +2604,7 @@ Ruff lint and format checks, strict mypy over src and all changed Python files, 
 
 ## Chunk 289 — Previous-week Consumer Load comparison
 
-Chunk 289 is local, unpublished and pending AramArch9 review.
+Chunk 289 was published as `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` with direct lightweight tag `chunk-289`, tree `95425666c88e6e060535fb3cbc8c5ce53abf4cbf`, sole parent `6728b46b10fce828db407f2c51fe1b7973ca8631` and subject `feat: compare weekly persistence with two-feature consumer load OLS`.
 
 The [case and score tests](tests/unit/ml/consumer_load/test_previous_week_persistence.py) cover exact elapsed UTC time, early dates, invalid records, real zero, extreme finite sums and overflow. The [experiment tests](tests/unit/ml/consumer_load/test_synthetic_weekly_experiment.py) remove the first daily input and retain 24 weekly cases while producing 23 OLS predictions and scoring exactly 23 common hours. Corrupting the weekly-only case must fail before either evaluator runs.
 
@@ -2615,3 +2615,13 @@ For [EXP-20261223-02](EXPERIMENT_LOG.md#exp-20261223-02), run the [weekly runner
 The locked checks passed 45 weekly persistence tests, 62 weekly experiment tests and 4 new architecture tests. The complete architecture suite passed 2,016 tests. Full pytest passed 7,133 tests with 39 opt-in integration skips and one existing Starlette deprecation warning.
 
 Ruff lint and format, strict mypy over `src` and all seven new Python paths, the seven earlier clean selections and the offline lock check passed. The expanded regulatory selection returned the same 52 diagnostics in four files on published Chunk 288 and this candidate, including paths, messages, codes and multiplicities. See [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load) for the scope.
+
+## Chunk 290 — Seven rolling origins for synthetic Consumer Load
+
+Chunk 290 is local, unpublished and pending AramArch9 review.
+
+The [rolling regressions](tests/unit/ml/consumer_load/test_synthetic_walk_forward.py) compare the v1 prefix with the original fixture and both generators. They check exact schedules and fit inputs, label and future-value isolation, strict fit and issue cutoffs, inclusive truth, weekly-only evidence, unequal daily denominators, signed predictions, unusable designs and date limits. A controlled overflow leaves seven finite daily scores per method and fails at pooled scoring. A successful comparison invokes each evaluator seven times daily and once for the pool.
+
+The published weekly boundary first failed at line 218 on the coordinator's actual protected import. The [boundary regressions](tests/architecture/test_consumer_load_synthetic_walk_forward_boundary.py) exercise the amended function directly. They permit the exact caller and five module-symbol pairs and reject other callers, modules, names, aliases, wildcards, relative imports, mixed lists and module imports. The original historical branch, dependency checks and call ownership assertions remain active.
+
+The [independent reference](tests/unit/ml/consumer_load/test_synthetic_walk_forward_reference.py) constructs exact rational observations, both fingerprint inputs, seven schedules, 1,344 qualification records and 1,176 training occurrences. Gaussian elimination on seven uncentered normal systems verifies all parameters and the resulting predictions, errors, MAEs and maxima. Require exact identities, timestamps, availability, membership, labels, copies, counts and bytes. Use absolute tolerance `1e-12` only for independent numerical comparisons. Two fresh guarded processes per runner must reproduce the [recorded bytes](EXPERIMENT_LOG.md#exp-20261223-03) with empty stderr and exit zero.

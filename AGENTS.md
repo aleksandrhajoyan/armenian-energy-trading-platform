@@ -310,9 +310,15 @@ The [standalone runner](scripts/run_synthetic_consumer_load_experiment.py) invok
 
 ## Chunk 289 — Previous-week Consumer Load comparison
 
-Chunk 289 is local, unpublished and pending AramArch9 review.
+Chunk 289 was published as `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` with direct lightweight tag `chunk-289`, tree `95425666c88e6e060535fb3cbc8c5ce53abf4cbf`, sole parent `6728b46b10fce828db407f2c51fe1b7973ca8631` and subject `feat: compare weekly persistence with two-feature consumer load OLS`.
 
-The Consumer Load Forecast Agent and its model port remain unchanged. Under [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load), the ML layer owns an offline [previous-week case](src/energy_trading/ml/consumer_load/previous_week_persistence_backtest.py), its [MAE evaluator](src/energy_trading/ml/consumer_load/previous_week_persistence_evaluation.py) and a [weekly experiment](src/energy_trading/ml/consumer_load/synthetic_weekly_experiment.py) with the existing lag-24h + lag-168h OLS candidate. Only the standalone [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) invokes this experiment outside tests. It adds no agent, inference adapter, runtime selection or workflow edge.
+The Consumer Load Forecast Agent and its model port remain unchanged. Under [ADR-278](DECISIONS.md#adr-278--independent-previous-week-persistence-and-aligned-two-feature-ols-evaluation-on-synthetic-consumer-load), the ML layer owns an offline [previous-week case](src/energy_trading/ml/consumer_load/previous_week_persistence_backtest.py), its [MAE evaluator](src/energy_trading/ml/consumer_load/previous_week_persistence_evaluation.py) and a [weekly experiment](src/energy_trading/ml/consumer_load/synthetic_weekly_experiment.py) with the existing lag-24h + lag-168h OLS candidate. Outside tests, the standalone [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) and the [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) invoke this experiment. It adds no agent, inference adapter, runtime selection or workflow edge.
+
+## Chunk 290 — Seven rolling origins for synthetic Consumer Load
+
+Chunk 290 is local, unpublished and pending AramArch9 review.
+
+Under [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load), the standalone [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) calls the ML [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py). The coordinator reuses the weekly experiment for seven fresh fits and delegates both pooled scores. It is the only additional caller of the weekly experiment outside tests. No agent reads these folds or supplies inputs to them. The Consumer Load Forecast Agent, DAM Price Forecast Agent and Chief Orchestrator Agent retain their existing responsibilities.
 
 ## Phase mapping (reference)
 

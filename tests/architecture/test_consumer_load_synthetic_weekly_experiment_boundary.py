@@ -214,5 +214,15 @@ def test_no_unapproved_production_imports_in_either_direction() -> None:
                         names.add(node.module.split(".")[-1])
                     if path in {PAIR, SCORE, EXPERIMENT, RUNNER}:
                         assert not names & historical, path
+                    elif path == ML / "synthetic_walk_forward.py" and names & protected:
+                        allowed = {
+                            PREFIX + EXPERIMENT.stem: {RUN, RESULT},
+                            PREFIX + PAIR.stem: {CASE},
+                            PREFIX + SCORE.stem: {MAE, "evaluate_previous_week_persistence_mae"},
+                        }
+                        assert isinstance(node, ast.ImportFrom) and node.level == 0, path
+                        assert node.module is not None and node.module in allowed, path
+                        symbols = allowed[node.module]
+                        assert all(a.asname is None and a.name in symbols for a in node.names), path
                     else:
                         assert not names & protected, path
