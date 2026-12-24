@@ -4351,7 +4351,7 @@ Chunk 290 was published as `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` with direc
 
 ## ADR-280 — Paired persistent level-shift stress experiment for synthetic Consumer Load
 
-Chunk 291 is local, unpublished and pending AramArch9 review.
+Chunk 291 was published as `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` with direct lightweight tag `chunk-291`, tree `c6860afa543db64b287d729b00fef8168709f6af`, sole parent `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` and subject `feat: measure synthetic consumer load response to a persistent level shift`.
 
 **Accepted.** Alex approved the design and restricted import amendment after AramArch9 review. Publication requires independent review. ADR-275 through ADR-279 continue to govern the underlying operations.
 
@@ -4364,3 +4364,17 @@ Chunk 291 is local, unpublished and pending AramArch9 review.
 **Pairing and failure.** Require complete chronological rosters and matching schedules. Within a scenario require exact agreement on truth. Across scenarios check each role against its own source, allowing the change only at affected keys. Reject missing or inconsistent artifacts, failed execution, invalid counts, exclusions and unsafe arithmetic without partial output, repair or fallback. Retain signed finite OLS predictions. Serialize a single strict JSON document before writing. Report signed errors, absolute errors, forecast movement and stress-minus-control MAE differences. The [independent reference](tests/unit/ml/consumer_load/test_synthetic_level_shift_reference.py) owns additional phase means, signed means and maxima.
 
 **Limits.** The overlapping windows on one deterministic series show initial response only. Both scenarios retain the January 22 generator transition. The pairing does not isolate its interaction with the shift. No shifted weekly evaluation input occurs before January 26. The study establishes no steady-state response, production selection, Armenian market validity, operational readiness or profitability.
+
+## ADR-281 — Shifted weekly lag arrival in synthetic Consumer Load
+
+Chunk 292 is local, unpublished and pending AramArch9 review.
+
+**Accepted scope.** Alex approved this isolated experiment and one limited path amendment following AramArch9 review. ADR-275 through ADR-280 continue to govern the existing operations. Publication requires separate acceptance.
+
+**Question.** When does the weekly copy first respond to the persistent January 19 increase? Does OLS movement exceed that increase, and does its stress prediction exceed actual consumption? Examine both conditions hourly before weekly arrival, on January 26 and on January 27–28 as shifted weekly inputs enter training. Keep outcomes open and make no ranking or tuning decision.
+
+**Decision.** Extend the same deterministic generator and its derived history to January 28. Verify the two v1 prefixes, both Chunk 291 prefixes and both full histories independently before invoking ML. The [weekly lag arrival runner](scripts/run_synthetic_consumer_load_weekly_lag_arrival.py) alone gains the same restricted access as the Chunk 291 runner under the [walk-forward boundary](tests/architecture/test_consumer_load_synthetic_walk_forward_boundary.py). Preserve absolute unaliased imports of only the published walk-forward operation and its result. Keep historical scripts, weekly internals, scoring and agent boundaries isolated. Call the [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) twice, starting January 22, and use seven fresh rolling origins per scenario under ADR-279.
+
+**Evidence.** Preserve the complete [paired report](DATA_CONTRACTS.md#chunk-292--shifted-weekly-lag-arrival-in-synthetic-consumer-load), including each source's availability, common positions, shifted counts and delegated daily and pooled MAEs. Require the first paired fold and both observed splits to reproduce the prior final day exactly. Treat that day as a reproducibility check and count it once across experiments. Reject malformed or incomplete evidence and non-finite arithmetic without partial output. Check the paired error identity and classify movement and signed error separately before rounding. The [independent reference](tests/unit/ml/consumer_load/test_synthetic_weekly_lag_arrival_reference.py) owns additional period calculations.
+
+**Limits.** Both scenarios share the January 22 generator transition. January 29 is the exclusive evaluation end, before the next transition can supply a target. The last training window includes only 48 of 168 shifted weekly inputs. Consecutive fits share 144 targets. Daily changes cannot establish a causal effect or steady state. No production selection, market inference or commercial authority follows.

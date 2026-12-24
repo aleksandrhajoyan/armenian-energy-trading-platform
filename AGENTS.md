@@ -322,9 +322,15 @@ Under [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consum
 
 ## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
 
-Chunk 291 is local, unpublished and pending AramArch9 review.
+Chunk 291 was published as `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` with direct lightweight tag `chunk-291`, tree `c6860afa543db64b287d729b00fef8168709f6af`, sole parent `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` and subject `feat: measure synthetic consumer load response to a persistent level shift`.
 
 The standalone [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) invokes the existing [walk-forward operation](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) once per synthetic scenario under [ADR-280](DECISIONS.md#adr-280--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load). The Consumer Load Forecast Agent, DAM Price Forecast Agent and Chief Orchestrator Agent receive no experiment artifacts. Their responsibilities, runtime dependencies and demonstration behavior remain unchanged.
+
+## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
+
+Chunk 292 is local, unpublished and pending AramArch9 review.
+
+Under [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-consumer-load), the standalone [weekly lag arrival runner](scripts/run_synthetic_consumer_load_weekly_lag_arrival.py) compares the two historical methods on synthetic inputs. The Consumer Load Forecast Agent, DAM Price Forecast Agent and Chief Orchestrator Agent receive no results or parameters. Their ports, model selection and demonstration behavior remain unchanged.
 
 ## Phase mapping (reference)
 

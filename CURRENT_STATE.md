@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
+
+Chunk 292 is local, unpublished and pending AramArch9 review.
+
+The [weekly lag arrival runner](scripts/run_synthetic_consumer_load_weekly_lag_arrival.py) completed [EXP-20261224-02](EXPERIMENT_LOG.md#exp-20261224-02) on January 22–28 UTC. The first paired fold and both observed splits exactly reproduced January 22 from the published Chunk 291 experiment. The weekly copy first moved by +0.5 MW on January 26. On that day OLS moved by +1.008205 MW on average and overpredicted stress load in all 24 hours. Mean movement was +0.725369 and +0.616254 MW on January 27 and 28. Both conditions, movement above the imposed increase and overprediction, held in all 48 hours.
+
+Under [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-consumer-load), the new window contributes 144 additional hours. All four previous reports reproduced their recorded bytes. The final fit used 48 shifted weekly inputs among 168 training rows. The evidence is limited to this synthetic transition. Long-term response and validation on real loads remain open.
+
 ## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
 
-Chunk 291 is local, unpublished and pending AramArch9 review.
+Chunk 291 was published as `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` with direct lightweight tag `chunk-291`, tree `c6860afa543db64b287d729b00fef8168709f6af`, sole parent `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` and subject `feat: measure synthetic consumer load response to a persistent level shift`.
 
 The [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) reproduced [EXP-20261224-01](EXPERIMENT_LOG.md#exp-20261224-01) twice with identical output. A 0.5 MW increase began January 19. Both methods issued unchanged forecasts for that day. Mean OLS forecast movement relative to control was +0.098919 MW on January 20, +0.261754 on January 21 and +0.318112 on January 22. The weekly copy remained unchanged because all weekly inputs predate the increase.
 

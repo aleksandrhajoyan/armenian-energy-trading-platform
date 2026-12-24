@@ -203,7 +203,11 @@ def test_runner_and_reverse_isolation() -> None:
                     ):
                         assert all(a.name in {RUN, RESULT} and a.asname is None for a in node.names)
                     elif (
-                        path == SCRIPTS / "run_synthetic_consumer_load_level_shift.py"
+                        path
+                        in {
+                            SCRIPTS / "run_synthetic_consumer_load_level_shift.py",
+                            SCRIPTS / "run_synthetic_consumer_load_weekly_lag_arrival.py",
+                        }
                         and names & protected
                     ):
                         assert isinstance(node, ast.ImportFrom) and node.level == 0, path

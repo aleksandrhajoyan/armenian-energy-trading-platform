@@ -504,6 +504,12 @@ The bounded offline comparison in [EXP-20261223-03](EXPERIMENT_LOG.md#exp-202612
 
 ## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
 
-Chunk 291 is local, unpublished and pending AramArch9 review.
+Chunk 291 was published as `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` with direct lightweight tag `chunk-291`, tree `c6860afa543db64b287d729b00fef8168709f6af`, sole parent `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` and subject `feat: measure synthetic consumer load response to a persistent level shift`.
 
 Phase 6 measured the initial response to a persistent synthetic increase in [EXP-20261224-01](EXPERIMENT_LOG.md#exp-20261224-01) under [ADR-280](DECISIONS.md#adr-280--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load). Three evaluation days had shifted daily inputs. The first shifted weekly evaluation input would occur on January 26, beyond the fixed horizon. Longer-term response, real-data evaluation and production selection remain open. This comparison changes no demonstration or commercial workflow.
+
+## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
+
+Chunk 292 is local, unpublished and pending AramArch9 review.
+
+Phase 6 followed the existing synthetic increase through the first shifted weekly evaluation inputs on January 26 and their first entry into training on January 27. The 168-hour window in [EXP-20261224-02](EXPERIMENT_LOG.md#exp-20261224-02) includes one historical day and 144 new hours. The final training window still contains 120 unchanged weekly inputs. Under [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-consumer-load), steady-state response, real-load validation and model selection remain open. Demonstrations and commercial workflows are unchanged.

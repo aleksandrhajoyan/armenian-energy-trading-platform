@@ -1174,7 +1174,7 @@ The report counts `intended`, `eligible_inputs`, `eligible_truth`, `scoreable`, 
 
 ## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
 
-Chunk 291 is local, unpublished and pending AramArch9 review.
+Chunk 291 was published as `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` with direct lightweight tag `chunk-291`, tree `c6860afa543db64b287d729b00fef8168709f6af`, sole parent `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` and subject `feat: measure synthetic consumer load response to a persistent level shift`.
 
 The [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) uses `synthetic-consumer-load-hourly` for `synthetic-load`. Both scenarios retain 528 instantaneous MW measurements, the [v2 generation rule](#chunk-290--seven-rolling-origins-for-synthetic-consumer-load), UTC keys and five-minute finality. Each 360-row prefix independently reproduces the 35,281-byte v1 array. The `persistent_level_shift` scenario has `parent_version` equal to `v2`. Only indices 432–527 change, each by exactly +0.5 MW from January 19 at 00:00 through January 22 at 23:00 UTC inclusive.
 
@@ -1186,3 +1186,22 @@ The [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) use
 The strict JSON includes `experiment_id`, `synthetic_only`, `consumer_id`, `datasets`, `intervention`, `policy`, `folds`, `aggregate`, `coverage` and `limitations`. Each fold has one schedule, shifted source counts and both complete scenario projections. Each projection retains 168 training rows and 24 evaluation rows with issue, lags, actuals, availability and membership, plus the fitted parameters, coverage, exclusions and original daily scores. `paired` carries target timestamps and per-method forecast movement. Evaluation rows carry both predictions and signed and absolute errors. The aggregate retains the two original pooled scores per scenario. All comparisons preserve target positions.
 
 Signed error is prediction minus actual in MW. Positive values indicate overprediction and negative values indicate underprediction. Movement and MAE change subtract control from stress for the same method. Positive MAE change means increased absolute error. The six coverage fields above apply to each method and scenario. The disjoint phases `pre_intervention`, `onset` and `subsequent` contain 72, 24 and 72 hours. `intervention` combines the last two once for 96 hours. `overall` covers 168. Every count must equal its intended denominator and exclusions must be empty. See [EXP-20261224-01](EXPERIMENT_LOG.md#exp-20261224-01).
+
+## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
+
+Chunk 292 is local, unpublished and pending AramArch9 review.
+
+The [weekly lag arrival runner](scripts/run_synthetic_consumer_load_weekly_lag_arrival.py) extends the [published generator](#chunk-290--seven-rolling-origins-for-synthetic-consumer-load) through day index 27. Each scenario contains 672 hourly instantaneous MW values for `synthetic-load` from January 1 at 00:00 through January 28 at 23:00 UTC in 2026. Finality remains five minutes after each observation. Control `v3` extends `v2`. Stress `v3-level-shift-0p5mw-20260119` derives from v3 and increases only indices 432–671 by 0.5 MW. Each dataset retains its parent, its 360-row `prefix` and the corresponding `prefix_528`. Independently serialize each complete array using the [v1 encoding](#chunk-288--synthetic-consumer-load-experiment).
+
+| Array | Bytes | SHA-256 |
+| --- | ---: | ---: |
+| v1-control | 35,281 | `207d77d999a5f0a3b6108b4a5eca73e479f7e3ee69abe966c39e7c50fa2b188c` |
+| v1-stress | 35,281 | `207d77d999a5f0a3b6108b4a5eca73e479f7e3ee69abe966c39e7c50fa2b188c` |
+| v2-control | 51,745 | `bef44b6cf93769a8749f15135b2f5a016965f29f49f9528d495e7626f7b05f2a` |
+| v2-stress | 51,745 | `e43c54b9b384557107b820d65605db7a2ef22b6c6202036887e2efbb71870083` |
+| v3-control | 65,857 | `13e09d8829bd6dc80691059f670e746c5c8b978d95a85051d2a3c5b95fe0d4f2` |
+| v3-stress | 65,857 | `e857a57243b7fad2f4afe986b5736433d36bb70ae6bde94020fcf4bb557d41dc` |
+
+The [Chunk 291 fold schema](#chunk-291--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load) is unchanged. Seven ordered days start at January 22 midnight. Each fold has 168 training and 24 paired evaluation targets per scenario. Each scenario and method requires six complete coverage counts with empty exclusions. Overall includes 168 unique targets. The disjoint periods `before_weekly_arrival`, `first_weekly_arrival` and `weekly_in_training` cover 96, 24 and 48 hours. January 22 stays in this aggregate and counts once in any cross-experiment union.
+
+In MW, signed error e equals prediction minus actual. Movement m equals stress prediction minus control prediction. On this window e_stress − e_control equals m − 0.5. Report m > 0.5, e_stress > 0 and their intersection as separate hourly counts in the independent evidence. A tie at either threshold is excluded from that comparison. Absolute error equals |e|. A positive stress-minus-control MAE change indicates larger absolute error on average. See [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-consumer-load) and [EXP-20261224-02](EXPERIMENT_LOG.md#exp-20261224-02).
