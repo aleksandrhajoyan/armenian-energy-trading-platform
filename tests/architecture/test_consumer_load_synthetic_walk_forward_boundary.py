@@ -202,5 +202,12 @@ def test_runner_and_reverse_isolation() -> None:
                         and node.module == PREFIX + COORDINATOR.stem
                     ):
                         assert all(a.name in {RUN, RESULT} and a.asname is None for a in node.names)
+                    elif (
+                        path == SCRIPTS / "run_synthetic_consumer_load_level_shift.py"
+                        and names & protected
+                    ):
+                        assert isinstance(node, ast.ImportFrom) and node.level == 0, path
+                        assert node.module == PREFIX + COORDINATOR.stem, path
+                        assert all(a.name in {RUN, RESULT} and a.asname is None for a in node.names)
                     else:
                         assert not names & protected, path

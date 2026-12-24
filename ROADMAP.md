@@ -498,6 +498,12 @@ The bounded [weekly experiment](src/energy_trading/ml/consumer_load/synthetic_we
 
 ## Chunk 290 — Seven rolling origins for synthetic Consumer Load
 
-Chunk 290 is local, unpublished and pending AramArch9 review.
+Chunk 290 was published as `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` with direct lightweight tag `chunk-290`, tree `060a764f9010e82cb94824136bebbbaf4501d9d4`, sole parent `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` and subject `feat: evaluate synthetic consumer load over seven rolling origins`.
 
 The bounded offline comparison in [EXP-20261223-03](EXPERIMENT_LOG.md#exp-20261223-03) extends the series to January 22, preserves its v1 prefix and reuses the weekly experiment across seven daily origins. Independent checks cover qualification, sliding training windows, predictions and pooled common-hour MAE. See [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load). The training windows overlap and the generator imposes a synthetic weekly pattern. Evaluation on real observations, operational readiness and model selection remain open. No production or commercial decision follows.
+
+## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
+
+Chunk 291 is local, unpublished and pending AramArch9 review.
+
+Phase 6 measured the initial response to a persistent synthetic increase in [EXP-20261224-01](EXPERIMENT_LOG.md#exp-20261224-01) under [ADR-280](DECISIONS.md#adr-280--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load). Three evaluation days had shifted daily inputs. The first shifted weekly evaluation input would occur on January 26, beyond the fixed horizon. Longer-term response, real-data evaluation and production selection remain open. This comparison changes no demonstration or commercial workflow.

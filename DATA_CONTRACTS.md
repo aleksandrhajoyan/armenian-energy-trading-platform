@@ -1159,7 +1159,7 @@ The [weekly runner](scripts/run_synthetic_consumer_load_weekly_experiment.py) re
 
 ## Chunk 290 — Seven rolling origins for synthetic Consumer Load
 
-Chunk 290 is local, unpublished and pending AramArch9 review.
+Chunk 290 was published as `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` with direct lightweight tag `chunk-290`, tree `060a764f9010e82cb94824136bebbbaf4501d9d4`, sole parent `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` and subject `feat: evaluate synthetic consumer load over seven rolling origins`.
 
 The [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) extends `synthetic-consumer-load-hourly` to `v2` for `synthetic-load`. It generates 528 consecutive hourly instantaneous MW values from January 1 through January 22, 2026 UTC. For zero-based day `d` from 0 through 21 and hour `h` from 0 through 23, use `2.0 + (12 - abs(12 - h)) / 8 + (d % 7) / 8 + (d // 7) * (h % 5) / 16`. Availability is five minutes after observation. Preserve the v1 compact chronological ASCII JSON encoding, explicit UTC `isoformat()` and finite `value_mw.hex()`. Omit BOM and trailing newline. Before invoking ML, serialize the first 360 observations as a complete array and check both arrays independently.
 
@@ -1171,3 +1171,18 @@ The [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) e
 The keyword-only [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) takes `consumer_id`, `observations` and `first_evaluation_start`. Its frozen, slotted `SyntheticConsumerLoadWalkForwardResult` contains exactly `consumer_id`, seven ordered `folds` of type `SyntheticConsumerLoadWeeklyExperimentResult`, `weekly_pooled_mae` and `ols_pooled_mae`. Each fold retains 192 evidence records, the fit and training count, independent weekly cases and OLS predictions, common timestamps, daily scores and denominators.
 
 The report counts `intended`, `eligible_inputs`, `eligible_truth`, `scoreable`, `produced` and `common` separately per method, daily and overall. Weekly inputs need only the 168-hour lag. OLS needs both lags. Each scored artifact also needs truth. Count excluded targets once per partition and each reason separately. Repeated training hours count once per fold. Evaluation times are unique across folds. The operation permits incomplete coverage under [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load) if every fold remains usable. The fixed runner requires complete coverage and zero exclusions. It serializes the full strict JSON document before writing successful output.
+
+## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
+
+Chunk 291 is local, unpublished and pending AramArch9 review.
+
+The [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) uses `synthetic-consumer-load-hourly` for `synthetic-load`. Both scenarios retain 528 instantaneous MW measurements, the [v2 generation rule](#chunk-290--seven-rolling-origins-for-synthetic-consumer-load), UTC keys and five-minute finality. Each 360-row prefix independently reproduces the 35,281-byte v1 array. The `persistent_level_shift` scenario has `parent_version` equal to `v2`. Only indices 432–527 change, each by exactly +0.5 MW from January 19 at 00:00 through January 22 at 23:00 UTC inclusive.
+
+| Scenario | Version | Compact bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `control` | `v2` | 51,745 | `bef44b6cf93769a8749f15135b2f5a016965f29f49f9528d495e7626f7b05f2a` |
+| `persistent_level_shift` | `v2-level-shift-0p5mw-20260119` | 51,745 | `e43c54b9b384557107b820d65605db7a2ef22b6c6202036887e2efbb71870083` |
+
+The strict JSON includes `experiment_id`, `synthetic_only`, `consumer_id`, `datasets`, `intervention`, `policy`, `folds`, `aggregate`, `coverage` and `limitations`. Each fold has one schedule, shifted source counts and both complete scenario projections. Each projection retains 168 training rows and 24 evaluation rows with issue, lags, actuals, availability and membership, plus the fitted parameters, coverage, exclusions and original daily scores. `paired` carries target timestamps and per-method forecast movement. Evaluation rows carry both predictions and signed and absolute errors. The aggregate retains the two original pooled scores per scenario. All comparisons preserve target positions.
+
+Signed error is prediction minus actual in MW. Positive values indicate overprediction and negative values indicate underprediction. Movement and MAE change subtract control from stress for the same method. Positive MAE change means increased absolute error. The six coverage fields above apply to each method and scenario. The disjoint phases `pre_intervention`, `onset` and `subsequent` contain 72, 24 and 72 hours. `intervention` combines the last two once for 96 hours. `overall` covers 168. Every count must equal its intended denominator and exclusions must be empty. See [EXP-20261224-01](EXPERIMENT_LOG.md#exp-20261224-01).

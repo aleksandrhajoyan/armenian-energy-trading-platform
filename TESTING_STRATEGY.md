@@ -2618,10 +2618,22 @@ Ruff lint and format, strict mypy over `src` and all seven new Python paths, the
 
 ## Chunk 290 — Seven rolling origins for synthetic Consumer Load
 
-Chunk 290 is local, unpublished and pending AramArch9 review.
+Chunk 290 was published as `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` with direct lightweight tag `chunk-290`, tree `060a764f9010e82cb94824136bebbbaf4501d9d4`, sole parent `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` and subject `feat: evaluate synthetic consumer load over seven rolling origins`.
 
 The [rolling regressions](tests/unit/ml/consumer_load/test_synthetic_walk_forward.py) compare the v1 prefix with the original fixture and both generators. They check exact schedules and fit inputs, label and future-value isolation, strict fit and issue cutoffs, inclusive truth, weekly-only evidence, unequal daily denominators, signed predictions, unusable designs and date limits. A controlled overflow leaves seven finite daily scores per method and fails at pooled scoring. A successful comparison invokes each evaluator seven times daily and once for the pool.
 
 The published weekly boundary first failed at line 218 on the coordinator's actual protected import. The [boundary regressions](tests/architecture/test_consumer_load_synthetic_walk_forward_boundary.py) exercise the amended function directly. They permit the exact caller and five module-symbol pairs and reject other callers, modules, names, aliases, wildcards, relative imports, mixed lists and module imports. The original historical branch, dependency checks and call ownership assertions remain active.
 
 The [independent reference](tests/unit/ml/consumer_load/test_synthetic_walk_forward_reference.py) constructs exact rational observations, both fingerprint inputs, seven schedules, 1,344 qualification records and 1,176 training occurrences. Gaussian elimination on seven uncentered normal systems verifies all parameters and the resulting predictions, errors, MAEs and maxima. Require exact identities, timestamps, availability, membership, labels, copies, counts and bytes. Use absolute tolerance `1e-12` only for independent numerical comparisons. Two fresh guarded processes per runner must reproduce the [recorded bytes](EXPERIMENT_LOG.md#exp-20261223-03) with empty stderr and exit zero.
+
+## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
+
+Chunk 291 is local, unpublished and pending AramArch9 review.
+
+Under [ADR-280](DECISIONS.md#adr-280--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load), run the [scenario tests](tests/unit/ml/consumer_load/test_synthetic_level_shift.py), [independent reference](tests/unit/ml/consumer_load/test_synthetic_level_shift_reference.py) and [permission tests](tests/architecture/test_consumer_load_synthetic_level_shift_boundary.py) in the guarded locked environment. Before the approved amendment, the real import failed the published [walk-forward boundary](tests/architecture/test_consumer_load_synthetic_walk_forward_boundary.py) at line 206. Three positive permission cases and the complete scan failed, while the other 33 initial cases passed. Verify the unchanged historical runner and weekly rules, the two explicit calls, exact import permissions and reverse isolation.
+
+Require 432 identical observations and 96 exact increases, all four fingerprint gates before invocation, complete schedules and source roles, strict chronological pairing and zero exclusions. Verify onset label isolation, January 20 and 21 propagation, unchanged weekly predictions and the shared January 22 transition. Exercise malformed cases, unsafe differences, failed delegation and serialization without partial stdout.
+
+Use exact integer-scaled observations and rational elimination of fourteen full-rank uncentered normal systems. Verify 2,688 evidence records, 2,352 training occurrences, 42 parameters and 672 predictions and errors. Compare identities, ordered membership, labels, copies and historical control evidence exactly. Reserve absolute tolerance `1e-12` for independent numerical comparisons. Observe fourteen daily and two pooled calls per evaluator and check the identity and order of each artifact.
+
+Capture all four runners twice in fresh guarded processes. Require empty stderr, zero exit, strict JSON, identical raw bytes and the historical identities in [EXP-20261224-01](EXPERIMENT_LOG.md#exp-20261224-01). Preserve the expanded regulatory baseline of 52 diagnostics in four files by normalized path, code, message and multiplicity. Restore and verify all process settings and encodings in PowerShell `finally` blocks.

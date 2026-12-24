@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
+
+Chunk 291 is local, unpublished and pending AramArch9 review.
+
+The [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) reproduced [EXP-20261224-01](EXPERIMENT_LOG.md#exp-20261224-01) twice with identical output. A 0.5 MW increase began January 19. Both methods issued unchanged forecasts for that day. Mean OLS forecast movement relative to control was +0.098919 MW on January 20, +0.261754 on January 21 and +0.318112 on January 22. The weekly copy remained unchanged because all weekly inputs predate the increase.
+
+Both scenarios covered 168 paired hours. All three earlier reports reproduced their published bytes. The [independent reference](tests/unit/ml/consumer_load/test_synthetic_level_shift_reference.py) verified all fourteen designs and the paired numerical evidence. Under [ADR-280](DECISIONS.md#adr-280--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load), these measurements describe the first four affected days of one synthetic series. Weekly response, steady-state behavior and real-load validation remain open.
+
 ## Chunk 290 — Seven rolling origins for synthetic Consumer Load
 
-Chunk 290 is local, unpublished and pending AramArch9 review.
+Chunk 290 was published as `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` with direct lightweight tag `chunk-290`, tree `060a764f9010e82cb94824136bebbbaf4501d9d4`, sole parent `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` and subject `feat: evaluate synthetic consumer load over seven rolling origins`.
 
 The [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) reproduced [EXP-20261223-03](EXPERIMENT_LOG.md#exp-20261223-03) twice from 528 synthetic observations. Each of seven January 16–22 UTC origins used 168 freshly qualified training rows and 24 common hours. The 168 unique hours yielded pooled MAEs of 0.11979166666666667 MW for previous-week persistence and 0.06699541214803434 MW for lag-24h + lag-168h OLS. Both methods had complete coverage. The January 15 historical control stayed outside the aggregate.
 

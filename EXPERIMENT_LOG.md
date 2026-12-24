@@ -2,7 +2,7 @@
 
 Engineering notebook for ML and related empirical work.
 
-**Status.** Three synthetic engineering experiments have been verified across two versions of the same series. No trained weights have been stored.
+**Status.** Four synthetic engineering experiments have been verified across v1, v2 and one derived stress history. No trained weights have been stored.
 
 Use a new heading per run. Copy the template below.
 
@@ -296,3 +296,139 @@ Each runner exited zero with empty stderr in two independent guarded processes. 
 | 290 | 784,175 | `2c90473c7ae3b3250badbb3f41eef9a34b362b58e8b9006e43cb22f1d0b76054` |
 
 Windows 11 AMD64, CPython 3.12.14, Pydantic 2.13.5 and uv 0.12.5. The working `uv.lock` SHA-256 was `2d7c97d1f18cd9130cfeea60919e452a865c7cf802b01f33f83a90eeff9b2440`. The external `Aram-Chunk290-review.zip` contains the execution pairs, observed training and prediction artifacts, reference calculations and standalone `Aram-Chunk290-experiment-results.json`. No generated report or weights are stored in the checkout.
+
+### Publication reconciliation for EXP-20261223-03
+
+Chunk 290 was published as `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` with direct lightweight tag `chunk-290`, tree `060a764f9010e82cb94824136bebbbaf4501d9d4`, sole parent `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` and subject `feat: evaluate synthetic consumer load over seven rolling origins`. The original local status and source description above preserve the circumstances of the December 23 execution. On December 24 both fresh executions of the published runner reproduced 784,175 bytes with SHA-256 `2c90473c7ae3b3250badbb3f41eef9a34b362b58e8b9006e43cb22f1d0b76054`.
+
+## EXP-20261224-01
+
+Chunk 291 is local, unpublished and pending AramArch9 review.
+
+### Date
+2026-12-24
+
+### Experiment ID
+EXP-20261224-01
+
+### Objective
+Measure the initial response of each existing method to a persistent 0.5 MW increase. Pair every hour with the same underlying unmodified observation series under [ADR-280](DECISIONS.md#adr-280--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load). No outcome direction or ranking is required.
+
+### Dataset / version
+The [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) independently constructs `synthetic-consumer-load-hourly` for `synthetic-load`. Both histories contain 528 hourly instantaneous MW observations from January 1 through January 22, 2026 UTC. Values become final five minutes after observation. The stress history derives from v2. It preserves the first 432 observations and changes only indices 432–527, from January 19 at 00:00 through January 22 at 23:00 inclusive. See the [paired report contract](DATA_CONTRACTS.md#chunk-291--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load).
+
+| Fingerprint input | Observations | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| Both v1 prefixes, separately encoded | 360 | 35,281 | `207d77d999a5f0a3b6108b4a5eca73e479f7e3ee69abe966c39e7c50fa2b188c` |
+| Control v2 | 528 | 51,745 | `bef44b6cf93769a8749f15135b2f5a016965f29f49f9528d495e7626f7b05f2a` |
+| Stress v2-level-shift-0p5mw-20260119 | 528 | 51,745 | `e43c54b9b384557107b820d65605db7a2ef22b6c6202036887e2efbb71870083` |
+
+### Features
+Weekly persistence uses the exact 168-hour lag. OLS uses the exact 24-hour and 168-hour lags. Every input must be available strictly before its target day's issue. Training labels and inputs must also precede fitting.
+
+### Model
+The weekly baseline copies its source. Each scenario independently fits a two-feature ordinary least squares regression with a signed intercept at each origin. Both use the published operations. The table displays nine decimal places. The JSON preserves the original binary64 values.
+
+| Jan | Control intercept MW | Control 24h | Control 168h | Stress intercept MW | Stress 24h | Stress 168h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 0.014363907 | 0.094283660 | 0.936188460 | 0.014363907 | 0.094283660 | 0.936188460 |
+| 17 | -0.004409857 | 0.096601245 | 0.939573008 | -0.004409857 | 0.096601245 | 0.939573008 |
+| 18 | -0.022138673 | 0.098894571 | 0.942592176 | -0.022138673 | 0.098894571 | 0.942592176 |
+| 19 | -0.037938843 | 0.101052339 | 0.945090388 | -0.037938843 | 0.101052339 | 0.945090388 |
+| 20 | -0.051105097 | 0.102975593 | 0.946960588 | -0.086370280 | 0.015663460 | 1.070297165 |
+| 21 | -0.061211442 | 0.104592299 | 0.948158840 | -0.300754136 | 0.199818959 | 0.963956034 |
+| 22 | -0.068143582 | 0.105864923 | 0.948704124 | -0.469142129 | 0.216456730 | 1.014704999 |
+
+### Hyperparameters
+Fixed lags and intercept with a 168-hour training window, 24-hour stride and 24-hour evaluation. No tuning, imputation, rescaling or regularization.
+
+### Train / validation strategy
+Use the same seven [January 16–22 schedules](#exp-20261223-03). For each evaluation midnight T, context starts 336 hours earlier and training covers [T − 168h, T). Fit at 23:20 and issue at 23:30 UTC the prior day. Evaluate [T, T + 24h) with inclusive truth cutoff at T + 24h. January 15 is historical input only. Each fold requalifies its own original history.
+
+| January | Shifted training labels | Shifted training daily inputs | Shifted evaluation daily inputs | Shifted evaluation labels |
+| --- | ---: | ---: | ---: | ---: |
+| 16–18 each | 0 | 0 | 0 | 0 |
+| 19 | 0 | 0 | 0 | 24 |
+| 20 | 24 | 0 | 24 | 24 |
+| 21 | 48 | 24 | 24 | 24 |
+| 22 | 72 | 48 | 24 | 24 |
+
+All weekly inputs remained unchanged. The last January 19 observation was available at 23:05 UTC, before the next fit. The paired evaluation has 168 distinct timestamps. Both methods in both scenarios had complete intended, eligible input, eligible truth, scoreable, produced and common counts. There were 24 hours per day and zero exclusions. The 72 pre-intervention, 24 onset and 72 subsequent hours partition the comparison. The intervention includes onset and subsequent hours once.
+
+### Metrics
+All errors and movements are in MW. Signed error equals prediction minus actual. Negative values indicate underprediction. Movement equals stress prediction minus control prediction. Δ MAE subtracts control MAE from stress MAE, so positive values indicate greater absolute error. Each maximum is the largest absolute error. Daily and pooled MAEs come from the published evaluators. The independent reference computes the remaining period statistics from hourly evidence. Rows for overlapping periods summarize the same hours.
+
+#### Previous-week persistence
+
+| January UTC | Hours | Control MAE | Stress MAE | Δ MAE | Mean movement | Control signed mean | Stress signed mean | Control max | Stress max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 24 | 0.119791667 | 0.119791667 | 0.000000000 | 0.000000000 | -0.119791667 | -0.119791667 | 0.250000000 | 0.250000000 |
+| 17 | 24 | 0.119791667 | 0.119791667 | 0.000000000 | 0.000000000 | -0.119791667 | -0.119791667 | 0.250000000 | 0.250000000 |
+| 18 | 24 | 0.119791667 | 0.119791667 | 0.000000000 | 0.000000000 | -0.119791667 | -0.119791667 | 0.250000000 | 0.250000000 |
+| 19 | 24 | 0.119791667 | 0.619791667 | 0.500000000 | 0.000000000 | -0.119791667 | -0.619791667 | 0.250000000 | 0.750000000 |
+| 20 | 24 | 0.119791667 | 0.619791667 | 0.500000000 | 0.000000000 | -0.119791667 | -0.619791667 | 0.250000000 | 0.750000000 |
+| 21 | 24 | 0.119791667 | 0.619791667 | 0.500000000 | 0.000000000 | -0.119791667 | -0.619791667 | 0.250000000 | 0.750000000 |
+| 22 | 24 | 0.119791667 | 0.619791667 | 0.500000000 | 0.000000000 | -0.119791667 | -0.619791667 | 0.250000000 | 0.750000000 |
+| Jan 16–18 | 72 | 0.119791667 | 0.119791667 | 0.000000000 | 0.000000000 | -0.119791667 | -0.119791667 | 0.250000000 | 0.250000000 |
+| Jan 19 onset | 24 | 0.119791667 | 0.619791667 | 0.500000000 | 0.000000000 | -0.119791667 | -0.619791667 | 0.250000000 | 0.750000000 |
+| Jan 20–22 | 72 | 0.119791667 | 0.619791667 | 0.500000000 | 0.000000000 | -0.119791667 | -0.619791667 | 0.250000000 | 0.750000000 |
+| Jan 19–22 | 96 | 0.119791667 | 0.619791667 | 0.500000000 | 0.000000000 | -0.119791667 | -0.619791667 | 0.250000000 | 0.750000000 |
+| Jan 16–22 | 168 | 0.119791667 | 0.405505952 | 0.285714286 | 0.000000000 | -0.119791667 | -0.405505952 | 0.250000000 | 0.750000000 |
+
+#### Lag-24h + lag-168h OLS
+
+| January UTC | Hours | Control MAE | Stress MAE | Δ MAE | Mean movement | Control signed mean | Stress signed mean | Control max | Stress max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 24 | 0.066373789 | 0.066373789 | 0.000000000 | 0.000000000 | -0.014661169 | -0.014661169 | 0.136243290 | 0.136243290 |
+| 17 | 24 | 0.065729342 | 0.065729342 | 0.000000000 | 0.000000000 | -0.011848524 | -0.011848524 | 0.133811944 | 0.133811944 |
+| 18 | 24 | 0.065002552 | 0.065002552 | 0.000000000 | 0.000000000 | -0.007829563 | -0.007829563 | 0.130130765 | 0.130130765 |
+| 19 | 24 | 0.064226248 | 0.502765449 | 0.438539200 | 0.000000000 | -0.002765449 | -0.502765449 | 0.125343439 | 0.625343439 |
+| 20 | 24 | 0.064256987 | 0.397997320 | 0.333740332 | 0.098919228 | 0.003083452 | -0.397997320 | 0.129525653 | 0.536463507 |
+| 21 | 24 | 0.064608783 | 0.228845690 | 0.164236907 | 0.261754037 | 0.009400273 | -0.228845690 | 0.136719076 | 0.374295053 |
+| 22 | 24 | 0.078770184 | 0.141268438 | 0.062498254 | 0.318112212 | 0.054602158 | -0.127285631 | 0.188604514 | 0.308166894 |
+| Jan 16–18 | 72 | 0.065701894 | 0.065701894 | 0.000000000 | 0.000000000 | -0.011446418 | -0.011446418 | 0.136243290 | 0.136243290 |
+| Jan 19 onset | 24 | 0.064226248 | 0.502765449 | 0.438539200 | 0.000000000 | -0.002765449 | -0.502765449 | 0.125343439 | 0.625343439 |
+| Jan 20–22 | 72 | 0.069211985 | 0.256037149 | 0.186825165 | 0.226261826 | 0.022361961 | -0.251376213 | 0.188604514 | 0.536463507 |
+| Jan 19–22 | 96 | 0.067965551 | 0.317719224 | 0.249753673 | 0.169696369 | 0.016080109 | -0.314223522 | 0.188604514 | 0.625343439 |
+| Jan 16–22 | 168 | 0.066995412 | 0.209711797 | 0.142716385 | 0.096969354 | 0.004283026 | -0.184461906 | 0.188604514 | 0.625343439 |
+
+### Result
+The January 16–18 evidence matched exactly. Both forecasts were unchanged on January 19 because the increase began after issue. OLS mean forecast movement reached +0.098919 MW on January 20, +0.261754 MW on January 21 and +0.318112 MW on January 22. Across those 72 hours OLS underpredicted by 0.251376 MW on average under stress. The weekly copy never changed. Its mean signed error over the 96 affected hours was −0.619792 MW under stress.
+
+The two walk-forward calls produced fourteen independent weekly comparisons. Observed calls confirmed fourteen qualifications, splits, fits and prediction operations. Each evaluator received fourteen daily cohorts and two pooled cohorts in exact artifact order. The [independent reference](tests/unit/ml/consumer_load/test_synthetic_level_shift_reference.py) verified positive Gram determinants and solved the uncentered normal systems by rational elimination. It checked 1,056 observations, 2,688 evidence records, 2,352 training occurrences, 336 scenario evaluation hours, 42 parameters, 672 predictions with signed and absolute errors, 28 daily MAEs and four pooled MAEs.
+
+Identity, labels, availability, weekly copies, order, membership, unchanged results and bytes matched exactly. The following values are the largest absolute numerical discrepancies per fold against rational calculations. The maximum across all checks was 5.51580836544311e-15, below the independent binary64 comparison tolerance of `1e-12`. Maximum discrepancies were 2.8290375478292295e-15 MW for predictions and errors, 1.2041945744692216e-15 MW for MAE, 1.2744307484739937e-15 MW for paired MAE changes and 4.325694511540044e-15 MW for movement.
+
+| Jan | Largest control difference | Largest stress difference | Largest paired difference |
+| --- | ---: | ---: | ---: |
+| 16 | 2.95623e-15 | 2.95623e-15 | 0 |
+| 17 | 9.97324e-16 | 9.97324e-16 | 0 |
+| 18 | 4.3043e-15 | 4.3043e-15 | 0 |
+| 19 | 4.62254e-15 | 4.62254e-15 | 2.01363e-16 |
+| 20 | 3.32408e-15 | 1.13662e-15 | 1.79974e-15 |
+| 21 | 5.51581e-15 | 4.14376e-15 | 4.32569e-15 |
+| 22 | 1.08982e-15 | 1.77816e-15 | 1.27443e-15 |
+
+### Failure / lesson
+The pooled seven-day score includes 72 unaffected hours. The 96-hour and subsequent 72-hour summaries make the initial response visible. One synthetic series and a deterministic increase have no empirical Armenian market calibration. Adjacent training windows overlap by 144 hours. Pairing accounts for the shared January 22 generator transition when `d // 7` changes from 2 to 3, but cannot establish independence from that transition. Only three evaluation days use shifted daily inputs. January 26 would be the earliest affected weekly evaluation lag, beyond this horizon. These measurements establish no steady-state recovery, long-term adaptation, operational readiness, market validation or profitability. No production model was selected.
+
+### Artifact location
+The local Chunk 291 candidate is based on published Chunk 290. Run the following commands from the repository root in the guarded locked environment.
+
+```powershell
+.\.venv\Scripts\python.exe -B scripts\run_synthetic_consumer_load_experiment.py
+.\.venv\Scripts\python.exe -B scripts\run_synthetic_consumer_load_weekly_experiment.py
+.\.venv\Scripts\python.exe -B scripts\run_synthetic_consumer_load_walk_forward.py
+.\.venv\Scripts\python.exe -B scripts\run_synthetic_consumer_load_level_shift.py
+```
+
+Two fresh executions per runner exited zero with empty stderr and identical raw Windows bytes. The control projection matched all historical Chunk 290 training evidence, evaluation artifacts, fits and scores.
+
+| Chunk | Raw bytes | SHA-256 |
+| --- | ---: | ---: |
+| 288 | 54,603 | `b4b5fa710f0acf00517c82575156b89b16cd54c4f024a2b46e30bce891e11adb` |
+| 289 | 94,677 | `db47e4b0696a1fc7c3111ba3d06ad5fa89b2b6abd647b310f3482b44c7704f84` |
+| 290 | 784,175 | `2c90473c7ae3b3250badbb3f41eef9a34b362b58e8b9006e43cb22f1d0b76054` |
+| 291 | 1,733,738 | `0087c5b59e4fc36621e8a1c280794ec0ef56a235448d5ee043982e68e873251c` |
+
+Windows 11 AMD64, CPython 3.12.14, Pydantic 2.13.5 and uv 0.12.5. The working `uv.lock` SHA-256 was `2d7c97d1f18cd9130cfeea60919e452a865c7cf802b01f33f83a90eeff9b2440`. The external `Aram-Chunk291-review.zip` includes the capture pairs, call traces, exact rational calculations and `Aram-Chunk291-experiment-results.json`. Generated reports and fitted weights remain outside the checkout.

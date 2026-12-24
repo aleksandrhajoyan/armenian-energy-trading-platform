@@ -316,9 +316,15 @@ The Consumer Load Forecast Agent and its model port remain unchanged. Under [ADR
 
 ## Chunk 290 — Seven rolling origins for synthetic Consumer Load
 
-Chunk 290 is local, unpublished and pending AramArch9 review.
+Chunk 290 was published as `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` with direct lightweight tag `chunk-290`, tree `060a764f9010e82cb94824136bebbbaf4501d9d4`, sole parent `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` and subject `feat: evaluate synthetic consumer load over seven rolling origins`.
 
 Under [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load), the standalone [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) calls the ML [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py). The coordinator reuses the weekly experiment for seven fresh fits and delegates both pooled scores. It is the only additional caller of the weekly experiment outside tests. No agent reads these folds or supplies inputs to them. The Consumer Load Forecast Agent, DAM Price Forecast Agent and Chief Orchestrator Agent retain their existing responsibilities.
+
+## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
+
+Chunk 291 is local, unpublished and pending AramArch9 review.
+
+The standalone [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) invokes the existing [walk-forward operation](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) once per synthetic scenario under [ADR-280](DECISIONS.md#adr-280--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load). The Consumer Load Forecast Agent, DAM Price Forecast Agent and Chief Orchestrator Agent receive no experiment artifacts. Their responsibilities, runtime dependencies and demonstration behavior remain unchanged.
 
 ## Phase mapping (reference)
 

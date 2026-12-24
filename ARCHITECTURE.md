@@ -2928,7 +2928,7 @@ A private check enforces exact positional identity and increasing UTC order befo
 
 ## Chunk 290 — Seven rolling origins for synthetic Consumer Load
 
-Chunk 290 is local, unpublished and pending AramArch9 review.
+Chunk 290 was published as `46db883bfb4bd4f3658cb5f7347f9e5526f7ddd6` with direct lightweight tag `chunk-290`, tree `060a764f9010e82cb94824136bebbbaf4501d9d4`, sole parent `bd9f5d7c575b6b8c3f68336105631ace572f7cdd` and subject `feat: evaluate synthetic consumer load over seven rolling origins`.
 
 The [walk-forward runner](scripts/run_synthetic_consumer_load_walk_forward.py) owns the v2 generator, both dataset identity checks, January 16 start and strict JSON presentation. It calls the synchronous, I/O-free [walk-forward coordinator](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) once. The coordinator constructs seven UTC schedules and passes the same immutable observations to the existing weekly experiment once per day. Each invocation owns its qualification, split, fit, predictions and daily scores. Only raw history crosses origins. The coordinator verifies the returned roster, role provenance, case copies, signed predictions and alignment before delegating the two pooled scores. See [ADR-279](DECISIONS.md#adr-279--seven-rolling-origins-for-synthetic-consumer-load) and the [result contract](DATA_CONTRACTS.md#chunk-290--seven-rolling-origins-for-synthetic-consumer-load).
 
@@ -2941,3 +2941,11 @@ The [weekly boundary](tests/architecture/test_consumer_load_synthetic_weekly_exp
 | `previous_week_persistence_evaluation` | `evaluate_previous_week_persistence_mae`, `PreviousWeekPersistenceMAEResult` |
 
 The scanner still checks every statement. The new runner has no exception. The [walk-forward boundary](tests/architecture/test_consumer_load_synthetic_walk_forward_boundary.py) confines the new operation and result to this offline path. Historical generators, production runtimes, agents, workflows and demonstrations remain isolated.
+
+## Chunk 291 — Paired persistent level-shift stress experiment for synthetic Consumer Load
+
+Chunk 291 is local, unpublished and pending AramArch9 review.
+
+The offline [level-shift runner](scripts/run_synthetic_consumer_load_level_shift.py) constructs an immutable v2 control and derives the shifted history from it. It checks all four fingerprint inputs and the exact intervention before calling the published [walk-forward operation](src/energy_trading/ml/consumer_load/synthetic_walk_forward.py) twice. Each call receives only its own raw history, the consumer and the first evaluation midnight. The weekly experiment owns daily fits and scores. The walk-forward operation delegates pooled scores over the original chronological artifacts. The script validates both complete rosters against their respective sources before projecting the [paired report contract](DATA_CONTRACTS.md#chunk-291--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load).
+
+Under [ADR-280](DECISIONS.md#adr-280--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load), the [walk-forward boundary](tests/architecture/test_consumer_load_synthetic_walk_forward_boundary.py) permits one additional caller, `scripts/run_synthetic_consumer_load_level_shift.py`. For each protected import it must use an absolute, unaliased `from energy_trading.ml.consumer_load.synthetic_walk_forward import …` with only `run_synthetic_consumer_load_walk_forward` and `SyntheticConsumerLoadWalkForwardResult` eligible. The original runner retains its one-call rule. The [permission tests](tests/architecture/test_consumer_load_synthetic_level_shift_boundary.py) check both directions. No direct weekly, numerical or historical runner access was added. No runtime imports the new script.
