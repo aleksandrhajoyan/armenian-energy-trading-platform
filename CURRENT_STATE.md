@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 294 — File-driven retrospective Consumer Load persistence evaluation
+
+Chunk 294 is local, unpublished and pending AramArch10 review.
+
+The [offline benchmark](README.md#benchmark-a-consumers-historical-load) measures previous-day persistence for one pseudonymous consumer over 1–31 consecutive UTC days. It shows all intended targets, coverage, individual exclusions, daily and pooled MAE, mean signed error and maximum absolute error in MW. A hypothetical issue schedule and finalization delay determine availability. Partial coverage can succeed with at least one score.
+
+On the invented 10, 12 and 11 MW example, all 48 forecasts score with MAE 1.5 MW and mean signed error −0.5 MW. Removing the last actual retains all 48 forecasts and scores 47. These are reproducibility checks only. Real receipt and revision history, operational deadlines, model selection and production accuracy remain unresolved. The daily command still requires complete history. See [ADR-283](DECISIONS.md#adr-283--file-driven-retrospective-consumer-load-persistence-evaluation).
+
 ## Chunk 293 — File-driven 24-hour Consumer Load forecasting
 
-Chunk 293 is local, unpublished and pending AramArch10 review.
+Chunk 293 was published as `0be97b7773af062b13bb44a3b30cfacc11d054ff` with direct lightweight tag `chunk-293`, tree `2cb31e7eff7194d5bd33cd368b3444e26f9295b5`, sole parent `134bd53724914d9ac5aa49e809e538017676c888` and subject `feat: forecast a full UTC day of consumer load from a local CSV`.
 
 The standalone Windows [operator command](scripts/run_consumer_load_forecast.py) reads one explicitly declared instantaneous MW history and prints all 24 UTC targets, their source hours and forecasts. The [PowerShell example](README.md#forecast-one-utc-day-from-a-local-csv) generates an invented day. Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) the previous day's complete snapshot must be available before issue, and issue must precede midnight. Errors stop the entire report.
 

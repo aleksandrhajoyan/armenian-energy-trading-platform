@@ -4381,7 +4381,7 @@ Chunk 292 was published as `134bd53724914d9ac5aa49e809e538017676c888` with direc
 
 ## ADR-282 — File-driven 24-hour Consumer Load forecasting
 
-Chunk 293 is local, unpublished and pending AramArch10 review.
+Chunk 293 was published as `0be97b7773af062b13bb44a3b30cfacc11d054ff` with direct lightweight tag `chunk-293`, tree `2cb31e7eff7194d5bd33cd368b3444e26f9295b5`, sole parent `134bd53724914d9ac5aa49e809e538017676c888` and subject `feat: forecast a full UTC day of consumer load from a local CSV`.
 
 **Decision.** Provide a standalone offline Windows command for a single explicitly identified consumer and one UTC day. Use the [daily contract](DATA_CONTRACTS.md#chunk-293--file-driven-24-hour-consumer-load-forecasting) for exactly one immutable instantaneous active-power reading per hourly key in finite nonnegative MW. Require explicit semantics. Exclude energy conversion, interval averages and cumulative registers.
 
@@ -4390,3 +4390,17 @@ Chunk 293 is local, unpublished and pending AramArch10 review.
 **Ownership.** Infrastructure validates strict CSV representations in one acquisition. Application checks the whole clean batch and exact lag set, preserves the accepted tuple even if unordered, invokes the existing Consumer Load Forecast Agent once and verifies the complete ordered response. Preserve ADR-141 and ADR-142. The existing previous-day persistence model owns the calculation. The script controls local access, composition and terminal presentation. Reject any invalid input or result without repair, interpolation, substitution, clipping or fallback.
 
 **Limits.** Offline declarations cannot prove historical receipt, revisions or market eligibility. This establishes file-driven execution only. No accuracy, production, partner-data or commercial conclusion follows. ADR-268 and ADR-269 remain prospective.
+
+## ADR-283 — File-driven retrospective Consumer Load persistence evaluation
+
+Chunk 294 is local, unpublished and pending AramArch10 review.
+
+**Decision.** Measure the numerical errors of the existing previous-day persistence baseline under hypothetical observation availability and finality. Keep one consumer and one immutable version per present UTC hour. The [input contract](DATA_CONTRACTS.md#chunk-294--file-driven-retrospective-consumer-load-persistence-evaluation) permits one strict UTF-8 instantaneous MW CSV up to 131,072 bytes. Include the preceding context day and 1–31 consecutive evaluation days. Preserve all 24 intended positions per day independently of the supplied rows.
+
+**Reason.** A calculation over surviving pairs alone would hide failures to forecast or score. For each target T, assume finalization at observation time plus the same declared 0–1,440 minute delay. Require the exact T−24h reading to be final strictly before that day's issue. Require truth to be final by the next UTC midnight, inclusive. Issue first on the preceding UTC day and then every 24 elapsed hours. No clock, file metadata or market convention supplies these assumptions.
+
+**Gap exception.** Only the benchmark may accept an original envelope with exactly one `consumption_missing_interval_gap` error on `timestamp` per independently reconstructed internal gap range and no other diagnostics or rejected rows. Invalid, duplicate, mixed, off-grid, extra or contradictory evidence fails the entire invocation. Leading and trailing omissions come from the roster. ADR-282 remains unchanged.
+
+**Execution.** Application qualifies the batch, submits only original eligible lag records for each nonempty ordered target subset and validates one complete Consumer Load Forecast Agent response per such day. ML preserves every position, counts all applicable reasons and scores the returned forecasts against eligible actuals. Reuse the existing MAE evaluator on daily cases and on the original pooled hourly cases. Compute equally weighted signed bias as forecast minus actual and report maximum absolute error. Divide each coverage count by the entire intended roster. Use `N/A` for empty daily metrics. Fail without numerical output on an empty pooled cohort, execution failure or unsafe arithmetic under ADR-276.
+
+**Consequences.** A partial report can succeed despite missing observations. The operator must interpret errors alongside coverage and timing. There is no interpolation, fallback, training, model choice or historical revision reconstruction. This establishes neither operational replay nor real availability, production accuracy, market eligibility or commercial viability.

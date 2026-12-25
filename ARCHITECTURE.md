@@ -2960,10 +2960,23 @@ Under [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-co
 
 ## Chunk 293 — File-driven 24-hour Consumer Load forecasting
 
-Chunk 293 is local, unpublished and pending AramArch10 review.
+Chunk 293 was published as `0be97b7773af062b13bb44a3b30cfacc11d054ff` with direct lightweight tag `chunk-293`, tree `2cb31e7eff7194d5bd33cd368b3444e26f9295b5`, sole parent `134bd53724914d9ac5aa49e809e538017676c888` and subject `feat: forecast a full UTC day of consumer load from a local CSV`.
 
 Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) the [operator command](scripts/run_consumer_load_forecast.py) is a standalone composition root. It checks the operator's Windows location and file, constructs the opt-in strict [CSV adapter](src/energy_trading/infrastructure/adapters/structured/csv/consumption.py) with an hourly UTC grid, awaits ingestion once and passes that exact batch, expected source, consumer, run, issue and complete-snapshot declaration to [forecast_consumer_load_day](src/energy_trading/application/orchestration/consumer_load_day.py). The adapter owns source representation, normalization and structural diagnostics. Its default profile and the Excel route keep their existing behavior.
 
 The asynchronous application function accepts the canonical batch and an injected `AgentPort`. It checks the entire snapshot against an independently built UTC day, forwards the original history tuple in one `ConsumerLoadForecastModelRequest`, awaits one Consumer Load Forecast Agent call and validates the full result before rendering. The existing `PreviousDayPersistenceConsumerLoadForecastModel` owns all numerical inference. There is no change to `WorkflowState`, production wiring, DAM Price Forecast Agent, trading, providers or research runners.
 
 Both commands use [local Windows checks](scripts/_local_operator_files.py). The report retains its own platform lookup, file policy, decision order and HTML publication. Direct execution of the new script loads the exact sibling by script location even under isolated Python. Module execution uses the package import. The command assumes a trusted primary checkout, locked environment and stable operator directory throughout acquisition.
+
+## Chunk 294 — File-driven retrospective Consumer Load persistence evaluation
+
+Chunk 294 is local, unpublished and pending AramArch10 review.
+
+The [benchmark script](scripts/run_consumer_load_benchmark.py) is an offline composition root. The operator supplies the local CSV, consumer, date range, issue schedule, delay and run prefix. The script checks Windows paths with the existing local primitives and constructs one strict Consumer Load CSV adapter. Infrastructure alone parses external observations. There is no second CSV read.
+
+1. [Application](src/energy_trading/application/orchestration/consumer_load_history.py) checks the original envelope and independently counts contiguous internal holes among unique sorted UTC keys. Only matching missing-interval diagnostics survive ADR-283. The original tuple and record identities are retained.
+2. [ML](src/energy_trading/ml/consumer_load/historical_persistence.py) freezes each daily roster before inference. It qualifies each exact lag and actual separately. The operator assigns distinct daily run IDs. Truth never controls forecast production.
+3. Application validates each chronological target subset and its lag records against the issue and delay. It constructs a Consumer Load model request only for a nonempty subset and calls the Consumer Load Forecast Agent once. The injected previous-day persistence model owns prediction. Application checks the entire response tuple against the requested consumer, run, issue, ordered targets and MW constraints.
+4. ML aligns those same returned objects by position, validates the schedule and retains unscored positions. It constructs backtest cases only where a returned forecast has eligible truth. Daily and pooled MAE use the existing evaluator on original chronological cases. ML also computes signed errors, maximum absolute errors, counts and fractions. The script renders the complete result before printing.
+
+The benchmark has no dependency on the daily command, synthetic experiments, provider runtimes, DAM, trading workflows or graph. No pair builder, training path or live ingestion is involved. See [ADR-283](DECISIONS.md#adr-283--file-driven-retrospective-consumer-load-persistence-evaluation) and the [boundary tests](tests/architecture/test_consumer_load_benchmark_boundary.py).

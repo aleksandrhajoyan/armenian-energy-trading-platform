@@ -516,8 +516,16 @@ Phase 6 followed the existing synthetic increase through the first shifted weekl
 
 ## Chunk 293 — File-driven 24-hour Consumer Load forecasting
 
-Chunk 293 is local, unpublished and pending AramArch10 review.
+Chunk 293 was published as `0be97b7773af062b13bb44a3b30cfacc11d054ff` with direct lightweight tag `chunk-293`, tree `2cb31e7eff7194d5bd33cd368b3444e26f9295b5`, sole parent `134bd53724914d9ac5aa49e809e538017676c888` and subject `feat: forecast a full UTC day of consumer load from a local CSV`.
 
 The [operator command](scripts/run_consumer_load_forecast.py) under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) gives an operator a reproducible offline route from one local CSV to one UTC day of Consumer Load forecasts. The [PowerShell example](README.md#forecast-one-utc-day-from-a-local-csv) uses invented observations.
 
 Future evaluation on authorized real data needs verified measurement definitions, receipt and revision evidence, and held-out outcomes. Commercial integration would separately require an eligible forecast issue window, price inputs, risk and approval rules. End-to-end production workflows remain open. ADR-268 and ADR-269 remain prospective.
+
+## Chunk 294 — File-driven retrospective Consumer Load persistence evaluation
+
+Chunk 294 is local, unpublished and pending AramArch10 review.
+
+The [standalone benchmark](README.md#benchmark-a-consumers-historical-load) adds historical error and coverage measurement to the file-driven Consumer Load baseline. It accepts a single hourly instantaneous MW history, keeps all 24 targets for each of up to 31 UTC days and exposes how the declared issue and delay restrict forecasts. It preserves the complete-history daily forecast command and the earlier synthetic experiment series.
+
+Operational replay would require actual receipt and revision history and independently established decision deadlines. Partner-data validation, production model choice and commercial assessment remain open. No forecast selection or workflow integration follows from these invented examples.

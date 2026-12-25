@@ -1208,7 +1208,7 @@ In MW, signed error e equals prediction minus actual. Movement m equals stress p
 
 ## Chunk 293 — File-driven 24-hour Consumer Load forecasting
 
-Chunk 293 is local, unpublished and pending AramArch10 review.
+Chunk 293 was published as `0be97b7773af062b13bb44a3b30cfacc11d054ff` with direct lightweight tag `chunk-293`, tree `2cb31e7eff7194d5bd33cd368b3444e26f9295b5`, sole parent `134bd53724914d9ac5aa49e809e538017676c888` and subject `feat: forecast a full UTC day of consumer load from a local CSV`.
 
 Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) the [operator command](scripts/run_consumer_load_forecast.py) accepts one operator assertion of hourly instantaneous active power in MW for one pseudonymous consumer. Each UTC key has exactly one supplied immutable version. Interval averages, energy, cumulative registers and inferred units are outside this contract.
 
@@ -1220,3 +1220,38 @@ Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecast
 * Accept only the expected `operator-instantaneous-mw` source, with 24 accepted records, no diagnostics of any severity and no rejected-row metadata. The result is one chronological tuple of 24 finite nonnegative MW points matching the requested consumer, run, normalized issue and exact targets. There is no partial result, retry, fallback, interpolation or clipping.
 
 See the [PowerShell example](README.md#forecast-one-utc-day-from-a-local-csv) for directory policy, all seven required options and exit codes.
+
+## Chunk 294 — File-driven retrospective Consumer Load persistence evaluation
+
+Chunk 294 is local, unpublished and pending AramArch10 review.
+
+### Observation and file
+
+The [Windows benchmark](scripts/run_consumer_load_benchmark.py) accepts one UTF-8 CSV with optional BOM and literal header `consumer_id,timestamp,value_mw`. Each row is one immutable version of instantaneous active power at an exact UTC hour for the same explicitly named pseudonymous consumer. Use aware ISO timestamps with seconds and Z or a numeric offset. Compare after UTC normalization. Supply finite nonnegative MW in the existing strict decimal representation. Genuine zero and representable subnormal values are valid. Reject nonzero measurements that convert to zero, overflow, inferred units, aliases, whitespace repairs, invalid offsets and naive times. Exclude interval averages, cumulative meters, energy conversion and resampling.
+
+Use a stable trusted local Windows directory outside all registered worktrees, with a plain regular CSV filename and no redirected components. The size ceiling is 131,072 bytes. Supply a consumer ID of 1–64 characters and run prefix of 1–61. Both start with an ASCII letter or digit and then allow ASCII letters, digits, dot, underscore and hyphen. Append `-01` through `-31` by evaluation order.
+
+### Population and time
+
+Let F be the first UTC evaluation midnight and E the midnight after the last inclusive date. Require 1–31 representable consecutive dates with representable context and end. Accept unordered readings only in `[F - 24h, E)`, at most 768 distinct keys. Independently enumerate `D + h hours` for every midnight D in `[F, E)` and h from 0 through 23, at most 744 targets.
+
+The first issue must normalize into `[F - 24h, F)`. Advance by 24 elapsed hours per day. Assume each supplied reading at t becomes available and final at `t + delay`, with a common explicit integer delay of 0–1,440 minutes. Use only the exact lag at `T - 24h` if final strictly before issue. Use the actual at T if final **at or before** the following UTC midnight. A lag final exactly at issue is late. A truth final exactly at cutoff is eligible. With this shared delay, lag eligibility implies `T + delay < issue + 24h < D + 24h`. A supplied actual for that forecast therefore meets the cutoff. A missing actual can still leave a forecast unscored.
+
+### Batch and evidence
+
+Construct `ConsumptionCsvAdapter` once with `strict_operator=True`, `PowerUnit.MW` and an hourly UTC `IntervalGrid`. Qualify the complete original result from one ingestion. Reject unexpected source, wrong or mixed consumers, rejected-row metadata, duplicate or conflicting keys, off-grid or out-of-period observations, representation errors and unexpected diagnostics at any severity. Only `consumption_missing_interval_gap` with severity `ERROR` and field `timestamp` is permitted. Require exactly one diagnostic per separate contiguous internal gap between sorted surviving keys. Ignore message text. Detect omissions at the ends through the independent roster. Never repair or fill a hole. ADR-282 retains its own 4,096-byte ceiling and rejects every diagnostic.
+
+Each frozen daily plan retains consumer, day, run, issue, delay, cutoff and 24 positions. Each position carries target and required lag timestamps, assumed finalization instants when present, original eligible records and ordered reasons. The result preserves each returned point even without truth, plus the aligned case, signed and absolute errors where scoreable. Count an excluded position once and count each applicable reason separately in this order.
+
+| Reason | Meaning |
+| --- | --- |
+| `missing_24h_lag` | No observation at the required lag |
+| `late_24h_lag` | Lag finalization at or after issue |
+| `missing_actual` | No observation at the target |
+| `actual_unavailable_at_cutoff` | Actual finalization after cutoff |
+
+### Scores and failure
+
+Preserve exact target correspondence. Produced forecasts equal eligible inputs. Scoreable targets are the intersection of produced forecasts and eligible truth. Excluded equals intended minus scoreable. Input, forecast, truth and scoring coverage each divide by **all** intended hours, daily or pooled. The signed error is returned forecast minus actual in MW. Positive means overforecasting and negative means underforecasting. Report mean absolute error, mean signed error and maximum absolute error. Each scored hour has equal weight across the pooled cohort.
+
+Never call the evaluator on an empty tuple. Show `N/A` on a day without scores and fail if no hour scores overall. Apply ADR-276, retaining finite values throughout and rejecting overflow or a nonzero error total lost to zero in its mean. Preserve exact matches and genuine signed cancellation. Format only after scoring. A failed inference, mismatched result, invalid evaluator response or arithmetic failure aborts the report. The assumed schedule provides no evidence of receipt, revisions or market eligibility.

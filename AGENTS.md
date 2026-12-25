@@ -334,9 +334,17 @@ Under [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-co
 
 ## Chunk 293 — File-driven 24-hour Consumer Load forecasting
 
-Chunk 293 is local, unpublished and pending AramArch10 review.
+Chunk 293 was published as `0be97b7773af062b13bb44a3b30cfacc11d054ff` with direct lightweight tag `chunk-293`, tree `2cb31e7eff7194d5bd33cd368b3444e26f9295b5`, sole parent `134bd53724914d9ac5aa49e809e538017676c888` and subject `feat: forecast a full UTC day of consumer load from a local CSV`.
 
 Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) the standalone [operator command](scripts/run_consumer_load_forecast.py) supplies one real Consumer Load Forecast Agent with the existing previous-day persistence model. The application function [forecast_consumer_load_day](src/energy_trading/application/orchestration/consumer_load_day.py) owns snapshot and result checks. It passes one existing request with the original observation tuple. The agent still delegates once without reading files, interpreting declarations, choosing a model or invoking other agents. Agent names, ports, workflow state and phase routing are unchanged.
+
+## Chunk 294 — File-driven retrospective Consumer Load persistence evaluation
+
+Chunk 294 is local, unpublished and pending AramArch10 review.
+
+The standalone [historical command](scripts/run_consumer_load_benchmark.py) composes the unchanged Consumer Load Forecast Agent and the previous-day persistence model. [Application functions](src/energy_trading/application/orchestration/consumer_load_history.py) qualify the original ingestion result, send only original eligible lag records and matching targets, and validate every returned point. A nonempty subset gets one request per day. An empty subset gets none. Truth and scoring stay outside the request.
+
+[Consumer Load ML](src/energy_trading/ml/consumer_load/historical_persistence.py) owns all 24 intended hours per UTC day, hypothetical availability, exclusions, alignment and daily and pooled errors. Only this benchmark accepts reconciled internal missing intervals under ADR-283. ADR-282 still requires a complete diagnostic-free day. This adds no agent, model, orchestration class, graph edge, service endpoint or production selection.
 
 ## Phase mapping (reference)
 
