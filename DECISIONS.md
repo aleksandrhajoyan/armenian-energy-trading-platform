@@ -4367,7 +4367,7 @@ Chunk 291 was published as `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` with direc
 
 ## ADR-281 — Shifted weekly lag arrival in synthetic Consumer Load
 
-Chunk 292 is local, unpublished and pending AramArch9 review.
+Chunk 292 was published as `134bd53724914d9ac5aa49e809e538017676c888` with direct lightweight tag `chunk-292`, tree `cbc4e88ec9b4fba8d104f9e1fa1be0fa64257f55`, sole parent `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` and subject `feat: evaluate shifted weekly lags in synthetic consumer load forecasts`.
 
 **Accepted scope.** Alex approved this isolated experiment and one limited path amendment following AramArch9 review. ADR-275 through ADR-280 continue to govern the existing operations. Publication requires separate acceptance.
 
@@ -4378,3 +4378,15 @@ Chunk 292 is local, unpublished and pending AramArch9 review.
 **Evidence.** Preserve the complete [paired report](DATA_CONTRACTS.md#chunk-292--shifted-weekly-lag-arrival-in-synthetic-consumer-load), including each source's availability, common positions, shifted counts and delegated daily and pooled MAEs. Require the first paired fold and both observed splits to reproduce the prior final day exactly. Treat that day as a reproducibility check and count it once across experiments. Reject malformed or incomplete evidence and non-finite arithmetic without partial output. Check the paired error identity and classify movement and signed error separately before rounding. The [independent reference](tests/unit/ml/consumer_load/test_synthetic_weekly_lag_arrival_reference.py) owns additional period calculations.
 
 **Limits.** Both scenarios share the January 22 generator transition. January 29 is the exclusive evaluation end, before the next transition can supply a target. The last training window includes only 48 of 168 shifted weekly inputs. Consecutive fits share 144 targets. Daily changes cannot establish a causal effect or steady state. No production selection, market inference or commercial authority follows.
+
+## ADR-282 — File-driven 24-hour Consumer Load forecasting
+
+Chunk 293 is local, unpublished and pending AramArch10 review.
+
+**Decision.** Provide a standalone offline Windows command for a single explicitly identified consumer and one UTC day. Use the [daily contract](DATA_CONTRACTS.md#chunk-293--file-driven-24-hour-consumer-load-forecasting) for exactly one immutable instantaneous active-power reading per hourly key in finite nonnegative MW. Require explicit semantics. Exclude energy conversion, interval averages and cumulative registers.
+
+**Reason.** A complete previous day is needed to forecast all 24 targets by persistence. The final observation cannot support an issue earlier than its availability. For midnight D construct targets D + h hours independently for h = 0 through 23. Require exactly their T−24h observations, each at or before declared availability, with `D - 1 hour <= availability < issue < D`. Normalize explicit offsets to UTC and reject unrepresentable dates. Bind the operator declaration to this acquisition, consumer and invocation. Never derive timing from file metadata, the clock or the roster.
+
+**Ownership.** Infrastructure validates strict CSV representations in one acquisition. Application checks the whole clean batch and exact lag set, preserves the accepted tuple even if unordered, invokes the existing Consumer Load Forecast Agent once and verifies the complete ordered response. Preserve ADR-141 and ADR-142. The existing previous-day persistence model owns the calculation. The script controls local access, composition and terminal presentation. Reject any invalid input or result without repair, interpolation, substitution, clipping or fallback.
+
+**Limits.** Offline declarations cannot prove historical receipt, revisions or market eligibility. This establishes file-driven execution only. No accuracy, production, partner-data or commercial conclusion follows. ADR-268 and ADR-269 remain prospective.

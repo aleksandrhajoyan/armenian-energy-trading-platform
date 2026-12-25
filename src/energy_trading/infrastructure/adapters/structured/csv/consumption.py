@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import re
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from math import isfinite
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -86,6 +89,7 @@ class ConsumptionCsvAdapter:
         source_power_unit: PowerUnit = PowerUnit.MW,
         source_timezone: str | None = None,
         interval_grid: IntervalGrid | None = None,
+        strict_operator: bool = False,
     ) -> None:
         self._path = _require_path(path)
         cleaned_source = source_name.strip()
@@ -97,6 +101,18 @@ class ConsumptionCsvAdapter:
         self._source_power_unit = source_power_unit
         self._source_timezone = resolve_source_timezone(source_timezone)
         self._interval_grid = _optional_interval_grid(interval_grid)
+        if strict_operator and (
+            field_specs is not None
+            or source_power_unit is not PowerUnit.MW
+            or source_timezone is not None
+            or interval_grid is None
+            or interval_grid.interval != timedelta(hours=1)
+            or not interval_grid.is_aligned(datetime(2000, 1, 1, tzinfo=UTC))
+        ):
+            raise NormalizationConfigurationError(
+                "Strict operator input requires the built-in MW profile and a UTC hourly grid."
+            )
+        self._strict_operator = strict_operator
         specs = (
             default_consumption_field_specs(source_power_unit)
             if field_specs is None
@@ -125,7 +141,10 @@ class ConsumptionCsvAdapter:
         dlq_records: list[DLQRecord] = []
         try:
             with self._path.open(encoding="utf-8-sig", newline="") as handle:
-                reader = csv.reader(handle, strict=True)
+                # Keep literal lines only for the operator's size-limited input. CSV
+                # decoding alone would turn a quoted header into an exact match.
+                lines = list(handle) if self._strict_operator else None
+                reader = csv.reader(lines if lines is not None else handle, strict=True)
                 header: list[str] | None = None
                 column_index: dict[str, int] = {}
                 expected_width = 0
@@ -136,6 +155,13 @@ class ConsumptionCsvAdapter:
                     logical_row += 1
                     if header is None:
                         header = list(raw_row)
+                        if lines is not None and (
+                            lines[reader.line_num - 1].rstrip("\r\n")
+                            != "consumer_id,timestamp,value_mw"
+                            or header != ["consumer_id", "timestamp", "value_mw"]
+                        ):
+                            error = _error("csv_operator_header", "Expected the exact MW header.")
+                            return self._result([], [error], [self._schema_dlq((error,))])
                         schema = apply_consumption_unit_safety(
                             self._resolver.resolve_schema(header),
                             source_power_unit=self._source_power_unit,
@@ -184,17 +210,24 @@ class ConsumptionCsvAdapter:
             dlq_records.append(self._row_dlq(logical_row, (diagnostic,)))
             return
         try:
-            payload = {
-                "consumer_id": row[column_index["consumer_id"]],
-                "timestamp": normalize_timestamp_to_utc(
-                    consumption_timestamp_from_csv(row[column_index["timestamp"]]),
-                    self._source_timezone,
-                ),
-                "value_mw": normalize_power_to_mw(
-                    row[column_index["value_mw"]],
-                    self._source_power_unit,
-                ),
-            }
+            if self._strict_operator:
+                payload = _operator_payload(row)
+                if isinstance(payload, AdapterDiagnostic):
+                    diagnostics.append(payload)
+                    dlq_records.append(self._row_dlq(logical_row, (payload,)))
+                    return
+            else:
+                payload = {
+                    "consumer_id": row[column_index["consumer_id"]],
+                    "timestamp": normalize_timestamp_to_utc(
+                        consumption_timestamp_from_csv(row[column_index["timestamp"]]),
+                        self._source_timezone,
+                    ),
+                    "value_mw": normalize_power_to_mw(
+                        row[column_index["value_mw"]],
+                        self._source_power_unit,
+                    ),
+                }
             candidates.append(
                 ConsumptionRecordCandidate(
                     record=ConsumptionRecord.model_validate(payload),
@@ -278,6 +311,42 @@ class ConsumptionCsvAdapter:
             diagnostics=diagnostics,
             payload_reference=payload_reference,
         )
+
+
+def parse_operator_instant(text: str) -> datetime:
+    """Require an explicit ISO offset and reject sub-microsecond truncation."""
+    if not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-5][0-9]:[0-5][0-9]"
+        r"(?:\.[0-9]{1,6})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])",
+        text,
+    ) or text.endswith("-00:00"):
+        raise SourceValueNormalizationError("Expected an explicit ISO timestamp.")
+    try:
+        return normalize_timestamp_to_utc(text, None)
+    except OverflowError:
+        raise SourceValueNormalizationError("Timestamp outside the UTC range.") from None
+
+
+def _operator_payload(row: list[str]) -> dict[str, object] | AdapterDiagnostic:
+    """Inspect source representations before canonical stripping and float conversion."""
+    if not row[0] or row[0].strip() != row[0]:
+        return _error("csv_operator_consumer", "Expected a consumer identifier without padding.")
+    try:
+        instant = parse_operator_instant(row[1])
+    except SourceValueNormalizationError:
+        return _error("csv_operator_timestamp", "Expected an aware ISO timestamp.")
+    text = row[2]
+    if re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+        try:
+            amount = Decimal(text)
+            mw = normalize_power_to_mw(text, PowerUnit.MW)
+            if amount >= 0 and isfinite(mw):
+                if mw == 0 and not amount.is_zero():
+                    return _error("csv_operator_underflow", "Nonzero power would become zero.")
+                return {"consumer_id": row[0], "timestamp": instant, "value_mw": mw}
+        except (InvalidOperation, OverflowError, SourceValueNormalizationError):
+            pass
+    return _error("csv_operator_power", "Expected finite nonnegative MW.")
 
 
 def _utc_now() -> datetime:

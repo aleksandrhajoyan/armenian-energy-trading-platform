@@ -2,9 +2,7 @@
 
 import argparse
 import asyncio
-import ctypes
 import os
-import re
 import stat
 import sys
 from datetime import UTC, datetime
@@ -12,14 +10,17 @@ from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from functools import partial
 from html import escape
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import NoReturn
 
 if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts import _local_operator_files
 from scripts import run_proposal_walkthrough as walkthrough
+from scripts._local_operator_files import _plain_name as _plain_name
+from scripts._local_operator_files import _unredirected as _unredirected
 from scripts.run_full_day_forecast import (
     FullDayForecastFixture,
     build_full_day_forecast_fixture,
@@ -726,35 +727,8 @@ section+section{margin-top:1.35em}
 """
 
 
-def _plain_name(name: str) -> bool:
-    return (
-        bool(name)
-        and not name.endswith((" ", "."))
-        and not re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
-        and not PureWindowsPath(name).is_reserved()
-    )
-
-
 def _local_volume(drive: str) -> bool:
-    # Inspect the DOS device mapping before any filesystem probe, including resolve().
-    if sys.platform != "win32" or not re.fullmatch(r"[a-zA-Z]:", drive):
-        return False
-    device = ctypes.create_unicode_buffer(1024)
-    return bool(
-        ctypes.windll.kernel32.QueryDosDeviceW(drive, device, len(device))
-        and re.fullmatch(r"\\Device\\HarddiskVolume[0-9]+", device.value)
-    )
-
-
-def _unredirected(path: Path) -> os.stat_result:
-    # lstat can follow non-name-surrogate reparse points on Windows.
-    attributes = ctypes.windll.kernel32.GetFileAttributesW(str(path))
-    if attributes == -1 or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-        raise ValueError("Expected a local path without redirection")
-    info = path.lstat()
-    if stat.S_ISLNK(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-        raise ValueError("Redirected paths are unsupported")
-    return info
+    return _local_operator_files._local_volume(drive, platform=sys.platform)
 
 
 def _local_output(path: Path) -> Path:

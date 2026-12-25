@@ -1189,7 +1189,7 @@ Signed error is prediction minus actual in MW. Positive values indicate overpred
 
 ## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
 
-Chunk 292 is local, unpublished and pending AramArch9 review.
+Chunk 292 was published as `134bd53724914d9ac5aa49e809e538017676c888` with direct lightweight tag `chunk-292`, tree `cbc4e88ec9b4fba8d104f9e1fa1be0fa64257f55`, sole parent `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` and subject `feat: evaluate shifted weekly lags in synthetic consumer load forecasts`.
 
 The [weekly lag arrival runner](scripts/run_synthetic_consumer_load_weekly_lag_arrival.py) extends the [published generator](#chunk-290--seven-rolling-origins-for-synthetic-consumer-load) through day index 27. Each scenario contains 672 hourly instantaneous MW values for `synthetic-load` from January 1 at 00:00 through January 28 at 23:00 UTC in 2026. Finality remains five minutes after each observation. Control `v3` extends `v2`. Stress `v3-level-shift-0p5mw-20260119` derives from v3 and increases only indices 432–671 by 0.5 MW. Each dataset retains its parent, its 360-row `prefix` and the corresponding `prefix_528`. Independently serialize each complete array using the [v1 encoding](#chunk-288--synthetic-consumer-load-experiment).
 
@@ -1205,3 +1205,18 @@ The [weekly lag arrival runner](scripts/run_synthetic_consumer_load_weekly_lag_a
 The [Chunk 291 fold schema](#chunk-291--paired-persistent-level-shift-stress-experiment-for-synthetic-consumer-load) is unchanged. Seven ordered days start at January 22 midnight. Each fold has 168 training and 24 paired evaluation targets per scenario. Each scenario and method requires six complete coverage counts with empty exclusions. Overall includes 168 unique targets. The disjoint periods `before_weekly_arrival`, `first_weekly_arrival` and `weekly_in_training` cover 96, 24 and 48 hours. January 22 stays in this aggregate and counts once in any cross-experiment union.
 
 In MW, signed error e equals prediction minus actual. Movement m equals stress prediction minus control prediction. On this window e_stress − e_control equals m − 0.5. Report m > 0.5, e_stress > 0 and their intersection as separate hourly counts in the independent evidence. A tie at either threshold is excluded from that comparison. Absolute error equals |e|. A positive stress-minus-control MAE change indicates larger absolute error on average. See [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-consumer-load) and [EXP-20261224-02](EXPERIMENT_LOG.md#exp-20261224-02).
+
+## Chunk 293 — File-driven 24-hour Consumer Load forecasting
+
+Chunk 293 is local, unpublished and pending AramArch10 review.
+
+Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) the [operator command](scripts/run_consumer_load_forecast.py) accepts one operator assertion of hourly instantaneous active power in MW for one pseudonymous consumer. Each UTC key has exactly one supplied immutable version. Interval averages, energy, cumulative registers and inferred units are outside this contract.
+
+* Use a regular UTF-8 comma-separated file, optionally with a BOM, of at most 4,096 bytes. The first nonblank line is literally `consumer_id,timestamp,value_mw`. All-blank rows retain the adapter's existing treatment. Every data row has exactly three fields. No aliases, fuzzy matching, quoted header, unit conversion or additional columns are accepted.
+* Consumer and run IDs contain 1–64 ASCII letters, digits, dots, underscores or hyphens and start with a letter or digit. Each consumer field must match exactly without padding. Supply finite, nonnegative decimal MW, optionally in scientific notation. Nonzero quantities that convert to floating-point zero fail. Genuine zero and representable subnormals survive.
+* Specify a UTC day as `YYYY-MM-DD` with a representable previous day and exclusive end. Observations, issue and availability use `YYYY-MM-DDTHH:MM:SS`, optionally 1–6 fractional digits, then `Z` or a signed `HH:MM` offset. Unknown `-00:00`, naive times and UTC overflows fail. Normalize before comparing instants.
+* For UTC midnight D and h in 0 through 23, target = D + h hours and required observation = target − 24 elapsed hours. The set of supplied keys must match exactly. Missing, duplicate (including equivalent offsets), conflicting, extra and off-grid keys fail. The existing hourly grid checks and canonical UTC normalization remain active. Row order is preserved in the request.
+* Every observation must be at or before the declared complete-snapshot availability. Require `D - 1 hour <= snapshot_available_at < generated_at < D`. Both declarations come directly from the operator for this batch and invocation. The clock, file metadata and last row cannot supply them. This declaration does not establish actual receipt, version history or market eligibility.
+* Accept only the expected `operator-instantaneous-mw` source, with 24 accepted records, no diagnostics of any severity and no rejected-row metadata. The result is one chronological tuple of 24 finite nonnegative MW points matching the requested consumer, run, normalized issue and exact targets. There is no partial result, retry, fallback, interpolation or clipping.
+
+See the [PowerShell example](README.md#forecast-one-utc-day-from-a-local-csv) for directory policy, all seven required options and exit codes.

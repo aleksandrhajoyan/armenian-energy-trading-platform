@@ -2,9 +2,17 @@
 
 Living snapshot. Update at the end of every chunk. Do not list features that do not exist.
 
+## Chunk 293 — File-driven 24-hour Consumer Load forecasting
+
+Chunk 293 is local, unpublished and pending AramArch10 review.
+
+The standalone Windows [operator command](scripts/run_consumer_load_forecast.py) reads one explicitly declared instantaneous MW history and prints all 24 UTC targets, their source hours and forecasts. The [PowerShell example](README.md#forecast-one-utc-day-from-a-local-csv) generates an invented day. Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) the previous day's complete snapshot must be available before issue, and issue must precede midnight. Errors stop the entire report.
+
+The method is the existing previous-day persistence baseline. The file supplies every observation. There is no new model, accuracy study, DAM input, commercial action or production connection.
+
 ## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
 
-Chunk 292 is local, unpublished and pending AramArch9 review.
+Chunk 292 was published as `134bd53724914d9ac5aa49e809e538017676c888` with direct lightweight tag `chunk-292`, tree `cbc4e88ec9b4fba8d104f9e1fa1be0fa64257f55`, sole parent `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` and subject `feat: evaluate shifted weekly lags in synthetic consumer load forecasts`.
 
 The [weekly lag arrival runner](scripts/run_synthetic_consumer_load_weekly_lag_arrival.py) completed [EXP-20261224-02](EXPERIMENT_LOG.md#exp-20261224-02) on January 22–28 UTC. The first paired fold and both observed splits exactly reproduced January 22 from the published Chunk 291 experiment. The weekly copy first moved by +0.5 MW on January 26. On that day OLS moved by +1.008205 MW on average and overpredicted stress load in all 24 hours. Mean movement was +0.725369 and +0.616254 MW on January 27 and 28. Both conditions, movement above the imposed increase and overprediction, held in all 48 hours.
 

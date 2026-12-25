@@ -510,6 +510,14 @@ Phase 6 measured the initial response to a persistent synthetic increase in [EXP
 
 ## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
 
-Chunk 292 is local, unpublished and pending AramArch9 review.
+Chunk 292 was published as `134bd53724914d9ac5aa49e809e538017676c888` with direct lightweight tag `chunk-292`, tree `cbc4e88ec9b4fba8d104f9e1fa1be0fa64257f55`, sole parent `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` and subject `feat: evaluate shifted weekly lags in synthetic consumer load forecasts`.
 
 Phase 6 followed the existing synthetic increase through the first shifted weekly evaluation inputs on January 26 and their first entry into training on January 27. The 168-hour window in [EXP-20261224-02](EXPERIMENT_LOG.md#exp-20261224-02) includes one historical day and 144 new hours. The final training window still contains 120 unchanged weekly inputs. Under [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-consumer-load), steady-state response, real-load validation and model selection remain open. Demonstrations and commercial workflows are unchanged.
+
+## Chunk 293 — File-driven 24-hour Consumer Load forecasting
+
+Chunk 293 is local, unpublished and pending AramArch10 review.
+
+The [operator command](scripts/run_consumer_load_forecast.py) under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) gives an operator a reproducible offline route from one local CSV to one UTC day of Consumer Load forecasts. The [PowerShell example](README.md#forecast-one-utc-day-from-a-local-csv) uses invented observations.
+
+Future evaluation on authorized real data needs verified measurement definitions, receipt and revision evidence, and held-out outcomes. Commercial integration would separately require an eligible forecast issue window, price inputs, risk and approval rules. End-to-end production workflows remain open. ADR-268 and ADR-269 remain prospective.

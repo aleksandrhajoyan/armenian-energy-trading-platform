@@ -575,3 +575,7 @@ The local Chunk 292 candidate is based on published Chunk 291. From the reposito
 | 292 | 1,734,682 | `a833170834890ac17f5b642f6afdc8c8b8ec11c78151d474531009bfe6ad9f20` |
 
 Windows 11 AMD64, CPython 3.12.14, Pydantic 2.13.5 and uv 0.12.5. Working `uv.lock` SHA-256 `2d7c97d1f18cd9130cfeea60919e452a865c7cf802b01f33f83a90eeff9b2440`. External evidence in `Aram-Chunk292-review.zip` includes both captures per runner, the six fingerprint inputs, the split comparison, call trace, rational calculations and `Aram-Chunk292-experiment-results.json`. Generated reports and fitted weights stay outside the checkout.
+
+### Publication reconciliation for EXP-20261224-02
+
+Chunk 292 was published as `134bd53724914d9ac5aa49e809e538017676c888` with direct lightweight tag `chunk-292`, tree `cbc4e88ec9b4fba8d104f9e1fa1be0fa64257f55`, sole parent `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` and subject `feat: evaluate shifted weekly lags in synthetic consumer load forecasts`. The original local status and artifact description above retain the context of the first execution. Two fresh compatibility runs of the published runner each reproduced 1,734,682 bytes with SHA-256 `a833170834890ac17f5b642f6afdc8c8b8ec11c78151d474531009bfe6ad9f20`. Chunk 293 adds no ML experiment.

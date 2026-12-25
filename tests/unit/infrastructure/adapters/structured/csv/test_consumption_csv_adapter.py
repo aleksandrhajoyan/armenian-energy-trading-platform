@@ -965,3 +965,57 @@ async def test_gap_does_not_insert_synthetic_records(tmp_path: Path) -> None:
     assert datetime(2026, 9, 5, 1, 0, tzinfo=UTC) not in {
         record.timestamp for record in result.records
     }
+
+
+async def test_strict_operator_rejects_alias_without_changing_default(tmp_path: Path) -> None:
+    path = _write(tmp_path, "consumer_id,timestamp,Consumption_MW\nC001,2026-09-05T00:00:00Z,0\n")
+    assert len((await _adapter(path).ingest()).records) == 1
+    batch = await ConsumptionCsvAdapter(
+        path=path, source_name=_SOURCE, strict_operator=True, interval_grid=_HOURLY_UTC
+    ).ingest()
+    assert not batch.records
+    assert batch.diagnostics[0].code == "csv_operator_header"
+    assert len(batch.dlq_records) == 1
+
+
+@pytest.mark.parametrize(
+    "grid",
+    [
+        None,
+        IntervalGrid(timedelta(minutes=30), _FIXED_TIME),
+        IntervalGrid(timedelta(hours=1), _FIXED_TIME + timedelta(minutes=30)),
+    ],
+)
+def test_operator_requires_explicit_hourly_grid(tmp_path: Path, grid: IntervalGrid | None) -> None:
+    with pytest.raises(NormalizationConfigurationError):
+        ConsumptionCsvAdapter(
+            path=tmp_path / "absent", source_name=_SOURCE, strict_operator=True, interval_grid=grid
+        )
+
+
+async def test_strict_csv_single_open_preserves_blanks_offset_and_underflow_diagnostic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _write(
+        tmp_path,
+        "\ufeff,,\n\nconsumer_id,timestamp,value_mw\n"
+        "C001,2026-09-05T02:00:00Z,5e-324\n   \n"
+        "C001,2026-09-05T05:00:00+04:00,0\n"
+        "C001,2026-09-05T00:00:00Z,1e-900\n",
+    )
+    adapter = ConsumptionCsvAdapter(
+        path=path, source_name=_SOURCE, strict_operator=True, interval_grid=_HOURLY_UTC
+    )
+    original = Path.open
+    opens: list[Path] = []
+
+    def observe(source: Path, *, encoding: str, newline: str) -> object:
+        opens.append(source)
+        return original(source, encoding=encoding, newline=newline)
+
+    monkeypatch.setattr(Path, "open", observe)
+    result = await adapter.ingest()
+    assert opens == [path]
+    assert [(r.timestamp.hour, r.value_mw) for r in result.records] == [(2, 5e-324), (1, 0.0)]
+    assert [d.code for d in result.diagnostics] == ["csv_operator_underflow"]
+    assert len(result.dlq_records) == 1

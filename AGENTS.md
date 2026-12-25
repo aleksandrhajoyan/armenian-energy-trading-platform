@@ -328,9 +328,15 @@ The standalone [level-shift runner](scripts/run_synthetic_consumer_load_level_sh
 
 ## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
 
-Chunk 292 is local, unpublished and pending AramArch9 review.
+Chunk 292 was published as `134bd53724914d9ac5aa49e809e538017676c888` with direct lightweight tag `chunk-292`, tree `cbc4e88ec9b4fba8d104f9e1fa1be0fa64257f55`, sole parent `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` and subject `feat: evaluate shifted weekly lags in synthetic consumer load forecasts`.
 
 Under [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-consumer-load), the standalone [weekly lag arrival runner](scripts/run_synthetic_consumer_load_weekly_lag_arrival.py) compares the two historical methods on synthetic inputs. The Consumer Load Forecast Agent, DAM Price Forecast Agent and Chief Orchestrator Agent receive no results or parameters. Their ports, model selection and demonstration behavior remain unchanged.
+
+## Chunk 293 — File-driven 24-hour Consumer Load forecasting
+
+Chunk 293 is local, unpublished and pending AramArch10 review.
+
+Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting) the standalone [operator command](scripts/run_consumer_load_forecast.py) supplies one real Consumer Load Forecast Agent with the existing previous-day persistence model. The application function [forecast_consumer_load_day](src/energy_trading/application/orchestration/consumer_load_day.py) owns snapshot and result checks. It passes one existing request with the original observation tuple. The agent still delegates once without reading files, interpreting declarations, choosing a model or invoking other agents. Agent names, ports, workflow state and phase routing are unchanged.
 
 ## Phase mapping (reference)
 

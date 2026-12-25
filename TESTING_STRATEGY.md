@@ -2640,7 +2640,7 @@ Capture all four runners twice in fresh guarded processes. Require empty stderr,
 
 ## Chunk 292 — Shifted weekly lag arrival in synthetic Consumer Load
 
-Chunk 292 is local, unpublished and pending AramArch9 review.
+Chunk 292 was published as `134bd53724914d9ac5aa49e809e538017676c888` with direct lightweight tag `chunk-292`, tree `cbc4e88ec9b4fba8d104f9e1fa1be0fa64257f55`, sole parent `64cf3a7bdb37caa5fb5aaaffeb8bc3cbb6e3c8c9` and subject `feat: evaluate shifted weekly lags in synthetic consumer load forecasts`.
 
 Under [ADR-281](DECISIONS.md#adr-281--shifted-weekly-lag-arrival-in-synthetic-consumer-load), the [permission tests](tests/architecture/test_consumer_load_synthetic_weekly_lag_arrival_boundary.py) exercise the real [walk-forward boundary](tests/architecture/test_consumer_load_synthetic_walk_forward_boundary.py). The new runner's import first failed the published rejection at line 213, including the delegated level-shift scan at line 41. Both passed after the single caller predicate change. Check each permitted symbol separately and together. Reject other callers, aliases, module imports, relative and mixed statements, reverse imports and dynamic bypasses. Verify one call in the original rolling runner and two in each paired runner.
 
@@ -2649,3 +2649,26 @@ The [behavioral tests](tests/unit/ml/consumer_load/test_synthetic_weekly_lag_arr
 The [independent reference](tests/unit/ml/consumer_load/test_synthetic_weekly_lag_arrival_reference.py) reconstructs 1,344 observations in sixteenths, 2,688 qualifications and 2,352 training occurrences. Verify 14 positive Gram determinants and solve the uncentered systems exactly. Check all 42 parameters, 672 predictions and errors, 336 movements and the signed-error identity. Inspect exact strict comparisons around both thresholds. Keep identity, timestamps, ordering, membership, labels, copies, January 22 and bytes exact. Apply absolute tolerance `1e-12` only to independent numerical comparisons. Verify each original daily and pooled artifact in order, with fourteen daily and two pooled calls per evaluator.
 
 Capture each of the five runners twice in fresh guarded locked processes. Require identical strict JSON bytes, empty stderr and zero exit. Compare the first paired fold and both observed splits exactly against the last day in [EXP-20261224-01](EXPERIMENT_LOG.md#exp-20261224-01). See [EXP-20261224-02](EXPERIMENT_LOG.md#exp-20261224-02) for results. Preserve the expanded regulatory comparison by normalized path, message, code and multiplicity. Block live access, tracing and local dotenv loading. Restore the process environment and encodings in PowerShell `finally` blocks.
+
+## Chunk 293 — File-driven 24-hour Consumer Load forecasting
+
+Chunk 293 is local, unpublished and pending AramArch10 review.
+
+Under [ADR-282](DECISIONS.md#adr-282--file-driven-24-hour-consumer-load-forecasting), the [PowerShell example](README.md#forecast-one-utc-day-from-a-local-csv) was executed on Windows in the locked CPython 3.12.14 environment. In fresh processes the same 24-hour input produced identical 1,845-byte reports from the checkout and an unrelated directory, including isolated Python with no PYTHONPATH. Exit 0 had empty stderr. At each of 00:00, 16:00 and 23:00 UTC on September 30, 2026, changing only 3.000 to 7.000 MW changed just that October 1 target. The other 23 rows and all metadata were byte-identical. These checks measure input dependence, without scoring accuracy.
+
+The [operator tests](tests/unit/api/test_consumer_load_forecast.py) verify a single acquisition, agent call and inference with the exact original history tuple. Invalid headers, representations, timing, file policy, dirty batches and missing lags prevent inference. The [application tests](tests/unit/application/orchestration/test_consumer_load_day.py) also reject malformed, incomplete, duplicated or misidentified outputs. Removing the last sample reported the missing 23:00 UTC key. Duplicate, underflow and early issue cases also returned 1 with empty stdout. Unsupported XLSX returned 2. Diagnostics exclude paths, rejected data and dependency error text.
+
+| Guarded PowerShell validation | Executed result |
+| --- | --- |
+| Focused daily operation, operator, file policy, architecture and CSV | 225 passed |
+| Structured ingestion, normalization, time series, CSV and Excel | 246 passed |
+| Consumer Load ML, then request, agent and executor | 860 and 48 passed |
+| Forecast and graph selection, then full-day example | 566 and 21 passed |
+| Proposal walkthrough, HTML report and Windows launcher | 233, 106 and 30 passed |
+| Selected boundaries, then complete architecture | 1,190 and 2,156 passed |
+| Full offline pytest | 7,668 passed, 39 skipped, one known warning |
+| Ruff lint and format, strict mypy, offline lock | Lint clean, 810 formatted, 275 src and 283 combined files clean, lock current |
+
+Selections overlap. Relative to published Chunk 292 the 163 added cases are 44 application, 81 CLI, 30 local file, five strict CSV and three architecture tests. Skips and warning count are unchanged. Historical clean typing selections passed. Expanded strict mypy still exits 1 with the same 52 diagnostics across four files, compared against a fresh base and the published reference by normalized path, code, message and multiplicity. The combined expanded selection gained one source file. No suppression was added.
+
+All eight no-profile HTML SHA-256 checks passed. Each of the five published synthetic runners reproduced its recorded bytes twice. The report's module-level platform override remains effective after sharing file checks. No historical architecture assertion or fixture was changed.
